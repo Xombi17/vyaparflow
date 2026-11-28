@@ -15,6 +15,10 @@
 - Review ZIP exports outside the checkout and import only relevant files. Never put provider credentials, signing material, private cloud configuration, or real merchant data in the repository or AI Studio prompts.
 - Update the current assignment or status in the handoff in the same pull request when a deliverable, contract, or blocker changes. Record the test evidence and next owner.
 
+## Android source synchronization
+
+- Develop Android changes in the Android repository first. After review, import the Android source changes into the monorepo and record the Android commit in the team handoff. If an Android fix lands in the monorepo first, port it back to the Android repository promptly. Preserve repository-specific files and configuration.
+
 ## Parallel work and handoffs
 
 - Keep shared context in Git. Work on the assigned feature branch or worktree, record the base revision when handing work off, and preserve other people's uncommitted changes. Coordinate ownership before two sessions edit the same files.

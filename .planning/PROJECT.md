@@ -37,6 +37,8 @@ vyaparflow/
 
 The [public monorepo](https://github.com/Xombi17/vyaparflow) hosts the website, backend, planning, and self-contained submission branch. Public `main` contains Android source imported in baseline commit `d8cb888` from the [private Android repository](https://github.com/Xombi17/vyapar-flow-android) at `9f64270`.
 
+The Android repository is the primary source for Android development. Import reviewed Android commits into the self-contained monorepo and record the source revision in the handoff. Port Android fixes made in the monorepo back to the Android repository. This is a coordinated Git workflow.
+
 The local `codex/android-submodule` integration branch has the private repository checked out at `android/`. Its local Android `main` tracks the Android GitHub remote. A pull inside `android/` updates the working copy. A separate monorepo commit records the updated Android revision. Teammates and CI need private repository access to initialize that branch. Sync reviewed changes back into the self-contained public snapshot for submission.
 
 ## Product expansion
