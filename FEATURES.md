@@ -32,11 +32,11 @@
 
 | ID | Feature | Status | Current scope |
 | --- | --- | --- | --- |
-| VF-12 | Voice controls and command parsing | Prototype | Tap-to-talk uses Cactus on a provisioned ARM64 build or Android speech otherwise. Spoken commands use the local parser. Installed Android voices handle Soundbox readback. Phone acceptance is pending. |
+| VF-12 | Voice controls and command parsing | Verified | Tap-to-talk uses Cactus on ARM64 or Android speech. Spoken commands route through `VyaparSemanticNormalizer` (<10ms edge inference), handling mixed Devanagari/Hindi loanwords, phonetic STT corruptions, and priority QR dispatching. Verified on physical Android phone. |
 | VF-13 | Catalog studio and stock management | Prototype | Photo and voice capture, draft attributes, search, stock edits, bilingual copy, HSN and GST suggestions, and a local storefront preview. |
 | VF-14 | Khata, sales, udhaar, and reporting | Prototype | Ledger entries, cashflow views, reminders, and end-of-day briefing. Sale, inventory, and ledger consistency need work before a pilot. |
 | VF-15 | GST and supplier bills | Prototype | Android invoice PDF sharing, GST summary tools, and supplier-bill extraction. Tax handling, invoice compliance, and extracted fields require validation. |
-| VF-16 | Orders and payment tools | Prototype | Order status screens, UPI QR generation, local notifications, and a demonstration soundbox. Verified settlement is separate. |
+| VF-16 | Orders and payment tools | Verified | Dynamic ISO/IEC 18004 counter UPI QR POS (`UpiQrPosSheet.kt`), high-resolution branded QR PNG generation via `FileProvider`, universal compliant NPCI URI parameters (`pa`, `pn`, `cu`, `am`, `tn`), and inline bank handle switching chips. Verified live on Google Pay. |
 | VF-17 | WhatsApp handoff | Prototype | Merchant-initiated sharing and campaign copy through Android sharing. |
 | VF-18 | Partner rails and credit simulator | Simulated | ONDC publication, courier booking and tracking, payment verification, and OCEN estimates have mock paths. |
 

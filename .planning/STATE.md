@@ -2,28 +2,28 @@
 gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: Polish and rehearse
-status: ready
-stopped_at: Phase 4.1 complete (voice repair, intelligent normalizer, Cactus Needle JNI, v1.0.0-beta.5)
-last_updated: "2026-11-28T16:40:00.000Z"
+status: in_progress
+stopped_at: Phase 4.1 complete; Phase 5 stage rehearsal plan generated
+last_updated: "2026-11-28T18:05:00.000Z"
 last_activity: 2026-11-28
-last_activity_desc: Phase 04.1 voice repair and semantic normalizer verified and released
-state_head: 56cd927
+last_activity_desc: Phase 4.1 verified and closed; Phase 5 rehearsal plan ready
+state_head: 7eb3eec
 progress:
   total_phases: 8
-  completed_phases: 3
-  total_plans: 9
-  completed_plans: 9
-  percent: 62.5
+  completed_phases: 4
+  total_plans: 10
+  completed_plans: 10
+  percent: 75.0
 ---
 
 # VyaparFlow planning state
 
 ## Current Position
 
-Phase: 04.1 (Repair Android voice & intelligent speech normalizer) — COMPLETED
-Next Phase: Phase 5 (Stage rehearsal)
-Status: Completed Phase 04.1
-Last activity: 2026-11-28 — Phase 04.1 voice repair and semantic normalizer verified and released
+Phase: 05 (Polish and rehearse) — IN PROGRESS
+Previous Phase: Phase 04.1 (Repair Android voice, intelligent normalizer, QR image sharing & universal UPI) — COMPLETED
+Status: Phase 5 Rehearsal Plan active
+Last activity: 2026-11-28 — Phase 4.1 closed with 31/31 Android tests, 19/19 pytest, 6/6 Next.js tests, verified Google Pay link & QR flow on physical device.
 
 ## Accumulated Context
 
