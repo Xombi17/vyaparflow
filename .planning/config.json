@@ -1,12 +1,10 @@
 {
   "mode": "interactive",
   "granularity": "standard",
-  "planning": {
-    "commit_docs": false
-  },
   "workflow": {
     "auto_advance": false,
     "plan_check": true,
     "verifier": true
-  }
+  },
+  "commit_docs": false
 }

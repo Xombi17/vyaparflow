@@ -11,9 +11,16 @@
 | API-01 | FastAPI reads the authenticated merchant's data. | Test a missing or invalid token, account B's inability to read account A data, the expected named database, and empty/new shop state. |
 | VOICE-01 | Merchant can speak, correct and confirm a catalog entry. | Demo phone capture shows the transcript, structured preview, correction, confirmation, and exactly one saved item. |
 | SYNC-01 | Phone and laptop show the same shop and update automatically over a working connection. | Leave both screens open. Android add and stock change appear on the laptop with the same document ID and values. A web shop-name edit appears on Android. Check that reconnect catches up, sign-out clears live state, and account B never receives account A data. |
+| INV-01 | Show low stock from saved inventory on the open dashboard. | At the demo threshold of five units, an Android edit to four flags the item and an edit to six clears it, with the same row throughout. |
 | WEB-01 | The public site explains the workflow and supports first use. | Hosted landing page with images or a short clip, Google signup, shop setup, a dashboard with catalog and stock, and useful empty, loading and error states. |
 | PRIV-01 | Publish only reviewed content and isolate real writes from simulator paths. | Fresh public clone with setup instructions, allowlisted tree and secret scan, guest-only simulator checks, no production credentials or merchant information in artifacts. |
 | DEMO-01 | Demonstrate the workflow live and provide reproducible evidence. | Short uncut real capture, live URL, repository link and APK or install instructions according to portal requirements. Retain a clearly labeled fallback recording. |
+
+## Pilot requirements
+
+| ID | Requirement | Evidence to collect |
+| --- | --- | --- |
+| INV-02 | Persist automatic inventory movements and low-stock alerts. | Confirmed sale deducts stock, restock adds it, and retries apply once. Crossing from above to at or below the SKU threshold opens one alert. An additional decrease creates no duplicate. Restocking above clears it, and a later crossing can open another alert. |
 
 ## Current repository audit
 
@@ -26,6 +33,6 @@
 | Commerce | Publication flags and local tracking IDs support simulation. WhatsApp uses a real share action. Counter QR generation is separate from payment verification. | Label simulated ONDC, courier, UPI verification and credit. Disable demo payment and order mutations in connected APKs. |
 | Integrity | Some existing actions perform order, stock and ledger updates as separate writes. The payment intent and Demo Lab need explicit isolation. Weekly profit language is stronger than the current analytics. | Use the catalog-only live path for the submission. For a pilot, add atomic idempotent writes, verified event sources, period filters and accounting definitions. |
 | GST and AI | Invoices and tax suggestions exist, along with Firebase AI Logic paths and local fallbacks. | Use draft HSN/GST language and sample invoice branding until reviewed. Test model availability separately from the main phone-to-web flow. |
-| Working tree | Existing uncommitted ignore edits and local media are present. | Preserve them and inspect publication inputs explicitly. |
+| Working tree | The monorepo baseline is published. The original Android checkout keeps its Git history, local tooling, and media. | Preserve them and inspect publication inputs explicitly. |
 
 References: [README](../README.md) · [Architecture context](../CONTEXT.md) · [Status](../STATUS.md) · [Android build](../android/app/build.gradle.kts) · [Voice controller](../android/app/src/main/java/com/example/util/VoiceSpeechController.kt) · [Android workflow and writes](../android/app/src/main/java/com/example/ui/VyaparViewModel.kt) · [Android manifest](../android/app/src/main/AndroidManifest.xml) · [Speech API](https://developer.android.com/reference/android/speech/SpeechRecognizer) · [ONDC seller network](https://www.ondc.org/pages/seller-network-participants.html)

@@ -1240,7 +1240,10 @@ class OnDeviceVyaparAgent {
     private fun isAddProductIntent(lower: String): Boolean {
         val hasAddVerb = containsAny(lower, listOf("add", "create", "list", "publish", "new ", "naya", "nayi", "daal", "dal", "jod", "navin", "pudhiya", "serkka"))
         val hasProductNoun = containsAny(lower, listOf("product", "catalog", "catalogue", "sku", "item", "maal", "porul", "storefront", "ondc"))
-        return hasAddVerb && hasProductNoun && !containsAny(lower, listOf("udhaar", "udhar", "kadan", "expense", "kharch", "sale", "becha", "sold"))
+        val hasQtyAndPrice = Regex("\\b\\d+\\b").containsMatchIn(lower) &&
+            containsAny(lower, listOf("₹", "rs", "rupee", "rupaye", "roobai", "each", "per piece", "per unit", " at ", " @ "))
+        val isExcludedFinanceAction = containsAny(lower, listOf("udhaar", "udhar", "credit", "kadan", "expense", "kharch", "sale", "becha", "bechi", "sold", "vikle", "vitren"))
+        return hasAddVerb && (hasProductNoun || hasQtyAndPrice) && !isExcludedFinanceAction
     }
 
     private fun isUpdateStockIntent(lower: String): Boolean {
@@ -1428,8 +1431,8 @@ class OnDeviceVyaparAgent {
         val stock = extractStockQty(lower)
         // Strip boilerplate phrases to see if the user already named the product in the first turn
         val stripped = raw
-            .replace(Regex("(?i)\\b(please|jarvis|vyaparflow|can you|i want to|want to|add|my|a|new|create|list|publish|product|item|sku|to|in|into|the|catalog|catalogue|store|ondc|karo|kar do|kardo|daalo|dalo|daal do|naya|nayi|mera|meri|mein|me|for|at|of|price|rs|inr|rupees|rupaye|rupaya|stock|pieces|piece|pcs|units|unit|sets|set|pairs|pair|kg|bottles|bottle|hai|hain|ka|ki|ke)\\b"), " ")
-            .replace(Regex("[₹0-9,./+-]+"), " ")
+            .replace(Regex("(?i)\\b(please|jarvis|vyaparflow|can you|i want to|want to|add|my|a|new|create|list|publish|product|item|sku|to|in|into|the|catalog|catalogue|store|ondc|karo|kar do|kardo|daalo|dalo|daal do|naya|nayi|mera|meri|mein|me|for|at|of|each|per|apiece|rate|price|rs|inr|rupees|rupaye|rupaya|stock|pieces|piece|pcs|units|unit|sets|set|pairs|pair|kg|bottles|bottle|hai|hain|ka|ki|ke)\\b"), " ")
+            .replace(Regex("[₹@0-9,./+-]+"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
         val productName = if (stripped.length >= 3) {
@@ -1664,10 +1667,11 @@ class OnDeviceVyaparAgent {
     }
 
     private fun extractPriceInr(lower: String): Double? {
-        // Look for currency-anchored numbers first: "₹850", "rs 850", "850 rupaye", "price 1200"
+        // Look for currency-anchored numbers first: "₹800", "rs 800", "800 rupaye", "price 1200", "at 800 each"
         val currencyPatterns = listOf(
             Regex("(?:₹|rs\\.?|inr|price|daam|kimmat|vilai|rate)\\s*(\\d+(?:,\\d+)*(?:\\.\\d+)?)"),
-            Regex("(\\d+(?:,\\d+)*(?:\\.\\d+)?)\\s*(?:rupaye|rupees|rupee|rupaya|rs\\.?|roobai|inr|ka|ki)")
+            Regex("(\\d+(?:,\\d+)*(?:\\.\\d+)?)\\s*(?:rupaye|rupees|rupee|rupaya|rs\\.?|roobai|inr|each|apiece|ka|ki)"),
+            Regex("(?:at|@|for)\\s*(?:₹|rs\\.?|inr)?\\s*(\\d+(?:,\\d+)*(?:\\.\\d+)?)")
         )
         for (pattern in currencyPatterns) {
             pattern.find(lower)?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()?.let {
@@ -1681,7 +1685,7 @@ class OnDeviceVyaparAgent {
     private fun extractStockQty(lower: String): Int? {
         val stockPatterns = listOf(
             Regex("(\\d+)\\s*(?:pieces|piece|pcs|pc|units|unit|sets|set|pairs|pair|bottles|bottle|boxes|box|kg|kilo|stock|packs|pack)"),
-            Regex("(?:stock|qty|quantity|add|increase|badha|set)\\s*(?:of|to|by|mein|me)?\\s*(\\d+)")
+            Regex("(?:stock|qty|quantity|add|increase|badha|set|list|create)\\s*(?:of|to|by|mein|me)?\\s*(\\d+)")
         )
         for (pattern in stockPatterns) {
             pattern.find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let {

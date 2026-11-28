@@ -2,6 +2,7 @@ package com.example.util
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -10,6 +11,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import com.example.data.VoiceDialect
@@ -17,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
+import java.util.concurrent.Executors
+import kotlin.math.abs
 
 private const val TAG = "VoiceSpeechController"
 
@@ -57,11 +61,15 @@ enum class VoicePersona(
     )
 }
 
+/**
+ * Discrete voice UI state.
+ * High-frequency microphone RMS audio levels live in [VoiceSpeechController.rmsDbFlow]
+ * so 25-30Hz audio callbacks NEVER recompose VyaparApp or full screens.
+ */
 @Immutable
 data class SpeechState(
     val listening: Boolean = false,
     val partialText: String = "",
-    val rmsDb: Float = 0f,
     val errorMessage: String? = null,
     val soundboxEnabled: Boolean = true,
     val speaking: Boolean = false,
@@ -76,12 +84,35 @@ class VoiceSpeechController(private val appContext: Context) {
     private val _state = MutableStateFlow(SpeechState())
     val state: StateFlow<SpeechState> = _state.asStateFlow()
 
+    // Dedicated high-frequency audio level stream observed ONLY by isolated GPU equalizer/halo Canvas leaves.
+    private val _rmsDb = MutableStateFlow(0f)
+    val rmsDbFlow: StateFlow<Float> = _rmsDb.asStateFlow()
+
     private var speechRecognizer: SpeechRecognizer? = null
     private var wakeRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
     private var onFinalTranscriptCallback: ((String) -> Unit)? = null
+    private var onFallbackDialogCallback: (() -> Unit)? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    // Background executor for heavy TTS voice-list Binder IPC so it never stalls the Main Thread
+    private val ttsWorker = Executors.newSingleThreadExecutor()
+    @Volatile
+    private var cachedTtsVoices: List<Voice> = emptyList()
+
+    // Monotonic session guards prevent stale Binder IPC callbacks from destroyed recognizers
+    // from clobbering a new capture session with delayed ERROR_NO_MATCH events.
+    private var activeCaptureSessionId: Long = 0L
+    private var activeWakeSessionId: Long = 0L
+    private var pendingStartRunnable: Runnable? = null
+    private var lastNonBlankPartial: String = ""
+    private var currentSessionHeardSpeech: Boolean = false
+    private var currentSessionSubmitted: Boolean = false
+    private var sessionStartElapsedMs: Long = 0L
+    private var maxRmsInSession: Float = 0f
+    private var lastRmsEmitMs: Long = 0L
+    private var lastRmsValue: Float = 0f
 
     @Volatile
     private var pendingUtteranceId: String? = null
@@ -125,11 +156,12 @@ class VoiceSpeechController(private val appContext: Context) {
                                 pendingUtteranceId = null
                                 onSpeechCompleteCallback = null
                                 if (cb != null) {
-                                    mainHandler.postDelayed({ cb() }, 120L)
+                                    // 320ms lets Soundbox speaker echo decay before opening mic
+                                    mainHandler.postDelayed({ cb() }, 320L)
                                     return
                                 }
                             }
-                            scheduleWakeStandbyIfEligible(delayMs = 380L)
+                            scheduleWakeStandbyIfEligible(delayMs = 550L)
                         }
 
                         @Deprecated("Deprecated in Java")
@@ -137,17 +169,30 @@ class VoiceSpeechController(private val appContext: Context) {
                             _state.value = _state.value.copy(speaking = false)
                             pendingUtteranceId = null
                             onSpeechCompleteCallback = null
-                            scheduleWakeStandbyIfEligible(delayMs = 450L)
+                            scheduleWakeStandbyIfEligible(delayMs = 550L)
                         }
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
                             _state.value = _state.value.copy(speaking = false)
                             pendingUtteranceId = null
                             onSpeechCompleteCallback = null
-                            scheduleWakeStandbyIfEligible(delayMs = 450L)
+                            scheduleWakeStandbyIfEligible(delayMs = 550L)
                         }
                     })
-                    applyVoiceSettings(VoiceDialect.HINDI, _state.value.activePersona)
+
+                    // Query the 400+ TTS voices asynchronously on a worker thread (never block UI thread!)
+                    ttsWorker.execute {
+                        try {
+                            val voices = textToSpeech?.voices?.toList().orEmpty()
+                            cachedTtsVoices = voices
+                            mainHandler.post {
+                                lastAppliedDialect = null
+                                applyVoiceSettings(VoiceDialect.HINDI, _state.value.activePersona)
+                            }
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Background TTS voice discovery skipped: ${e.message}")
+                        }
+                    }
                 } else {
                     Log.w(TAG, "TTS initialization failed with status=$status")
                 }
@@ -172,28 +217,29 @@ class VoiceSpeechController(private val appContext: Context) {
             locale
         }
 
-        // Attempt to select an on-device voice matching the requested language & persona tone
         try {
-            val voices = tts.voices.orEmpty()
-            val localeVoices = voices.filter { v ->
-                v.locale?.language.equals(effectiveLocale.language, ignoreCase = true) && !v.isNetworkConnectionRequired
-            }.ifEmpty {
-                voices.filter { v -> v.locale?.language.equals(effectiveLocale.language, ignoreCase = true) }
-            }
-
-            if (localeVoices.isNotEmpty()) {
-                val genderTokens = if (persona.preferMale) {
-                    listOf("male", "-m-", "cfd", "inm", "hid", "hie", "end", "ene")
-                } else {
-                    listOf("female", "-f-", "hia", "hib", "hic", "ena", "enb", "enc")
+            val voices = cachedTtsVoices
+            if (voices.isNotEmpty()) {
+                val localeVoices = voices.filter { v ->
+                    v.locale?.language.equals(effectiveLocale.language, ignoreCase = true) && !v.isNetworkConnectionRequired
+                }.ifEmpty {
+                    voices.filter { v -> v.locale?.language.equals(effectiveLocale.language, ignoreCase = true) }
                 }
-                val matched = localeVoices.firstOrNull { v ->
-                    val nameLower = v.name.lowercase(Locale.US)
-                    genderTokens.any { token -> nameLower.contains(token) }
-                } ?: localeVoices.getOrNull(persona.ordinal % localeVoices.size)
 
-                if (matched != null) {
-                    tts.voice = matched
+                if (localeVoices.isNotEmpty()) {
+                    val genderTokens = if (persona.preferMale) {
+                        listOf("male", "-m-", "cfd", "inm", "hid", "hie", "end", "ene")
+                    } else {
+                        listOf("female", "-f-", "hia", "hib", "hic", "ena", "enb", "enc")
+                    }
+                    val matched = localeVoices.firstOrNull { v ->
+                        val nameLower = v.name.lowercase(Locale.US)
+                        genderTokens.any { token -> nameLower.contains(token) }
+                    } ?: localeVoices.getOrNull(persona.ordinal % localeVoices.size)
+
+                    if (matched != null) {
+                        tts.voice = matched
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -236,7 +282,7 @@ class VoiceSpeechController(private val appContext: Context) {
         } catch (_: Exception) {
         } finally {
             _state.value = _state.value.copy(speaking = false)
-            scheduleWakeStandbyIfEligible(delayMs = 350L)
+            scheduleWakeStandbyIfEligible(delayMs = 450L)
         }
     }
 
@@ -250,7 +296,7 @@ class VoiceSpeechController(private val appContext: Context) {
             if (onComplete != null) {
                 mainHandler.postDelayed({ onComplete() }, 200L)
             } else {
-                scheduleWakeStandbyIfEligible(delayMs = 350L)
+                scheduleWakeStandbyIfEligible(delayMs = 450L)
             }
             return
         }
@@ -265,14 +311,14 @@ class VoiceSpeechController(private val appContext: Context) {
                 pendingUtteranceId = null
                 onSpeechCompleteCallback = null
                 _state.value = _state.value.copy(speaking = false)
-                scheduleWakeStandbyIfEligible(delayMs = 400L)
+                scheduleWakeStandbyIfEligible(delayMs = 500L)
             }
         } catch (e: Exception) {
             Log.e(TAG, "TTS speak failed", e)
             pendingUtteranceId = null
             onSpeechCompleteCallback = null
             _state.value = _state.value.copy(speaking = false)
-            scheduleWakeStandbyIfEligible(delayMs = 400L)
+            scheduleWakeStandbyIfEligible(delayMs = 500L)
         }
     }
 
@@ -304,7 +350,7 @@ class VoiceSpeechController(private val appContext: Context) {
         }
 
         _state.value = _state.value.copy(wakeWordEnabled = true, errorMessage = null)
-        scheduleWakeStandbyIfEligible(delayMs = 150L)
+        scheduleWakeStandbyIfEligible(delayMs = 200L)
     }
 
     fun updateWakeWordDialect(dialect: VoiceDialect) {
@@ -312,7 +358,7 @@ class VoiceSpeechController(private val appContext: Context) {
         wakeDialect = dialect
         if (_state.value.wakeWordEnabled && _state.value.wakeWordStandby) {
             pauseWakeStandbyInternal()
-            scheduleWakeStandbyIfEligible(delayMs = 200L)
+            scheduleWakeStandbyIfEligible(delayMs = 300L)
         }
     }
 
@@ -321,7 +367,7 @@ class VoiceSpeechController(private val appContext: Context) {
         if (!inForeground) {
             pauseWakeStandbyInternal()
         } else if (_state.value.wakeWordEnabled) {
-            scheduleWakeStandbyIfEligible(delayMs = 350L)
+            scheduleWakeStandbyIfEligible(delayMs = 450L)
         }
     }
 
@@ -340,13 +386,14 @@ class VoiceSpeechController(private val appContext: Context) {
         mainHandler.postDelayed(r, delayMs)
     }
 
-    private fun pauseWakeStandbyInternal() {
+    private fun pauseWakeStandbyInternal(): Boolean {
+        activeWakeSessionId++
         wakeRestartRunnable?.let { mainHandler.removeCallbacks(it) }
         wakeRestartRunnable = null
         wakePartialFireRunnable?.let { mainHandler.removeCallbacks(it) }
         wakePartialFireRunnable = null
+        val hadActiveWake = wakeRecognizer != null
         try {
-            wakeRecognizer?.stopListening()
             wakeRecognizer?.cancel()
             wakeRecognizer?.destroy()
         } catch (_: Exception) {
@@ -356,6 +403,7 @@ class VoiceSpeechController(private val appContext: Context) {
                 _state.value = _state.value.copy(wakeWordStandby = false)
             }
         }
+        return hadActiveWake
     }
 
     private fun startWakeStandbyInternal() {
@@ -365,12 +413,14 @@ class VoiceSpeechController(private val appContext: Context) {
         }
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) return
 
+        val myWakeSession = ++activeWakeSessionId
         wakeWordAlreadyHandledInSession = false
         try {
             val recognizer = SpeechRecognizer.createSpeechRecognizer(appContext)
             wakeRecognizer = recognizer
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
+                    if (myWakeSession != activeWakeSessionId) return
                     _state.value = _state.value.copy(wakeWordStandby = true)
                 }
 
@@ -380,7 +430,7 @@ class VoiceSpeechController(private val appContext: Context) {
                 override fun onEndOfSpeech() = Unit
 
                 override fun onPartialResults(partialResults: Bundle?) {
-                    if (wakeWordAlreadyHandledInSession) return
+                    if (myWakeSession != activeWakeSessionId || wakeWordAlreadyHandledInSession) return
                     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
                         ?.trim()
@@ -388,21 +438,20 @@ class VoiceSpeechController(private val appContext: Context) {
                     if (partial.isBlank()) return
 
                     val match = extractWakeMatch(partial) ?: return
-                    // If user spoke "Hey Vyapar" alone, wait 600ms in case they're continuing a command;
-                    // if no more words arrive, fire wake-only fast!
                     wakePartialFireRunnable?.let { mainHandler.removeCallbacks(it) }
                     if (match.trailingCommand.isBlank()) {
                         val fire = Runnable {
-                            if (!wakeWordAlreadyHandledInSession) {
+                            if (myWakeSession == activeWakeSessionId && !wakeWordAlreadyHandledInSession) {
                                 handleWakeTrigger(trailingCommand = "")
                             }
                         }
                         wakePartialFireRunnable = fire
-                        mainHandler.postDelayed(fire, 650L)
+                        mainHandler.postDelayed(fire, 750L)
                     }
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (myWakeSession != activeWakeSessionId) return
                     wakePartialFireRunnable?.let { mainHandler.removeCallbacks(it) }
                     wakePartialFireRunnable = null
                     if (wakeWordAlreadyHandledInSession) return
@@ -412,11 +461,12 @@ class VoiceSpeechController(private val appContext: Context) {
                     if (matched != null) {
                         handleWakeTrigger(trailingCommand = matched.trailingCommand)
                     } else {
-                        scheduleWakeStandbyIfEligible(delayMs = 380L)
+                        scheduleWakeStandbyIfEligible(delayMs = 550L)
                     }
                 }
 
                 override fun onError(error: Int) {
+                    if (myWakeSession != activeWakeSessionId) return
                     wakePartialFireRunnable?.let { mainHandler.removeCallbacks(it) }
                     wakePartialFireRunnable = null
                     if (wakeWordAlreadyHandledInSession) return
@@ -433,11 +483,10 @@ class VoiceSpeechController(private val appContext: Context) {
                         SpeechRecognizer.ERROR_AUDIO,
                         SpeechRecognizer.ERROR_NETWORK,
                         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> {
-                            scheduleWakeStandbyIfEligible(delayMs = 1200L)
+                            scheduleWakeStandbyIfEligible(delayMs = 1800L)
                         }
                         else -> {
-                            // Normal silence timeout / no speech heard -> quietly re-arm standby!
-                            scheduleWakeStandbyIfEligible(delayMs = 420L)
+                            scheduleWakeStandbyIfEligible(delayMs = 750L)
                         }
                     }
                 }
@@ -445,20 +494,14 @@ class VoiceSpeechController(private val appContext: Context) {
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
 
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, wakeDialect.localeTag)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
-            }
+            // Clean minimal RecognizerIntent (no EXTRA_SPEECH_INPUT_* Long extras that break Android 14-16 VAD!)
+            val intent = buildCleanSpeechIntent(wakeDialect.localeTag)
             _state.value = _state.value.copy(wakeWordStandby = true)
             recognizer.startListening(intent)
         } catch (e: Exception) {
             Log.w(TAG, "Hey Vyapar standby recognizer restart failed: ${e.message}")
             _state.value = _state.value.copy(wakeWordStandby = false)
-            scheduleWakeStandbyIfEligible(delayMs = 1400L)
+            scheduleWakeStandbyIfEligible(delayMs = 1800L)
         }
     }
 
@@ -483,7 +526,7 @@ class VoiceSpeechController(private val appContext: Context) {
         )
         if (trailingCommand.isNotBlank()) {
             onWakeCommandCallback?.invoke(trailingCommand)
-            scheduleWakeStandbyIfEligible(delayMs = 900L)
+            scheduleWakeStandbyIfEligible(delayMs = 1000L)
         } else {
             onWakeOnlyCallback?.invoke()
         }
@@ -491,110 +534,374 @@ class VoiceSpeechController(private val appContext: Context) {
 
     // --- ACTIVE FULL COMMAND VOICE CAPTURE ---
 
-    fun startListening(dialect: VoiceDialect, onFinalTranscript: (String) -> Unit) {
+    /**
+     * Builds the canonical, maximally compatible Android SpeechRecognizer Intent.
+     * Deliberately omits EXTRA_SPEECH_INPUT_* millisecond extras which are known to trigger
+     * premature ERROR_NO_MATCH (code 7) on Android 14-16 Google Speech Services.
+     */
+    fun buildCleanSpeechIntent(localeTag: String?, prompt: String? = null): Intent {
+        return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
+            if (!localeTag.isNullOrBlank()) {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+            }
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            if (!prompt.isNullOrBlank()) {
+                putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+            }
+        }
+    }
+
+    fun startListening(
+        dialect: VoiceDialect,
+        onFallbackToSystemDialog: (() -> Unit)? = null,
+        onFinalTranscript: (String) -> Unit
+    ) {
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
-            _state.value = _state.value.copy(
-                listening = false,
-                errorMessage = "On-device speech recognition is unavailable here. Use the text bar or quick voice chips below."
-            )
+            if (onFallbackToSystemDialog != null) {
+                onFallbackToSystemDialog()
+            } else {
+                _state.value = _state.value.copy(
+                    listening = false,
+                    errorMessage = "On-device speech recognition is unavailable here. Use the text bar or quick voice chips below."
+                )
+            }
             return
         }
 
-        pauseWakeStandbyInternal()
-        stopListening(resumeWake = false)
-        textToSpeech?.stop()
-        onFinalTranscriptCallback = onFinalTranscript
+        pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingStartRunnable = null
 
+        val hadWakeActive = pauseWakeStandbyInternal()
+        val hadActiveRecognizer = speechRecognizer != null
+        val wasSpeaking = _state.value.speaking
+
+        val mySessionId = ++activeCaptureSessionId
+        destroyActiveCaptureRecognizer()
+
+        if (wasSpeaking) {
+            pendingUtteranceId = null
+            onSpeechCompleteCallback = null
+            try {
+                textToSpeech?.stop()
+            } catch (_: Exception) {
+            }
+        }
+
+        onFinalTranscriptCallback = onFinalTranscript
+        onFallbackDialogCallback = onFallbackToSystemDialog
+        lastNonBlankPartial = ""
+        currentSessionHeardSpeech = false
+        currentSessionSubmitted = false
+        maxRmsInSession = 0f
+        resetRms()
+
+        _state.value = _state.value.copy(
+            listening = true,
+            speaking = false,
+            partialText = "",
+            errorMessage = null
+        )
+
+        val audioHandoffDelayMs = if (hadWakeActive || hadActiveRecognizer || wasSpeaking) 180L else 0L
+        if (audioHandoffDelayMs > 0L) {
+            val startTask = Runnable {
+                if (mySessionId == activeCaptureSessionId) {
+                    launchRecognizerSession(
+                        sessionId = mySessionId,
+                        localeTag = dialect.localeTag,
+                        attemptIndex = 0,
+                        preferOnDevice = false
+                    )
+                }
+            }
+            pendingStartRunnable = startTask
+            mainHandler.postDelayed(startTask, audioHandoffDelayMs)
+        } else {
+            launchRecognizerSession(
+                sessionId = mySessionId,
+                localeTag = dialect.localeTag,
+                attemptIndex = 0,
+                preferOnDevice = false
+            )
+        }
+    }
+
+    private fun launchRecognizerSession(
+        sessionId: Long,
+        localeTag: String?,
+        attemptIndex: Int,
+        preferOnDevice: Boolean
+    ) {
+        if (sessionId != activeCaptureSessionId) return
         try {
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(appContext)
+            destroyActiveCaptureRecognizer()
+            sessionStartElapsedMs = System.currentTimeMillis()
+            val recognizer = if (
+                preferOnDevice &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)
+            ) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(appContext)
+            }
             speechRecognizer = recognizer
+
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    _state.value = _state.value.copy(listening = true, partialText = "", errorMessage = null)
+                    if (sessionId != activeCaptureSessionId) return
+                    _state.value = _state.value.copy(listening = true, errorMessage = null)
                 }
 
                 override fun onBeginningOfSpeech() {
-                    _state.value = _state.value.copy(listening = true)
+                    if (sessionId != activeCaptureSessionId) return
+                    currentSessionHeardSpeech = true
+                    _state.value = _state.value.copy(listening = true, errorMessage = null)
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {
-                    _state.value = _state.value.copy(rmsDb = rmsdB.coerceIn(0f, 12f))
+                    if (sessionId != activeCaptureSessionId) return
+                    val clamped = rmsdB.coerceIn(0f, 12f)
+                    if (clamped > maxRmsInSession) {
+                        maxRmsInSession = clamped
+                    }
+                    val now = System.currentTimeMillis()
+                    if (now - lastRmsEmitMs >= 40L && abs(clamped - lastRmsValue) >= 0.35f) {
+                        lastRmsEmitMs = now
+                        lastRmsValue = clamped
+                        _rmsDb.value = clamped
+                    }
                 }
 
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
 
                 override fun onEndOfSpeech() {
-                    _state.value = _state.value.copy(listening = false, rmsDb = 0f)
+                    if (sessionId != activeCaptureSessionId) return
+                    resetRms()
+                    // Keep visual listening subtle until onResults/onError completes
                 }
 
                 override fun onError(error: Int) {
+                    if (sessionId != activeCaptureSessionId || currentSessionSubmitted) return
+                    resetRms()
+
+                    val elapsedMs = System.currentTimeMillis() - sessionStartElapsedMs
+
+                    // 1. Rescue any already-recognized partial speech before reporting any error!
+                    val rescuedPartial = lastNonBlankPartial.trim()
+                    if (rescuedPartial.length >= 2 &&
+                        (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                            error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT)
+                    ) {
+                        Log.i(TAG, "Rescued partial transcript on speech error=$error: \"$rescuedPartial\"")
+                        deliverTranscript(sessionId, rescuedPartial)
+                        return
+                    }
+
+                    // 2. Seamless automatic locale / recognizer fallback on immediate or first-attempt failure!
+                    // On Android 14-16 devices/emulators where hi-IN/mr-IN/ta-IN pack is missing or fails
+                    // with ERROR_NO_MATCH (7) / ERROR_LANGUAGE_NOT_SUPPORTED (12), falling back to default
+                    // locale fixes recognition transparently without kicking the user out.
+                    val isRecoverableSpeechFailure = error == SpeechRecognizer.ERROR_NO_MATCH ||
+                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                        error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                        error == SpeechRecognizer.ERROR_CLIENT ||
+                        error == SpeechRecognizer.ERROR_NETWORK ||
+                        error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                        error == 12 || // ERROR_LANGUAGE_NOT_SUPPORTED (API 31+)
+                        error == 13    // ERROR_LANGUAGE_UNAVAILABLE (API 31+)
+
+                    if (isRecoverableSpeechFailure && attemptIndex == 0) {
+                        val defaultTag = Locale.getDefault().toLanguageTag().ifBlank { "en-US" }
+                        val nextLocale = if (!localeTag.isNullOrBlank() && !localeTag.equals(defaultTag, ignoreCase = true)) {
+                            // Try system default locale (handles missing hi-IN / mr-IN / ta-IN pack cleanly)
+                            null
+                        } else {
+                            // Already on system default locale; retry once cleanly without locale filter
+                            null
+                        }
+                        val isNetworkFailure = error == SpeechRecognizer.ERROR_NETWORK ||
+                            error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
+                        val tryOnDevice = !preferOnDevice &&
+                            isNetworkFailure &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)
+
+                        Log.w(
+                            TAG,
+                            "Speech attempt 0 failed (code=$error, elapsed=${elapsedMs}ms, locale=$localeTag). " +
+                                "Retrying cleanly with locale=${nextLocale ?: "SYSTEM_DEFAULT"}, onDevice=$tryOnDevice"
+                        )
+                        destroyActiveCaptureRecognizer()
+                        val retryTask = Runnable {
+                            if (sessionId == activeCaptureSessionId) {
+                                launchRecognizerSession(
+                                    sessionId = sessionId,
+                                    localeTag = nextLocale,
+                                    attemptIndex = 1,
+                                    preferOnDevice = tryOnDevice
+                                )
+                            }
+                        }
+                        pendingStartRunnable = retryTask
+                        mainHandler.postDelayed(retryTask, 200L)
+                        return
+                    }
+
+                    // 3. If headless SpeechRecognizer failed on BOTH attempts without hearing audio
+                    // (rapid failure or zero mic RMS signal on emulator/OEM), seamlessly escalate
+                    // to Android's native Google Voice Input dialog Activity!
+                    val fallbackDialog = onFallbackDialogCallback
+                    val isHeadlessPipelineFailure = (
+                        error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_CLIENT ||
+                            error == SpeechRecognizer.ERROR_AUDIO ||
+                            error == 12 ||
+                            error == 13
+                        ) && (elapsedMs < 2600L || maxRmsInSession <= 0.1f)
+                    if (isHeadlessPipelineFailure &&
+                        !currentSessionHeardSpeech &&
+                        fallbackDialog != null
+                    ) {
+                        Log.w(
+                            TAG,
+                            "Headless SpeechRecognizer failed twice (code=$error, elapsed=${elapsedMs}ms, maxRms=$maxRmsInSession); opening system voice dialog."
+                        )
+                        destroyActiveCaptureRecognizer()
+                        onFallbackDialogCallback = null
+                        _state.value = _state.value.copy(listening = false, errorMessage = null)
+                        mainHandler.post { fallbackDialog() }
+                        return
+                    }
+
                     val message = when (error) {
-                        SpeechRecognizer.ERROR_AUDIO -> "Audio recording issue. Please retry."
-                        SpeechRecognizer.ERROR_NO_MATCH -> "Could not catch that clearly. Please speak again or type below."
+                        SpeechRecognizer.ERROR_AUDIO -> "Microphone audio issue. Tap System Mic or retry."
+                        SpeechRecognizer.ERROR_NO_MATCH -> "Could not catch that clearly. Speak again, try System Mic, or type below."
                         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech heard. Tap the mic or say 'Hey Vyapar'."
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required."
-                        else -> "Voice capture unavailable right now. You can type or tap a quick command."
+                        SpeechRecognizer.ERROR_NETWORK,
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Voice recognition network issue. Try System Mic or type below."
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Microphone was busy. Please tap again."
+                        else -> "Voice capture unavailable right now. Try System Mic or type below."
                     }
-                    _state.value = _state.value.copy(listening = false, rmsDb = 0f, errorMessage = message)
-                    scheduleWakeStandbyIfEligible(delayMs = 600L)
+                    Log.w(TAG, "SpeechRecognizer final error code=$error (elapsed=${elapsedMs}ms, maxRms=$maxRmsInSession)")
+                    destroyActiveCaptureRecognizer()
+                    _state.value = _state.value.copy(listening = false, errorMessage = message)
+                    scheduleWakeStandbyIfEligible(delayMs = 700L)
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (sessionId != activeCaptureSessionId || currentSessionSubmitted) return
+                    resetRms()
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
+                        ?.firstOrNull { !it.isNullOrBlank() }
                         ?.trim()
                         .orEmpty()
-                    _state.value = _state.value.copy(listening = false, partialText = spoken, rmsDb = 0f)
+                        .ifBlank { lastNonBlankPartial.trim() }
+
                     if (spoken.isNotBlank()) {
-                        onFinalTranscriptCallback?.invoke(spoken)
+                        deliverTranscript(sessionId, spoken)
                     } else {
-                        scheduleWakeStandbyIfEligible(delayMs = 500L)
+                        destroyActiveCaptureRecognizer()
+                        _state.value = _state.value.copy(
+                            listening = false,
+                            errorMessage = "Could not catch that clearly. Speak again, try System Mic, or type below."
+                        )
+                        scheduleWakeStandbyIfEligible(delayMs = 600L)
                     }
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
+                    if (sessionId != activeCaptureSessionId || currentSessionSubmitted) return
                     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
+                        ?.firstOrNull { !it.isNullOrBlank() }
+                        ?.trim()
                         .orEmpty()
                     if (partial.isNotBlank()) {
-                        _state.value = _state.value.copy(partialText = partial)
+                        lastNonBlankPartial = partial
+                        currentSessionHeardSpeech = true
+                        if (_state.value.partialText != partial) {
+                            _state.value = _state.value.copy(partialText = partial, errorMessage = null)
+                        }
                     }
                 }
 
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
 
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, dialect.localeTag)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 850L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 650L)
-            }
-            _state.value = _state.value.copy(listening = true, partialText = "", errorMessage = null)
+            val intent = buildCleanSpeechIntent(localeTag)
             recognizer.startListening(intent)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start SpeechRecognizer", e)
+            destroyActiveCaptureRecognizer()
+            resetRms()
             _state.value = _state.value.copy(
                 listening = false,
                 errorMessage = "Could not start microphone: ${e.localizedMessage ?: "unknown error"}"
             )
-            scheduleWakeStandbyIfEligible(delayMs = 600L)
+            scheduleWakeStandbyIfEligible(delayMs = 700L)
         }
     }
 
+    private fun deliverTranscript(sessionId: Long, transcript: String) {
+        if (sessionId != activeCaptureSessionId || currentSessionSubmitted) return
+        currentSessionSubmitted = true
+        lastNonBlankPartial = ""
+        onFallbackDialogCallback = null
+        resetRms()
+        destroyActiveCaptureRecognizer()
+        _state.value = _state.value.copy(
+            listening = false,
+            partialText = transcript,
+            errorMessage = null
+        )
+        val callback = onFinalTranscriptCallback
+        onFinalTranscriptCallback = null
+        callback?.invoke(transcript)
+    }
+
     fun stopListening(resumeWake: Boolean = true) {
+        pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingStartRunnable = null
+
+        val rescuedPartial = lastNonBlankPartial.trim()
+        val shouldRescue = _state.value.listening && !currentSessionSubmitted && rescuedPartial.length >= 2 && resumeWake
+        if (shouldRescue) {
+            deliverTranscript(activeCaptureSessionId, rescuedPartial)
+            return
+        }
+
+        activeCaptureSessionId++
+        lastNonBlankPartial = ""
+        currentSessionSubmitted = false
+        onFinalTranscriptCallback = null
+        onFallbackDialogCallback = null
+        destroyActiveCaptureRecognizer()
+        resetRms()
+        _state.value = _state.value.copy(listening = false)
+        if (resumeWake) {
+            scheduleWakeStandbyIfEligible(delayMs = 550L)
+        }
+    }
+
+    private fun destroyActiveCaptureRecognizer() {
         try {
-            speechRecognizer?.stopListening()
+            speechRecognizer?.cancel()
             speechRecognizer?.destroy()
         } catch (_: Exception) {
         } finally {
             speechRecognizer = null
-            _state.value = _state.value.copy(listening = false, rmsDb = 0f)
-            if (resumeWake) {
-                scheduleWakeStandbyIfEligible(delayMs = 450L)
-            }
+        }
+    }
+
+    private fun resetRms() {
+        lastRmsValue = 0f
+        if (_rmsDb.value != 0f) {
+            _rmsDb.value = 0f
         }
     }
 
@@ -603,6 +910,8 @@ class VoiceSpeechController(private val appContext: Context) {
     }
 
     fun release() {
+        pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingStartRunnable = null
         pauseWakeStandbyInternal()
         stopListening(resumeWake = false)
         try {
@@ -611,6 +920,10 @@ class VoiceSpeechController(private val appContext: Context) {
         } catch (_: Exception) {
         } finally {
             textToSpeech = null
+        }
+        try {
+            ttsWorker.shutdownNow()
+        } catch (_: Exception) {
         }
     }
 }

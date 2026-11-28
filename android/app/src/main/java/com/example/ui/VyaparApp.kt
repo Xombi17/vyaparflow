@@ -1,8 +1,11 @@
 package com.example.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.os.Build
+import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -126,6 +129,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Immutable
 data class ExternalPaymentTrigger(
@@ -314,6 +318,7 @@ private fun VyaparSessionApp(
     val processingVoice by viewModel.processingVoice.collectAsStateWithLifecycle()
     val voiceError by viewModel.voiceError.collectAsStateWithLifecycle()
     val lastVoiceTranscript by viewModel.lastVoiceTranscript.collectAsStateWithLifecycle()
+    val voiceSaveState by viewModel.voiceSaveState.collectAsStateWithLifecycle()
     val executionFeed by viewModel.executionFeed.collectAsStateWithLifecycle()
     val studioState by viewModel.catalogStudio.collectAsStateWithLifecycle()
     val latestAddedProductId by viewModel.latestAddedProductId.collectAsStateWithLifecycle()
@@ -374,6 +379,49 @@ private fun VyaparSessionApp(
     var autoTourTriggered by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Native Android System Voice Input Dialog fallback (bulletproof when headless SpeechRecognizer fails)
+    var systemVoiceForStudio by remember { mutableStateOf(false) }
+    val systemVoiceDialogLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull { !it.isNullOrBlank() }
+                ?.trim()
+            if (!spoken.isNullOrBlank()) {
+                speechController.clearError()
+                viewModel.clearVoiceError()
+                if (systemVoiceForStudio) {
+                    viewModel.updateStudioTranscript(spoken)
+                } else {
+                    viewModel.executeVoiceCommand(spoken)
+                }
+            }
+        }
+    }
+    val launchSystemVoiceDialog: (Boolean) -> Unit = { forStudio ->
+        systemVoiceForStudio = forStudio
+        speechController.stopListening(resumeWake = false)
+        speechController.clearError()
+        val prompt = if (forStudio) {
+            "Describe your product, price & stock…"
+        } else {
+            "Speak your VyaparFlow command (${selectedDialect.nativeLabel})…"
+        }
+        val intent = speechController.buildCleanSpeechIntent(
+            localeTag = selectedDialect.localeTag,
+            prompt = prompt
+        )
+        try {
+            systemVoiceDialogLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            scope.launch {
+                snackbarHostState.showSnackbar("System voice input is not installed on this device. Use the Type bar or quick chips.")
+            }
+        }
+    }
 
     val loadedProfile = (profileState as? UiState.Success)?.data
     val profile = loadedProfile ?: MerchantProfile(
@@ -755,8 +803,11 @@ private fun VyaparSessionApp(
                                             isEffectivelyOffline = isEffectivelyOffline,
                                             offlineQueueCount = offlineQueue.size,
                                             speechState = speechState,
+                                            rmsDbFlow = speechController.rmsDbFlow,
                                             processingVoice = processingVoice,
                                             voiceError = voiceError,
+                                            lastVoiceTranscript = lastVoiceTranscript,
+                                            voiceSaveState = voiceSaveState,
                                             executionFeed = executionFeed,
                                             pendingOrders = pendingNewOrders,
                                             starterChecklist = starterChecklist,
@@ -768,7 +819,17 @@ private fun VyaparSessionApp(
                                             onOpenEodBriefing = { showEodBriefingSheet = true },
                                             onOpenOcenSimulator = { showOcenSimulatorSheet = true },
                                             onConfirmJarvisAction = { viewModel.confirmJarvisPendingAction() },
+                                            onConfirmEditableDraft = { name, price, qty ->
+                                                viewModel.confirmEditableVoiceDraft(
+                                                    itemName = name,
+                                                    priceInr = price,
+                                                    quantity = qty
+                                                )
+                                            },
                                             onCancelJarvisSession = { viewModel.cancelJarvisSession() },
+                                            onRetryFailedVoiceSave = { viewModel.retryFailedVoiceSave() },
+                                            onEditFailedVoiceDraft = { viewModel.editFailedVoiceDraft() },
+                                            onDismissVoiceSaveState = { viewModel.dismissVoiceSaveState() },
                                             onOpenNotificationCenter = { showNotificationCenter = true },
                                             onCancelScheduledRemoteEvent = { viewModel.cancelScheduledRemoteEvent() },
                                             onToggleTheme = toggleQuickTheme,
@@ -814,10 +875,14 @@ private fun VyaparSessionApp(
                                                 )
                                             },
                                             onStartVoiceCapture = {
-                                                speechController.startListening(selectedDialect) { transcript ->
+                                                speechController.startListening(
+                                                    dialect = selectedDialect,
+                                                    onFallbackToSystemDialog = { launchSystemVoiceDialog(false) }
+                                                ) { transcript ->
                                                     viewModel.executeVoiceCommand(transcript)
                                                 }
                                             },
+                                            onLaunchSystemVoiceDialog = { launchSystemVoiceDialog(false) },
                                             onStopVoiceCapture = { speechController.stopListening() },
                                             onSubmitCommandText = { viewModel.executeVoiceCommand(it) },
                                             onOpenCatalogStudio = {
@@ -862,7 +927,10 @@ private fun VyaparSessionApp(
                                             },
                                             onPublishDraft = { viewModel.publishCatalogDraft() },
                                             onStartStudioSpeech = {
-                                                speechController.startListening(selectedDialect) { spoken ->
+                                                speechController.startListening(
+                                                    dialect = selectedDialect,
+                                                    onFallbackToSystemDialog = { launchSystemVoiceDialog(true) }
+                                                ) { spoken ->
                                                     viewModel.updateStudioTranscript(spoken)
                                                 }
                                             },

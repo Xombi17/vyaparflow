@@ -16,6 +16,7 @@
 | VF-06 | Authenticated FastAPI | Planned | Varad | Profile and overview endpoints scope data to the verified Firebase UID. Missing or invalid tokens fail, and the app uses the agreed named database. |
 | VF-07 | Android CI and installable demo APK | Planned | Varad | Reproduce the build from a clean checkout and install the tested APK on a physical phone. Use protected signing and deployment settings. |
 | VF-08 | Guest demo isolation | Prototype | Varad | Guest fixtures and simulator actions stay isolated. Signed-in simulator attempts leave orders, stock, and ledger records untouched. |
+| VF-25 | Live low-stock dashboard | Planned | Shreyesh | The dashboard flags a saved SKU at or below five units and clears the flag above five. Verify both transitions with Android edits on the open dashboard. |
 
 [Release scope and implementation contract](.planning/ROADMAP.md) · [Acceptance requirements](.planning/REQUIREMENTS.md) · [Team ownership and assignments](.planning/TEAM-HANDOFF.md)
 
@@ -51,6 +52,7 @@
 | VF-22 | Offline speech and OCR experiments | Backlog | Benchmark Cactus with multilingual Whisper for speech and Mirage on sample labels and invoices. Measure field accuracy, latency, and device impact. |
 | VF-23 | Verified partner integrations | Backlog | Test partner access before live ONDC, courier, UPI settlement, WhatsApp Business, GST filing, or credit integrations. |
 | VF-24 | Public pilot hardening | Backlog | Add privacy controls, account deletion, monitoring, physical-device coverage, and merchant pilot evidence. |
+| VF-26 | Automatic low-stock alerts | Backlog | One alert per crossing of the merchant’s SKU threshold, cleared after restock. Use reliable sales and restock movements from VF-21 and verify deduplication before enabling device delivery. |
 
 ## Adding or changing a feature
 

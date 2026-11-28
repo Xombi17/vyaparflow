@@ -32,6 +32,7 @@ import com.example.ui.components.LiveAlertBannerState
 import com.example.util.GstInvoicePdfGenerator
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -77,6 +79,27 @@ data class VoiceExecutionFeedItem(
     val transcript: String,
     val result: VoiceCommandResult,
     val executionBadge: String
+)
+
+enum class VoiceDraftSyncStatus {
+    SAVED,
+    WAITING_TO_SYNC,
+    RETRY
+}
+
+@Immutable
+data class VoiceDraftSaveState(
+    val id: Long = System.nanoTime(),
+    val status: VoiceDraftSyncStatus,
+    val itemName: String,
+    val priceInr: Double,
+    val quantity: Int,
+    val unit: String = "piece",
+    val hsnCode: String = "6205",
+    val gstRatePercent: Int = 5,
+    val detailMessage: String,
+    val errorReason: String? = null,
+    val recoverableDraft: JarvisPendingDraft? = null
 )
 
 @Immutable
@@ -227,7 +250,8 @@ class VyaparViewModel(
             ocenCreditScore = ocenScore,
             ocenEligibleLimitInr = GstCalculator.round2(creditLimit)
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), BusinessMetrics())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), BusinessMetrics())
 
     private val _selectedDialect = MutableStateFlow(VoiceDialect.HINDI)
     val selectedDialect: StateFlow<VoiceDialect> = _selectedDialect.asStateFlow()
@@ -249,6 +273,9 @@ class VyaparViewModel(
 
     private val _executionFeed = MutableStateFlow<List<VoiceExecutionFeedItem>>(emptyList())
     val executionFeed: StateFlow<List<VoiceExecutionFeedItem>> = _executionFeed.asStateFlow()
+
+    private val _voiceSaveState = MutableStateFlow<VoiceDraftSaveState?>(null)
+    val voiceSaveState: StateFlow<VoiceDraftSaveState?> = _voiceSaveState.asStateFlow()
 
     private val _catalogStudio = MutableStateFlow(CatalogStudioState())
     val catalogStudio: StateFlow<CatalogStudioState> = _catalogStudio.asStateFlow()
@@ -434,7 +461,10 @@ class VyaparViewModel(
         return false
     }
 
+    private var syncingOfflineQueue = false
+
     fun syncOfflineQueueNow() {
+        if (syncingOfflineQueue) return
         if (isEffectivelyOffline.value) {
             _statusBanner.value = "Still offline — reconnect or disable Airplane Mode to sync"
             return
@@ -444,14 +474,47 @@ class VyaparViewModel(
             _statusBanner.value = "Everything is already synced to Cloud"
             return
         }
+        syncingOfflineQueue = true
         viewModelScope.launch {
             _offlineQueue.value = emptyList()
             var syncedCount = 0
+            val failedActions = mutableListOf<OfflineQueuedAction>()
             for (action in queued) {
                 runCatching { action.execute() }
                     .onSuccess { syncedCount++ }
-                    .onFailure { Log.w(TAG, "Offline queue sync failed for ${action.label}", it) }
+                    .onFailure {
+                        Log.w(TAG, "Offline queue sync failed for ${action.label}", it)
+                        failedActions.add(action)
+                    }
             }
+            if (failedActions.isNotEmpty()) {
+                _offlineQueue.update { failedActions + it }
+                _voiceSaveState.value?.let { current ->
+                    if (current.status == VoiceDraftSyncStatus.WAITING_TO_SYNC) {
+                        _voiceSaveState.value = current.copy(
+                            id = System.nanoTime(),
+                            status = VoiceDraftSyncStatus.RETRY,
+                            recoverableDraft = null,
+                            detailMessage = "Could not sync to cloud. Tap Retry Save to try again.",
+                            errorReason = "Cloud sync failed for ${failedActions.size} pending item(s)."
+                        )
+                    }
+                }
+                _statusBanner.value = "Sync failed for ${failedActions.size} item(s). Tap Retry to try again."
+                syncingOfflineQueue = false
+                return@launch
+            }
+            _voiceSaveState.value?.let { current ->
+                if (current.status == VoiceDraftSyncStatus.WAITING_TO_SYNC) {
+                    _voiceSaveState.value = current.copy(
+                        id = System.nanoTime(),
+                        status = VoiceDraftSyncStatus.SAVED,
+                        detailMessage = "Synced to your live catalog & ready on ONDC + WhatsApp.",
+                        errorReason = null
+                    )
+                }
+            }
+            syncingOfflineQueue = false
             _statusBanner.value = "Synced $syncedCount offline action${if (syncedCount == 1) "" else "s"} to Cloud!"
             triggerSpokenReply(
                 when (_selectedDialect.value) {
@@ -949,24 +1012,163 @@ class VyaparViewModel(
         }
     }
 
+    fun dismissVoiceSaveState() {
+        _voiceSaveState.value = null
+    }
+
+    fun updateJarvisPendingDraft(
+        itemName: String,
+        priceInr: Double?,
+        quantity: Int?
+    ) {
+        val current = _jarvisState.value
+        val existing = current.pendingDraft ?: return
+        val cleanName = itemName.trim()
+        val updatedDraft = when (existing.targetAction) {
+            VoiceActionType.ADD_PRODUCT -> existing.copy(
+                productName = cleanName,
+                priceInr = priceInr,
+                stockQty = quantity,
+                quantity = quantity ?: existing.quantity
+            )
+            VoiceActionType.ADD_SALE -> existing.copy(
+                productName = cleanName,
+                amountInr = priceInr?.let { p -> p * (quantity ?: existing.quantity).coerceAtLeast(1) } ?: existing.amountInr,
+                priceInr = priceInr,
+                quantity = (quantity ?: existing.quantity).coerceAtLeast(1)
+            )
+            else -> existing.copy(
+                productName = cleanName.ifBlank { existing.productName },
+                priceInr = priceInr ?: existing.priceInr,
+                amountInr = priceInr ?: existing.amountInr,
+                stockQty = quantity ?: existing.stockQty,
+                quantity = (quantity ?: existing.quantity).coerceAtLeast(1)
+            )
+        }
+        val summaryPrice = updatedDraft.priceInr ?: updatedDraft.amountInr ?: 0.0
+        val summaryQty = updatedDraft.stockQty ?: updatedDraft.quantity
+        val hsn = updatedDraft.hsnCode.ifBlank { "6205" }
+        val gst = updatedDraft.gstRatePercent ?: 5
+        val updatedSummary = if (updatedDraft.targetAction == VoiceActionType.ADD_PRODUCT) {
+            "Publish \"${updatedDraft.productName.ifBlank { "Item" }}\" • ${GstInvoicePdfGenerator.formatInr(summaryPrice)} / ${updatedDraft.unit} • Stock: $summaryQty • HSN $hsn ($gst% GST)"
+        } else {
+            current.confirmationSummary
+        }
+        _jarvisState.value = current.copy(
+            pendingDraft = updatedDraft,
+            confirmationSummary = updatedSummary
+        )
+    }
+
+    fun confirmEditableVoiceDraft(
+        itemName: String,
+        priceInr: Double,
+        quantity: Int
+    ) {
+        updateJarvisPendingDraft(itemName = itemName, priceInr = priceInr, quantity = quantity)
+        confirmJarvisPendingAction()
+    }
+
     fun confirmJarvisPendingAction() {
         val draft = _jarvisState.value.pendingDraft ?: return
+        executeConfirmedDraft(draft)
+    }
+
+    fun retryFailedVoiceSave() {
+        val failedState = _voiceSaveState.value ?: return
+        val recoverable = failedState.recoverableDraft
+        if (_offlineQueue.value.isNotEmpty()) {
+            _voiceSaveState.value = failedState.copy(status = VoiceDraftSyncStatus.WAITING_TO_SYNC)
+            syncOfflineQueueNow()
+        } else if (recoverable != null) {
+            executeConfirmedDraft(recoverable)
+        } else {
+            retryLastVoiceCommand()
+        }
+    }
+
+    fun editFailedVoiceDraft() {
+        val failedState = _voiceSaveState.value ?: return
+        val draft = failedState.recoverableDraft ?: return
+        _voiceSaveState.value = null
+        val summaryPrice = draft.priceInr ?: draft.amountInr ?: 0.0
+        val summaryQty = draft.stockQty ?: draft.quantity
+        val hsn = draft.hsnCode.ifBlank { "6205" }
+        val gst = draft.gstRatePercent ?: 5
+        _jarvisState.value = JarvisConversationState(
+            phase = JarvisPhase.AWAITING_CONFIRMATION,
+            pendingDraft = draft,
+            confirmationSummary = "Publish \"${draft.productName}\" • ${GstInvoicePdfGenerator.formatInr(summaryPrice)} / ${draft.unit} • Stock: $summaryQty • HSN $hsn ($gst% GST)",
+            engineBadge = "EDIT DRAFT"
+        )
+    }
+
+    private fun executeConfirmedDraft(draft: JarvisPendingDraft) {
         val cmd = aiEngine.buildEdgeExecutionResult(draft, _selectedDialect.value)
         viewModelScope.launch {
-            val userTurn = JarvisChatTurn(isMerchant = true, text = "Yes, Confirm")
+            _processingVoice.value = true
+            val userTurn = JarvisChatTurn(isMerchant = true, text = "Confirmed")
             val badge = performResolvedVoiceAction(cmd, draft, "Confirmed")
             val aiTurn = JarvisChatTurn(
                 isMerchant = false,
                 text = cmd.spokenReply,
                 engineTag = "${cmd.engineBadge} • ${cmd.latencyMs}ms"
             )
+            val isQueued = badge.contains("Queued Offline", ignoreCase = true)
+            val isFailed = badge.contains("Error", ignoreCase = true) || badge.contains("Failed", ignoreCase = true)
+            val resolvedName = draft.productName.ifBlank { draft.partyName.ifBlank { cmd.summaryTitle } }
+            val resolvedPrice = draft.priceInr ?: cmd.amountInr
+            val resolvedQty = (draft.stockQty ?: draft.quantity).coerceAtLeast(1)
+            val resolvedHsn = draft.hsnCode.ifBlank { cmd.hsnCode.ifBlank { "6205" } }
+            val resolvedGst = draft.gstRatePercent ?: cmd.gstRatePercent
+
+            _voiceSaveState.value = when {
+                isFailed -> VoiceDraftSaveState(
+                    status = VoiceDraftSyncStatus.RETRY,
+                    itemName = resolvedName,
+                    priceInr = resolvedPrice,
+                    quantity = resolvedQty,
+                    unit = draft.unit.ifBlank { "piece" },
+                    hsnCode = resolvedHsn,
+                    gstRatePercent = resolvedGst,
+                    detailMessage = "Your draft wasn't saved. Your edits are kept safe—tap Retry Save.",
+                    errorReason = badge,
+                    recoverableDraft = draft
+                )
+                isQueued -> VoiceDraftSaveState(
+                    status = VoiceDraftSyncStatus.WAITING_TO_SYNC,
+                    itemName = resolvedName,
+                    priceInr = resolvedPrice,
+                    quantity = resolvedQty,
+                    unit = draft.unit.ifBlank { "piece" },
+                    hsnCode = resolvedHsn,
+                    gstRatePercent = resolvedGst,
+                    detailMessage = "Waiting to sync while the app is open.",
+                    recoverableDraft = draft
+                )
+                else -> VoiceDraftSaveState(
+                    status = VoiceDraftSyncStatus.SAVED,
+                    itemName = resolvedName,
+                    priceInr = resolvedPrice,
+                    quantity = resolvedQty,
+                    unit = draft.unit.ifBlank { "piece" },
+                    hsnCode = resolvedHsn,
+                    gstRatePercent = resolvedGst,
+                    detailMessage = "$badge • Ready on ONDC & WhatsApp.",
+                    recoverableDraft = null
+                )
+            }
+
             _jarvisState.value = JarvisConversationState(
                 phase = JarvisPhase.IDLE,
                 turns = (_jarvisState.value.turns + userTurn + aiTurn).takeLast(8),
                 engineBadge = cmd.engineBadge
             )
-            appendFeed(transcript = "Confirmed: ${draft.productName.ifBlank { draft.partyName.ifBlank { draft.targetAction.name } }}", cmd = cmd, badge = badge)
-            triggerSpokenReply(cmd.spokenReply, autoListenAfter = false)
+            _processingVoice.value = false
+            if (!isFailed) {
+                appendFeed(transcript = "Confirmed: $resolvedName", cmd = cmd, badge = badge)
+                triggerSpokenReply(cmd.spokenReply, autoListenAfter = false)
+            }
         }
     }
 
@@ -987,6 +1189,7 @@ class VyaparViewModel(
         viewModelScope.launch {
             _processingVoice.value = true
             _voiceError.value = null
+            _voiceSaveState.value = null
 
             val turnResult = aiEngine.interpretJarvisTurn(
                 transcript = clean,
@@ -1097,7 +1300,7 @@ class VyaparViewModel(
                             ondcPublished = true,
                             whatsappPublished = true,
                             photoThumbnailBase64 = null
-                        )
+                        ).getOrThrow()
                     }
                     _statusBanner.value = "Offline Mode: Queued \"${catDraft.nameEnglish}\" for Cloud Sync"
                     "Queued Offline • Will Auto-Sync"
