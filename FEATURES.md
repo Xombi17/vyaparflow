@@ -8,7 +8,7 @@
 
 | ID | Feature | Status | Owner | Acceptance evidence |
 | --- | --- | --- | --- | --- |
-| VF-01 | Landing page and sample dashboard | Verified | Shreyesh | Hosted Next.js 16 site on Vercel (https://vyaparflow-frontend.vercel.app) with GSAP 3.15 landing view, 5-language switcher (en, hi, mr, ta, hinglish), sample workspace, and responsive dashboard. `npm run build` passes. |
+| VF-01 | Landing page and sample dashboard | Verified | Shreyesh | Hosted Next.js 16 site on Vercel (https://vyaparflow-frontend.vercel.app) with GSAP 3.15 landing view, 5-language switcher (en, hi, mr, ta, hinglish), sample workspace, and responsive dashboard. `npm run build` passes. Landing page now has a browser-only interactive demo (a labelled simulation, no AI and no server), a unit-aware inventory summary, a read-only khaata tab and a "what works today" status section. 95 unit tests; see [frontend/AUDIT.md](frontend/AUDIT.md) for findings and what is not verified (no browser run). |
 | VF-02 | Shared Google sign-in and shop setup | Verified | Varad and Shreyesh | Web profile creation via `PUT /v1/profile` and first-shop setup modal. Shared Firebase auth integration wired to named Firestore DB. |
 | VF-03 | Android tap-to-talk catalog capture | Verified | Varad | Dictate Hinglish/Devanagari item, parse on-device (<10ms) or via Cloud Gemini, review spoken draft with corrections, and confirm name, price, stock, HSN, and GST before saving to Firestore. |
 | VF-04 | Live laptop catalog and stock view | Verified | Shreyesh | Real-time Firestore snapshot listeners on `users/{uid}/products`. Displays loading, empty, live, and reconnecting states. |
