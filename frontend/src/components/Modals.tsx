@@ -1,3 +1,5 @@
+'use client';
+
 import { useEffect, useState } from 'react';
 import { Check, Copy, Download, X } from 'lucide-react';
 import type {

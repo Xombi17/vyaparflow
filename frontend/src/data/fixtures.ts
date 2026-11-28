@@ -1,11 +1,11 @@
 import type { AuthSession, CatalogProduct, RehearsalRun, ShopProfile } from '../types/vyapar';
 
 export const ASSETS = {
-  heroAtelier: '/src/assets/images/hero_handloom_atelier_1795850089963.jpg',
-  workflowVoice: '/src/assets/images/workflow_voice_shop_1795850090086.jpg',
-  banarasiSaree: '/src/assets/images/catalog_banarasi_saree_1795850090319.jpg',
-  chanderiDupatta: '/src/assets/images/catalog_chanderi_dupatta_1795850089604.jpg',
-  ikatYardage: '/src/assets/images/catalog_ikat_yardage_1795850090335.jpg',
+  heroAtelier: '/images/hero_handloom_atelier_1795850089963.jpg',
+  workflowVoice: '/images/workflow_voice_shop_1795850090086.jpg',
+  banarasiSaree: '/images/catalog_banarasi_saree_1795850090319.jpg',
+  chanderiDupatta: '/images/catalog_chanderi_dupatta_1795850089604.jpg',
+  ikatYardage: '/images/catalog_ikat_yardage_1795850090335.jpg',
 } as const;
 
 export const GUEST_SESSION: AuthSession = {
