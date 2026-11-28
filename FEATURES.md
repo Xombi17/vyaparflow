@@ -17,6 +17,7 @@
 | VF-07 | Android CI and installable demo APK | Verified | Varad | Clean GitHub Actions CI/CD pipeline builds debug APK signed with registered debug keystore. Continuous release tagged and verified on physical Android devices. |
 | VF-08 | Guest demo isolation | Verified | Varad | Guest fixtures and simulator actions stay isolated. Signed-in mode blocks stage simulations and external deep-link payment injections from mutating live records. |
 | VF-25 | Live low-stock dashboard | Verified | Shreyesh | The dashboard flags a saved SKU at or below five units and clears the flag above five. Logic verified via `npx tsx --test src/lib/vyaparLogic.test.ts`. |
+| VF-27 | iOS beta | Prototype | Shreyesh and Varad | Expo companion with Google sign-in, Firestore sync, voice, camera, bill scanning, UPI QR, and GST PDFs. Typecheck and iOS bundle pass. Verify sign-in, two-account isolation, and catalog sync to the dashboard on an installed iPhone build. See the [mobile README](mobile/README.md). |
 
 [Release scope and implementation contract](.planning/ROADMAP.md) · [Acceptance requirements](.planning/REQUIREMENTS.md) · [Team ownership and assignments](.planning/TEAM-HANDOFF.md)
 
