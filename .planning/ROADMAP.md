@@ -17,7 +17,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 ## Phases
 
 - [x] **Phase 1: Confirm eligibility**
-- [ ] **Phase 2: Recover Android and prepare source**
+- [x] **Phase 2: Recover Android and prepare source**
 - [ ] **Phase 3: Get the web and API online**
 - [ ] **Phase 4: Prove the cross-device workflow**
 - [ ] **Phase 5: Polish and rehearse**
@@ -56,6 +56,10 @@ Open the Round 2 portal. Record the common brief, absolute cutoff in IST, judgin
 **Success Criteria** (what must be TRUE):
   1. A clean checkout builds with the pinned toolchain.
   2. The CI APK installs and signs in on a real phone, and signed-in simulator writes are blocked.
+
+**Plans**: 1 plan
+
+- [x] 02-01: Toolchain verification, Firebase readiness, and Google AI Studio delegation
 
 Preserve the Android checkout and local assets. Validate wrapper, compatible JDK and SDK, correct generated OAuth resource, and the matching package and signer configuration. Set shared demo action gates before any signed-in smoke test. Build both CI lanes, install the trusted APK on a physical phone, check guest navigation, and smoke-test Google sign-in by H5. Use the published monorepo baseline `d8cb888` for Android recovery and the frontend ZIP import. See the [team handoff](TEAM-HANDOFF.md).
 
