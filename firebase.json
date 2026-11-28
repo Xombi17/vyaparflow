@@ -10,11 +10,13 @@
         "supportEmail": "varadaj47@gmail.com",
         "authorizedRedirectUris": [
           "https://gen-lang-client-0893130868.firebaseapp.com/__/auth/handler",
-          "http://localhost"
+          "https://vyaparflow-frontend.vercel.app",
+          "https://vyaparflow-frontend.vercel.app/__/auth/handler",
+          "https://vyaparflow-api.vercel.app",
+          "http://localhost",
+          "http://localhost:3000"
         ]
       }
     }
   }
 }
-
-
