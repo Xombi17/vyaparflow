@@ -47,3 +47,4 @@
 - `backend/.venv/bin/pytest backend/tests/`:
   - 12 passed in 0.16s
 - Offline test isolation: `test_overview_rejects_mock_token_when_mock_disabled` confirmed mock tokens return 401 when `FIREBASE_AUTH_MOCK=false`.
+

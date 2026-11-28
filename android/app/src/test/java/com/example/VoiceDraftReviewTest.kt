@@ -7,6 +7,8 @@ import com.example.data.CatalogDraft
 import com.example.data.GuestDemoRepository
 import com.example.data.JarvisConversationState
 import com.example.data.JarvisPhase
+import com.example.data.JarvisPendingDraft
+import com.example.data.LedgerEntry
 import com.example.data.OnDeviceVyaparAgent
 import com.example.data.Product
 import com.example.data.VoiceActionType
@@ -25,6 +27,109 @@ import org.junit.Test
 
 class VoiceDraftReviewTest {
     private val agent = OnDeviceVyaparAgent()
+
+    @Test
+    fun marathiConfirmationAndCancellationResolveActiveDraft() {
+        val pending = JarvisConversationState(
+            phase = JarvisPhase.AWAITING_CONFIRMATION,
+            pendingDraft = JarvisPendingDraft(VoiceActionType.ADD_UDHAAR, partyName = "Sharmaji", amountInr = 1000.0)
+        )
+        fun turn(text: String, state: JarvisConversationState = pending) = agent.processTurn(
+            text, VoiceDialect.MARATHI, state, emptyList(), emptyList(), emptyList()
+        )
+        assertTrue(turn("हो।").executeDraftNow)
+        assertEquals(VoiceActionType.CANCELLED, turn("नको").result?.actionType)
+        assertFalse(turn("हो", JarvisConversationState()).executeDraftNow)
+    }
+
+    @Test
+    fun mixedLanguagePaymentQuestionUsesMatchingKhataEntry() {
+        val transcript = "Sharma ji ने हजार रुपये भेज दिए कि नहीं?"
+        val credit = LedgerEntry(id = "credit", partyName = "Sharmaji", entryType = "UDHAAR_GIVEN", amountInr = 1000.0, settled = false)
+        val unrelated = credit.copy(id = "other", partyName = "Verma", settled = true)
+        fun lookup(row: LedgerEntry) = agent.processTurn(
+            transcript, VoiceDialect.HINDI, JarvisConversationState(), emptyList(), emptyList(), listOf(row, unrelated)
+        )
+        assertTrue(lookup(credit).result?.spokenReply.orEmpty().contains("baaki"))
+        assertTrue(lookup(credit.copy(settled = true)).result?.spokenReply.orEmpty().contains("cleared"))
+        assertFalse(lookup(credit).executeDraftNow)
+    }
+
+    @Test
+    fun udhaarStatusQueryReturnsKhataSummaryWithoutClutter() {
+        val credit = LedgerEntry(id = "credit", partyName = "Sharma ji", entryType = "UDHAAR_GIVEN", amountInr = 1000.0, settled = false)
+        val queries = listOf(
+            "I want to know the status about my udhar",
+            "what is the status of my udhar",
+            "tell me my udhar status",
+            "udhar status",
+            "how much udhar is pending",
+            "total udhar",
+            "udhar kitna baaki hai"
+        )
+        for (q in queries) {
+            val outcome = agent.processTurn(q, VoiceDialect.ENGLISH_IN, JarvisConversationState(), emptyList(), emptyList(), listOf(credit))
+            assertEquals(VoiceActionType.BUSINESS_QUERY, outcome.result?.actionType)
+            assertEquals("KHATA", outcome.result?.engineBadge)
+            assertTrue("Expected Udhaar Summary in: ${outcome.result?.summaryTitle}", outcome.result?.summaryTitle.orEmpty().contains("Udhaar"))
+            assertTrue("Expected Udhaar balance in: ${outcome.result?.spokenReply}", outcome.result?.spokenReply.orEmpty().contains("1,000"))
+            assertFalse("Should not mention sales in: ${outcome.result?.spokenReply}", outcome.result?.spokenReply.orEmpty().lowercase().contains("sales"))
+            assertFalse("Should not mention low stock in: ${outcome.result?.spokenReply}", outcome.result?.spokenReply.orEmpty().lowercase().contains("low stock"))
+            org.junit.Assert.assertNull(outcome.updatedDraft)
+        }
+    }
+
+    @Test
+    fun paymentStatusQuestionsDisambiguateWithoutAskingForSlots() {
+        val credit = LedgerEntry(id = "credit", partyName = "Sharma ji", entryType = "UDHAAR_GIVEN", amountInr = 1000.0, settled = false)
+        val questions = listOf(
+            "has Sharma ji paid my udhar back or not?",
+            "has Sharma ji paid my udhar back or not",
+            "Sharma ji paid my udhar back or not",
+            "did Sharma ji pay back my udhar",
+            "Sharma ji has paid my udhar back or not",
+            "check if Sharma ji paid my udhar"
+        )
+        for (q in questions) {
+            val outcome = agent.processTurn(q, VoiceDialect.ENGLISH_IN, JarvisConversationState(), emptyList(), emptyList(), listOf(credit))
+            assertEquals("Expected BUSINESS_QUERY for: $q", VoiceActionType.BUSINESS_QUERY, outcome.result?.actionType)
+            assertEquals("KHATA", outcome.result?.engineBadge)
+            assertTrue("Expected pending balance in: ${outcome.result?.spokenReply}", outcome.result?.spokenReply.orEmpty().contains("pending"))
+            org.junit.Assert.assertNull("Draft must not be created for payment question", outcome.updatedDraft)
+        }
+
+        // When person is not in ledger
+        val emptyOutcome = agent.processTurn("has Sharma ji paid my udhar back or not", VoiceDialect.ENGLISH_IN, JarvisConversationState(), emptyList(), emptyList(), emptyList())
+        assertEquals(VoiceActionType.BUSINESS_QUERY, emptyOutcome.result?.actionType)
+        assertEquals("KHATA", emptyOutcome.result?.engineBadge)
+        assertTrue(emptyOutcome.result?.spokenReply.orEmpty().contains("no matching Udhaar"))
+        org.junit.Assert.assertNull(emptyOutcome.updatedDraft)
+
+        // When in AWAITING_INFO from prior turn, a payment question breaks out cleanly
+        val hangingState = JarvisConversationState(
+            phase = JarvisPhase.AWAITING_INFO,
+            pendingDraft = JarvisPendingDraft(targetAction = VoiceActionType.ADD_UDHAAR, missingSlot = "partyName")
+        )
+        val breakout = agent.processTurn("has Sharma ji paid my udhar back or not", VoiceDialect.ENGLISH_IN, hangingState, emptyList(), emptyList(), listOf(credit))
+        assertEquals(VoiceActionType.BUSINESS_QUERY, breakout.result?.actionType)
+        assertEquals("KHATA", breakout.result?.engineBadge)
+        org.junit.Assert.assertNull(breakout.updatedDraft)
+    }
+
+    @Test
+    fun repeatedAddInTranscriptionDoesNotTreatPriceAsStock() {
+        for (speech in listOf("add twenty cotton kurta at 200 rupees each", "add twenty cotton kurta as add 200 rupees each")) {
+            val review = agent.processTurn(
+                speech, VoiceDialect.ENGLISH_IN, JarvisConversationState(), emptyList(), emptyList(), emptyList()
+            )
+            val draft = requireNotNull(review.updatedDraft)
+            assertEquals(JarvisPhase.AWAITING_CONFIRMATION, review.updatedPhase)
+            assertEquals("cotton kurta", draft.productName.lowercase())
+            assertEquals(20, draft.stockQty)
+            assertEquals(200.0, draft.priceInr)
+            assertFalse(review.executeDraftNow)
+        }
+    }
 
     @Test
     fun spokenQrOpensWithRequestedAmount() {

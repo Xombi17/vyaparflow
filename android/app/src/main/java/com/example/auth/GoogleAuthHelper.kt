@@ -117,9 +117,13 @@ fun onGoogleSignInClicked(
         onAuthError("Unable to find active Activity for sign-in.")
         return
     }
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+    val googleIdOption = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(false)
+        .setServerClientId(clientId)
+        .setAutoSelectEnabled(false)
+        .build()
     val request = GetCredentialRequest.Builder()
-        .addCredentialOption(signInOption)
+        .addCredentialOption(googleIdOption)
         .build()
     scope.launch {
         try {

@@ -546,7 +546,7 @@ fun VoiceEditableDraftCard(
                         }
                     },
                     enabled = isValid && !saving,
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep),
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep, contentColor = Color.White),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -808,7 +808,7 @@ fun VoiceSaveStatusCard(
                     VoiceDraftSyncStatus.SAVED -> {
                         Button(
                             onClick = onViewCatalog,
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep, contentColor = Color.White),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -833,7 +833,7 @@ fun VoiceSaveStatusCard(
                     VoiceDraftSyncStatus.WAITING_TO_SYNC -> {
                         Button(
                             onClick = onSyncNow,
-                            colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -856,7 +856,7 @@ fun VoiceSaveStatusCard(
                     VoiceDraftSyncStatus.RETRY -> {
                         Button(
                             onClick = onRetrySave,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -962,7 +962,7 @@ fun MicPermissionRecoveryCard(
             ) {
                 Button(
                     onClick = if (permanentlyDenied) onOpenSettings else onRequestPermission,
-                    colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                    colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -1086,7 +1086,7 @@ fun VoiceErrorRecoveryCard(
                     Button(
                         onClick = onSpeakAgain,
                         enabled = !processingVoice,
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1111,7 +1111,7 @@ fun VoiceErrorRecoveryCard(
                     Button(
                         onClick = onRetryCommand,
                         enabled = !processingVoice,
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)

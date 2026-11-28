@@ -5,6 +5,8 @@ import com.example.data.AiExecutionMode
 import com.example.data.JarvisConversationState
 import com.example.data.JarvisPendingDraft
 import com.example.data.JarvisPhase
+import com.example.data.LedgerEntry
+import com.example.data.OnDeviceVyaparAgent
 import com.example.data.UiState
 import com.example.data.VoiceActionType
 import com.example.data.VoiceDialect
@@ -29,6 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -38,6 +41,29 @@ import org.robolectric.annotation.Config
 class VyaparViewModelGatingTest {
 
     private val testDispatcher = StandardTestDispatcher()
+
+    @Test
+    fun geminiProposalIsReviewedAndMissingStockIsRequested() {
+        val engine = VyaparAiEngine()
+        val proposal = JSONObject().put("productName", "Cotton kurta").put("priceInr", 200)
+        fun review() = engine.reviewCloudCommand(
+            VoiceActionType.ADD_PRODUCT, proposal, VoiceDialect.ENGLISH_IN, emptyList(), emptyList(), emptyList()
+        ).getOrThrow()
+        assertEquals("stockQty", review().updatedDraft?.missingSlot)
+        proposal.put("quantity", 20)
+        val complete = review()
+        assertEquals(JarvisPhase.AWAITING_CONFIRMATION, complete.updatedPhase)
+        assertEquals(20, complete.updatedDraft?.stockQty)
+        assertEquals(200.0, complete.updatedDraft?.priceInr)
+        assertFalse(complete.executeDraftNow)
+    }
+
+    @Test
+    fun paymentLookupMatchesMarathiScriptAgainstLatinLedgerName() {
+        val entry = LedgerEntry(partyName = "Sharmaji", entryType = "UDHAAR_GIVEN", amountInr = 1000.0, settled = false)
+        val lookup = OnDeviceVyaparAgent().answerPaymentStatus("शर्मा जी", 1000.0, VoiceDialect.ENGLISH_IN, listOf(entry))
+        assertTrue(lookup.result?.spokenReply.orEmpty().contains("pending"))
+    }
 
     @Before
     fun setUp() {

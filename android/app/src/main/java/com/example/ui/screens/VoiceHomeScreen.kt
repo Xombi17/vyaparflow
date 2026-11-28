@@ -1353,7 +1353,7 @@ fun VoiceHomeScreen(
                                     VyaparHaptics.confirm(view)
                                     onQuickConfirmPickup(latestNew)
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep),
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep, contentColor = Color.White),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .height(44.dp)
@@ -2299,7 +2299,7 @@ private fun JarvisActiveConversationCard(
                 if (isConfirmPhase) {
                     Button(
                         onClick = onConfirm,
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep, contentColor = Color.White),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -2313,7 +2313,7 @@ private fun JarvisActiveConversationCard(
                 } else {
                     Button(
                         onClick = onSpeakReply,
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
