@@ -39,6 +39,8 @@
 | VF-17 | WhatsApp handoff | Prototype | Merchant-initiated sharing and campaign copy through Android sharing. |
 | VF-18 | Partner rails and credit simulator | Simulated | ONDC publication, courier booking and tracking, payment verification, and OCEN estimates have mock paths. |
 
+| VF-25 | iOS beta app (`mobile/`) | Prototype | Expo app mirroring the Android tabs. Code written for Google sign-in, Firestore sync on Android's paths and rules, microphone and wake word, camera catalog capture, bill scanner, UPI QR, and GST invoice PDFs. Bundles for iOS. Not run on an iPhone, and sign-in and sync are untested because the shared Firebase keys and an iOS OAuth client are not in the repo. See the [mobile README](mobile/README.md). |
+
 [Original Android capability inventory](STATUS.md) · [Android technical context](CONTEXT.md)
 
 ## Later roadmap
