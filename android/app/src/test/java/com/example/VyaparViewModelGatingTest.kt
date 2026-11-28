@@ -1,9 +1,12 @@
 package com.example
 
 import com.example.data.GuestDemoRepository
+import com.example.data.AiExecutionMode
 import com.example.data.JarvisConversationState
 import com.example.data.JarvisPendingDraft
 import com.example.data.JarvisPhase
+import com.example.data.LedgerEntry
+import com.example.data.OnDeviceVyaparAgent
 import com.example.data.UiState
 import com.example.data.VoiceActionType
 import com.example.data.VoiceDialect
@@ -12,6 +15,7 @@ import com.example.ui.VyaparViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -27,6 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -36,6 +41,29 @@ import org.robolectric.annotation.Config
 class VyaparViewModelGatingTest {
 
     private val testDispatcher = StandardTestDispatcher()
+
+    @Test
+    fun geminiProposalIsReviewedAndMissingStockIsRequested() {
+        val engine = VyaparAiEngine()
+        val proposal = JSONObject().put("productName", "Cotton kurta").put("priceInr", 200)
+        fun review() = engine.reviewCloudCommand(
+            VoiceActionType.ADD_PRODUCT, proposal, VoiceDialect.ENGLISH_IN, emptyList(), emptyList(), emptyList()
+        ).getOrThrow()
+        assertEquals("stockQty", review().updatedDraft?.missingSlot)
+        proposal.put("quantity", 20)
+        val complete = review()
+        assertEquals(JarvisPhase.AWAITING_CONFIRMATION, complete.updatedPhase)
+        assertEquals(20, complete.updatedDraft?.stockQty)
+        assertEquals(200.0, complete.updatedDraft?.priceInr)
+        assertFalse(complete.executeDraftNow)
+    }
+
+    @Test
+    fun paymentLookupMatchesMarathiScriptAgainstLatinLedgerName() {
+        val entry = LedgerEntry(partyName = "Sharmaji", entryType = "UDHAAR_GIVEN", amountInr = 1000.0, settled = false)
+        val lookup = OnDeviceVyaparAgent().answerPaymentStatus("शर्मा जी", 1000.0, VoiceDialect.ENGLISH_IN, listOf(entry))
+        assertTrue(lookup.result?.spokenReply.orEmpty().contains("pending"))
+    }
 
     @Before
     fun setUp() {
@@ -125,6 +153,42 @@ class VyaparViewModelGatingTest {
     }
 
     @Test
+    fun microphonePromptArmsConfirmationAndSpokenYesSavesGuestCredit() = runTest {
+        val repository = GuestDemoRepository()
+        val user = GuestDemoRepository.GUEST_UID
+        val viewModel = VyaparViewModel(repository, VyaparAiEngine(), user, "Test Merchant", isGuestDemo = true)
+        val original = repository.observeLedger(user).first()
+        viewModel.setDeviceOnline(false)
+        viewModel.executeVoiceCommand("सौ रुपये शर्मा जी का उधार", fromMic = true)
+        val prompt = viewModel.spokenEvent.filterNotNull().first()
+        assertTrue(prompt.listenAfter)
+        assertEquals(original.size, repository.observeLedger(user).first().size)
+        viewModel.consumeSpokenEvent(prompt.id)
+        viewModel.executeVoiceCommand("Ha likto", fromMic = true)
+        val saved = viewModel.voiceSaveState.filterNotNull().first()
+        assertEquals(com.example.ui.VoiceDraftSyncStatus.SAVED, saved.status)
+        val updated = repository.observeLedger(user).first()
+        assertEquals(original.size + 1, updated.size)
+        assertTrue(updated.any { it.id !in original.map { entry -> entry.id } && it.partyName == "शर्मा जी" && it.amountInr == 100.0 })
+        assertFalse(requireNotNull(viewModel.spokenEvent.value).listenAfter)
+    }
+
+    @Test
+    fun offlineGuestTranscriptOpensQrWithSpokenAmount() = runTest {
+        val viewModel = VyaparViewModel(
+            repository = GuestDemoRepository(),
+            aiEngine = VyaparAiEngine(),
+            currentUserId = GuestDemoRepository.GUEST_UID,
+            defaultOwnerName = "Test Merchant",
+            isGuestDemo = true
+        )
+        viewModel.setDeviceOnline(false)
+        viewModel.executeVoiceCommand("open five hundred rupees q r code")
+        val request = viewModel.upiQrLaunchRequest.filterNotNull().first()
+        assertEquals(500.0, request.second, 0.0)
+    }
+
+    @Test
     fun rapidDoubleTapConfirmIgnoresSecondCallWhileProcessing() = runTest {
         val repo = GuestDemoRepository()
         val viewModel = VyaparViewModel(
@@ -168,6 +232,10 @@ class VyaparViewModelGatingTest {
         assertEquals(JarvisPhase.AWAITING_CONFIRMATION, viewModel.jarvisState.value.phase)
 
         val initialProductCount = (viewModel.productsState.value as? UiState.Success)?.data.orEmpty().size
+        viewModel.setAiMode(AiExecutionMode.CLOUD_GEMINI)
+        assertEquals(AiExecutionMode.CLOUD_GEMINI, viewModel.voiceCommandMode)
+        viewModel.toggleSimulateAirplaneMode(true)
+        assertEquals(AiExecutionMode.OFFLINE_ONLY, viewModel.voiceCommandMode)
 
         // First confirm sets _processingVoice to true
         viewModel.confirmJarvisPendingAction()
@@ -182,5 +250,11 @@ class VyaparViewModelGatingTest {
 
         val finalProductCount = (viewModel.productsState.value as? UiState.Success)?.data.orEmpty().size
         assertEquals("Only one product should be added despite double-tap", initialProductCount + 1, finalProductCount)
+        assertTrue(viewModel.offlineQueue.value.isEmpty())
+        val reply = requireNotNull(viewModel.spokenEvent.value)
+        viewModel.consumeSpokenEvent(reply.id)
+        assertEquals(null, viewModel.spokenEvent.value)
+        viewModel.toggleSimulateAirplaneMode(false)
+        assertEquals(AiExecutionMode.CLOUD_GEMINI, viewModel.voiceCommandMode)
     }
 }

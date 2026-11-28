@@ -105,6 +105,9 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
           displayName: firebaseUser.displayName || 'Merchant',
         };
         setActiveUid(firebaseUser.uid);
+        if (initialView === 'login') {
+          router.push('/dashboard');
+        }
         setStores((prev) => {
           const existing = prev[firebaseUser.uid];
           return {
@@ -495,7 +498,16 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
             router.push('/');
           }
         }}
-        onSelectDemoAccount={handleSelectDemoAccount}
+        onSuccess={() => {
+          setAuthModalOpen(false);
+          router.push('/dashboard');
+        }}
+        onSelectDemoAccount={(uid) => {
+          handleSelectDemoAccount(uid);
+          if (initialView === 'login') {
+            router.push('/dashboard');
+          }
+        }}
         onCreateCustomShop={handleCreateCustomShop}
         onSwitchToGuest={() => {
           setActiveUid(GUEST_SESSION.uid);

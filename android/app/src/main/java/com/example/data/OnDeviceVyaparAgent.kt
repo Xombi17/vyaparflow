@@ -132,19 +132,47 @@ class OnDeviceVyaparAgent {
         pattern = "^(?i)(?:(?:hey|he|hi|hello|ok|okay|namaste|namaskar|vanakkam)\\s+(?:vyapar\\s*flow|vyaparflow|vyapar|vyapaar|viapar|byapar|wyapar|vapor|vaper)|हे\\s*(?:व्यापार|व्यापर)|ओके\\s*(?:व्यापार|व्यापर))[,.:\\-\\s]*"
     )
 
+    private val spokenQr = Regex("""(?i)\bq[\s.]+r\b\.?|(?<![\p{L}\p{M}])क्यू\s+आर(?![\p{L}\p{M}])""")
+    private val creditParty = Regex(
+        """^([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,4})\s+(?:का|की|के|ka|ki|ke)\s+udhaar[.!?।]?$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val hindiSpeechWords = mapOf(
+        "जोड़ो" to "add", "जोड़ें" to "add", "डालो" to "add",
+        "उधार" to "udhaar", "उधारी" to "udhaar",
+        "बेचा" to "becha", "बेची" to "bechi", "बिक्री" to "sale", "सेल" to "sale",
+        "प्रोडक्ट" to "product", "कैटलॉग" to "catalog", "खोलो" to "kholo",
+        "क्यूआर" to "qr", "कोड" to "code",
+        "दाम" to "daam", "कीमत" to "keemat", "स्टॉक" to "stock",
+        "रुपये" to "rupaye", "रुपए" to "rupaye", "रुपया" to "rupaya",
+        "पीस" to "piece", "नग" to "piece",
+        "एक" to "ek", "दो" to "two", "तीन" to "teen", "चार" to "chaar",
+        "पाँच" to "paanch", "पांच" to "paanch", "छह" to "chhe", "सात" to "saat",
+        "आठ" to "aath", "नौ" to "nau", "दस" to "das", "पंद्रह" to "pandrah",
+        "बीस" to "bees", "पच्चीस" to "pachis", "तीस" to "tees", "चालीस" to "chalis",
+        "पचास" to "pachas", "सत्तर" to "sattar", "अस्सी" to "assi",
+        "नब्बे" to "nabbe", "सौ" to "sau", "हजार" to "hazaar", "हज़ार" to "hazaar"
+    )
+    private val hindiSpeechPattern = Regex(
+        "(?<![\\p{L}\\p{M}])(?:${hindiSpeechWords.keys.joinToString("|")})(?![\\p{L}\\p{M}])|[०-९]"
+    )
+
     fun processTurn(
         transcript: String,
         dialect: VoiceDialect,
         currentState: JarvisConversationState,
         products: List<Product>,
         orders: List<Order>,
-        ledger: List<LedgerEntry>,
-        strictOffline: Boolean
+        ledger: List<LedgerEntry>
     ): EdgeTurnOutcome {
         val startedNs = System.nanoTime()
         val originalTrimmed = transcript.trim()
         val hasWakePrefix = wakePrefixRegex.containsMatchIn(originalTrimmed)
-        val raw = if (hasWakePrefix) originalTrimmed.replaceFirst(wakePrefixRegex, "").trim() else originalTrimmed
+        val withoutWake = if (hasWakePrefix) originalTrimmed.replaceFirst(wakePrefixRegex, "").trim() else originalTrimmed
+        val raw = hindiSpeechPattern.replace(withoutWake) { match ->
+            hindiSpeechWords[match.value] ?: (match.value.single() - '०').toString()
+        }
 
         // Standalone "Hey Vyapar" -> greet crisply and immediately open mic for their command!
         if (hasWakePrefix && raw.isBlank()) {
@@ -173,10 +201,10 @@ class OnDeviceVyaparAgent {
             )
         }
 
-        val lower = raw.lowercase(Locale.US)
+        val lower = spokenQr.replace(raw.lowercase(Locale.US), "qr")
 
         // 1. Always allow instant cancellation during an active multi-turn session
-        if (currentState.isActive && isNegative(lower)) {
+        if (currentState.isActive && isNegative(withoutWake.lowercase(Locale.US))) {
             val ms = elapsedMs(startedNs)
             val reply = localized(
                 dialect = dialect,
@@ -202,7 +230,7 @@ class OnDeviceVyaparAgent {
 
         // 2. If awaiting confirmation -> check Yes/Haan/Confirm OR allow inline edits!
         if (currentState.phase == JarvisPhase.AWAITING_CONFIRMATION && currentState.pendingDraft != null) {
-            if (isAffirmative(lower)) {
+            if (isAffirmative(withoutWake.lowercase(Locale.US))) {
                 val ms = elapsedMs(startedNs)
                 val draft = currentState.pendingDraft
                 return EdgeTurnOutcome(
@@ -242,6 +270,17 @@ class OnDeviceVyaparAgent {
                     shouldAutoListen = true
                 )
             )
+        }
+
+        // Direct Payment Status Question (e.g., "has Sharma ji paid my udhar back or not?")
+        if (isPaymentStatusQuestion(withoutWake)) {
+            val amount = extractPriceInr(lower)?.takeIf { it > 0 }
+            return answerPaymentStatus(withoutWake, amount, dialect, ledger, startedNs)
+        }
+
+        // Direct Udhaar Status Query (e.g., "I want to know the status about my udhar", "udhar kitna baaki hai")
+        if (isUdhaarStatusQuery(lower)) {
+            return answerLocalBusinessQuery(lower, dialect, products, orders, ledger, startedNs)
         }
 
         // 3. If awaiting a follow-up slot -> fill the requested slot & advance!
@@ -403,30 +442,6 @@ class OnDeviceVyaparAgent {
             return answerLocalBusinessQuery(lower, dialect, products, orders, ledger, startedNs)
         }
 
-        // 5. If strict offline mode is active, provide a helpful local Jarvis capability response instead of failing
-        if (strictOffline) {
-            val ms = elapsedMs(startedNs)
-            val reply = localized(
-                dialect,
-                hi = "Main offline edge mode mein hoon. Aap mujhse naya product add karne, sale ya udhaar likhne, udhaar clear karne, stock update karne, UPI QR kholne ya profit poochne ko bol sakte hain.",
-                mr = "Mi offline edge mode madhe aahe. Tumhi navin product add kara, vikri liha, udhaar clear kara kinva nafa vichara.",
-                ta = "Naan offline edge mode il ullen. Pudhiya porul serkka, virpanai, kadan, stock alladhu labam ketkalam.",
-                en = "I'm running 100% offline on your phone. Ask me to add a product, log a sale or udhaar, clear udhaar, update stock, open UPI QR, book pickup, or check profit and low stock."
-            )
-            return EdgeTurnOutcome(
-                handled = true,
-                result = VoiceCommandResult(
-                    actionType = VoiceActionType.BUSINESS_QUERY,
-                    spokenReply = reply,
-                    summaryTitle = "Offline Edge Assistant",
-                    summaryDetail = "Try: \"Add my product to catalog\", \"Check profit & low stock\", \"Clear Suresh's udhaar\", or \"Open ₹500 UPI QR\".",
-                    engineBadge = "OFFLINE EDGE",
-                    latencyMs = ms
-                )
-            )
-        }
-
-        // Not matched deterministically -> escalate to Cloud Gemini 3.x!
         return EdgeTurnOutcome(handled = false)
     }
 
@@ -544,7 +559,7 @@ class OnDeviceVyaparAgent {
 
     // --- MULTI-TURN SLOT-FILLING ENGINE ---
 
-    private fun buildNextSlotOrConfirm(
+    internal fun buildNextSlotOrConfirm(
         draft: JarvisPendingDraft,
         dialect: VoiceDialect,
         startedNs: Long
@@ -1328,13 +1343,34 @@ class OnDeviceVyaparAgent {
     }
 
     private fun isSettleUdhaarIntent(lower: String): Boolean {
+        if (isPaymentStatusQuestion(lower)) return false
         val hasUdhaar = containsAny(lower, listOf("udhaar", "udhar", "credit", "kadan", "baki", "baaki", "due"))
         val hasClear = containsAny(lower, listOf("clear", "settle", "settled", "paid", "received", "mil gaya", "aaya", "chukta", "jama", "vasool", "bhar diya"))
-        return hasUdhaar && hasClear
+        return hasUdhaar && hasClear && !isUdhaarStatusQuery(lower)
+    }
+
+    internal fun isUdhaarStatusQuery(lower: String): Boolean {
+        val hasUdhaarWord = containsAny(lower, listOf("udhaar", "udhar", "kadan", "khata", "baki", "baaki", "credit"))
+        val isQuery = containsAny(
+            lower,
+            listOf(
+                "status", "summary", "report", "hisab", "hisaab", "kitna", "kiti", "evvalavu",
+                "how much", "how many", "total", "pending", "balance", "kya hai", "kya status",
+                "check", "show", "tell me", "batao", "bataiye", "list", "dekh", "dekho", "know", "due"
+            )
+        ) || lower.endsWith("?")
+        val isExplicitAdd = containsAny(lower, listOf("add", "likh", "likho", "daal", "daalo", "chadao", "record", "give"))
+        return hasUdhaarWord && isQuery && !isExplicitAdd
     }
 
     private fun isAddUdhaarIntent(lower: String): Boolean {
-        return containsAny(lower, listOf("udhaar", "udhar", "kadan", "on credit", "credit note", "baaki likh", "baki likh"))
+        if (isPaymentStatusQuestion(lower) || isSettleUdhaarIntent(lower) || isUdhaarStatusQuery(lower)) {
+            return false
+        }
+        val hasUdhaarWord = containsAny(lower, listOf("udhaar", "udhar", "kadan", "on credit", "credit note", "baaki likh", "baki likh"))
+        val hasAddAction = containsAny(lower, listOf("add", "likh", "likho", "likh do", "daal", "daalo", "daal do", "record", "chadh", "log", "enter", "on credit", "baaki likh", "baki likh", "give"))
+        val hasAmount = extractPriceInr(lower) != null || extractFirstNumber(lower) != null
+        return hasUdhaarWord && (hasAddAction || hasAmount || containsAny(lower, listOf("on credit", "credit note", "baaki likh", "baki likh")))
     }
 
     private fun isAddSaleIntent(lower: String): Boolean {
@@ -1507,11 +1543,25 @@ class OnDeviceVyaparAgent {
         dialect: VoiceDialect = VoiceDialect.HINDI
     ): JarvisPendingDraft {
         val price = extractPriceInr(lower)
-        val stock = extractStockQty(lower)
+        val leadingAdd = lower.takeIf { Regex("""^(?:please\s+)?(?:add|create|list)\b""").containsMatchIn(it) }
+            ?.replaceFirst(Regex("""^(?:please\s+)?(?:add|create|list)\s+"""), "")
+        val leadingCount = leadingAdd?.let { text ->
+            val numeric = Regex("""^(\d+)\s+(?!rupees?\b|rupaye\b|inr\b)\p{L}""")
+                .find(text)?.groupValues?.get(1)?.toIntOrNull()
+            val tokens = tokenizeForSpokenNumbers(text)
+            val words = tokens.takeWhile { it in spokenWordNumbers }
+            val spoken = if (tokens.getOrNull(words.size) !in currencyAnchors) {
+                parseSpokenNumberTokens(words)?.toInt()
+            } else null
+            numeric ?: spoken
+        }
+        val stock = leadingCount ?: extractStockQty(lower.replace(
+            Regex("""\b(?:add|create|list|stock|qty|quantity)\s+\d+(?=\s+(?:rupees?|rupaye|inr)\b)"""), " "
+        ))
         val spokenNumPattern = spokenWordNumbers.keys.joinToString("|")
         // Strip boilerplate phrases, currency/unit anchors, and spoken number words to isolate the product title
         val stripped = raw
-            .replace(Regex("(?i)\\b(please|jarvis|vyaparflow|can you|i want to|want to|add|my|a|new|create|list|publish|product|item|sku|to|in|into|the|catalog|catalogue|store|ondc|karo|kar do|kardo|daalo|dalo|daal do|naya|nayi|mera|meri|mein|me|for|at|of|each|per|apiece|rate|price|daam|dam|kimmat|keemat|vilai|rs|inr|rupees|rupaye|rupaya|roobai|stock|qty|quantity|pieces|piece|pcs|pc|units|unit|sets|set|pairs|pair|kg|kilo|bottles|bottle|boxes|box|packs|pack|nag|hai|hain|ka|ki|ke|ye|yeh|hi|idhu)\\b"), " ")
+            .replace(Regex("(?i)\\b(please|jarvis|vyaparflow|can you|i want to|want to|add|my|a|new|create|list|publish|product|item|sku|to|in|into|the|catalog|catalogue|store|ondc|karo|kar do|kardo|daalo|dalo|daal do|naya|nayi|mera|meri|mein|me|for|at|as|of|each|per|apiece|rate|price|daam|dam|kimmat|keemat|vilai|rs|inr|rupees|rupaye|rupaya|roobai|stock|qty|quantity|pieces|piece|pcs|pc|units|unit|sets|set|pairs|pair|kg|kilo|bottles|bottle|boxes|box|packs|pack|nag|hai|hain|ka|ki|ke|ye|yeh|hi|idhu)\\b"), " ")
             .replace(Regex("(?i)\\b($spokenNumPattern)\\b"), " ")
             .replace(Regex("[₹@0-9,./+-]+"), " ")
             .replace(Regex("\\s+"), " ")
@@ -1570,6 +1620,104 @@ class OnDeviceVyaparAgent {
         )
     }
 
+    internal fun isPaymentStatusQuestion(text: String): Boolean {
+        val lower = text.lowercase(Locale.ROOT)
+        val questionCues = lower.endsWith("?") ||
+            Regex("""\b(did|has|have|had|is|was|whether|check\s+if|tell\s+me\s+if|kya|status)\b|कि\s*नहीं|या\s*नहीं|के\s*नहीं|का\s*क्या\s*हुआ|diya\s+kya|aaya\s+kya|hua\s+kya|ka\s*[?।]?$""").containsMatchIn(lower) ||
+            Regex("""\b(or\s+not|back\s+or\s+not|paid\s+back)\b""").containsMatchIn(lower)
+        val paymentWords = Regex("""(?i)\b(paid|repay|repaid|pay\s*back|send|sent|payment|settled|settle|cleared|clear|bhej|bheja|chukaya|chukta|diya|wapas|jama)\b|भेज|चुका|फेड|पाठव|जमा|परत\s*दिल""")
+        val mentionsKhataOrPerson = containsAny(lower, listOf("udhaar", "udhar", "khata", "kadan", "credit", "paise", "rupaye", "rupees")) ||
+            Regex("""\b(sharma|verma|gupta|singh|kumar|patel|bhai|ji|jee|grahak|customer)\b""").containsMatchIn(lower)
+        return (questionCues && paymentWords.containsMatchIn(lower)) ||
+            (paymentWords.containsMatchIn(lower) && mentionsKhataOrPerson && containsAny(lower, listOf("back", "wapas", "status", "or not", "check", "kya", "diya")))
+    }
+
+    private val paymentStatusWords =
+        Regex("""(?i)\b(paid|repay|repaid|pay\s*back|send|sent|payment|settled|settle|cleared|clear|bhej|bheja|chukaya|chukta|diya|wapas|jama)\b|भेज|चुका|फेड|पाठव|जमा|परत\s*दिल""")
+
+    internal fun containsPaymentLanguage(text: String): Boolean =
+        paymentStatusWords.containsMatchIn(text) || Regex("""(?i)\b(udhaar|udhar|khata)\b|उधार|उधारी""").containsMatchIn(text)
+
+    internal fun answerPaymentStatus(
+        customerOrQuestion: String,
+        amount: Double?,
+        dialect: VoiceDialect,
+        ledger: List<LedgerEntry>,
+        startedNs: Long = System.nanoTime()
+    ): EdgeTurnOutcome {
+        val question = partyWords(customerOrQuestion)
+        val entries = ledger.filter { it.entryType == "UDHAAR_GIVEN" }
+        val byCustomer = entries.filter { entry ->
+            val name = partyWords(entry.partyName).trim()
+            name.isNotEmpty() && " $question ".contains(" $name ")
+        }
+        val matched = byCustomer.filter { amount == null || kotlin.math.abs(it.amountInr - amount) < 0.005 }
+        val names = matched.map { partyWords(it.partyName) }.distinct()
+        val pending = matched.filterNot { it.settled }
+        val mentionedParty = extractPartyNameFromQuestion(customerOrQuestion)
+        val summary = when {
+            names.size > 1 -> localized(dialect, "Kaunse customer ka udhaar? Poora naam bolein.", "कोणत्या ग्राहकाचे उधार? पूर्ण नाव सांगा.", "Endha vaadikkaiyaalar? Muzhu peyarai sollungal.", "Which customer? Say the full name.")
+            matched.isEmpty() -> {
+                if (mentionedParty.isNotBlank()) {
+                    localized(
+                        dialect,
+                        hi = "$mentionedParty ke naam ka koi pending udhaar Khata mein nahi mila.",
+                        mr = "$mentionedParty यांच्या नावाचे कोणतेही उधार खात्यात सापडले नाही.",
+                        ta = "$mentionedParty peyaril endha kadan kanakkum kidaikkavillai.",
+                        en = "I found no matching Udhaar record in Khata for $mentionedParty."
+                    )
+                } else {
+                    localized(dialect, "Is naam aur rakam ka udhaar Khata mein nahi mila.", "या नावाची आणि रकमेची उधारी खात्यात सापडली नाही.", "Indha peyar matrum thogai kanakkil kidaikkavillai.", "I found no matching Udhaar entry in Khata.")
+                }
+            }
+            pending.isNotEmpty() -> {
+                val balance = GstInvoicePdfGenerator.formatInr(pending.sumOf { it.amountInr })
+                val party = pending.first().partyName
+                localized(dialect, "$party ka $balance Khata mein abhi baaki hai.", "$party यांचे $balance अजून बाकी आहेत.", "$party kanakkil $balance innum niluvaiyil ullathu.", "$party still has $balance pending in Khata.")
+            }
+            else -> {
+                val party = matched.first().partyName
+                localized(dialect, "$party ka yeh udhaar Khata mein cleared hai.", "$party यांची ही उधारी खात्यात फेडलेली आहे.", "$party in indha kadan kanakkil theerkkappattathu.", "$party’s matching Udhaar is marked settled in Khata.")
+            }
+        }
+        return EdgeTurnOutcome(
+            handled = true,
+            result = VoiceCommandResult(
+                actionType = VoiceActionType.BUSINESS_QUERY, spokenReply = summary,
+                summaryTitle = "Udhaar Payment Status", summaryDetail = summary,
+                engineBadge = "KHATA", latencyMs = elapsedMs(startedNs)
+            )
+        )
+    }
+
+    private fun extractPartyNameFromQuestion(text: String): String {
+        val patterns = listOf(
+            Regex("""\b([A-Za-z]+(?:\s+ji|\s+jee)?)\s+(?:has|paid|ne|ka|ki|ke)\b""", RegexOption.IGNORE_CASE),
+            Regex("""\b(?:has|did|is|check|about)\s+([A-Za-z]+(?:\s+ji|\s+jee)?)\b""", RegexOption.IGNORE_CASE)
+        )
+        val stopWords = setOf("has", "did", "is", "whether", "tell", "check", "my", "your", "the", "udhar", "udhaar", "paid", "back", "status", "about", "khata")
+        for (p in patterns) {
+            val m = p.find(text)?.groupValues?.getOrNull(1)?.trim()
+            if (!m.isNullOrBlank() && m.lowercase(Locale.ROOT) !in stopWords && m.length >= 3) {
+                return m.split(" ").joinToString(" ") { it.replaceFirstChar { c -> c.uppercaseChar() } }
+            }
+        }
+        return ""
+    }
+
+    private fun partyWords(value: String): String {
+        val latin = if (android.os.Build.VERSION.SDK_INT >= 29) {
+            android.icu.text.Transliterator.getInstance("Devanagari-Latin").transliterate(value)
+                .replace("ś", "sh").replace("ṣ", "sh").let {
+                    android.icu.text.Transliterator.getInstance("Latin-ASCII").transliterate(it)
+                }
+        } else value
+        return latin.lowercase(Locale.ROOT)
+            .replace(Regex("""(?<=\p{L})(?:ji|jee|जी)\b"""), "")
+            .replace(Regex("""[^\p{L}\p{M}\p{N}]+"""), " ")
+            .split(' ').filter { it.isNotBlank() && it !in setOf("ji", "jee", "जी") }.joinToString(" ")
+    }
+
     private fun extractSettleUdhaarDraft(raw: String, lower: String, ledger: List<LedgerEntry>): JarvisPendingDraft? {
         val pendingList = ledger.filter { it.entryType == "UDHAAR_GIVEN" && !it.settled }
         if (pendingList.isEmpty()) return null
@@ -1589,7 +1737,8 @@ class OnDeviceVyaparAgent {
 
     private fun extractUdhaarDraft(raw: String, lower: String): JarvisPendingDraft {
         val amount = extractPriceInr(lower) ?: extractFirstNumber(lower)
-        val party = extractPartyName(raw)
+        val afterCurrency = raw.split(Regex("""(?i)\b(?:rupaye|rupaya|rupees?)\b"""), limit = 2).last().trim()
+        val party = creditParty.matchEntire(afterCurrency)?.groupValues?.get(1) ?: extractPartyName(raw)
         return JarvisPendingDraft(
             targetAction = VoiceActionType.ADD_UDHAAR,
             partyName = party,
@@ -1742,7 +1891,7 @@ class OnDeviceVyaparAgent {
                 spokenReply = spoken,
                 summaryTitle = title,
                 summaryDetail = detail,
-                engineBadge = "ON-DEVICE",
+                engineBadge = if (title.contains("Udhaar", ignoreCase = true)) "KHATA" else "ON-DEVICE",
                 latencyMs = ms
             )
         )
@@ -1751,13 +1900,16 @@ class OnDeviceVyaparAgent {
     // --- LOW-LEVEL PARSING UTILITIES ---
 
     private fun isAffirmative(lower: String): Boolean {
-        val clean = lower.replace(Regex("[^a-z0-9\\s]"), " ").trim()
-        if (clean in affirmativeWords) return true
-        val words = clean.split(Regex("\\s+"))
-        return words.size <= 4 && words.any { it in affirmativeWords } && words.none { it in negativeWords }
+        val clean = lower.replace(Regex("""[^\p{L}\p{M}\p{N}]+"""), " ").trim()
+        return clean in affirmativeWords || clean in setOf(
+            "ha", "ha likto", "haan likho", "haan likh do", "ha likh do",
+            "हाँ", "हां", "हाँ जी", "हां जी", "हाँ लिख दो", "हाँ लिखो", "हां लिख दो",
+            "हो", "होय", "हो करा", "ஆம்", "ஆமாம்"
+        )
     }
 
     private fun isNegative(lower: String): Boolean {
+        if (lower.trimEnd(' ', '.', '!', '।') in setOf("नहीं", "नही", "नहीं जी", "नको", "नको करा", "வேண்டாம்", "இல்லை")) return true
         val clean = lower.replace(Regex("[^a-z0-9\\s]"), " ").trim()
         if (clean in negativeWords) return true
         val words = clean.split(Regex("\\s+"))

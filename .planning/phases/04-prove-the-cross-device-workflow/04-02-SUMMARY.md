@@ -36,3 +36,4 @@
 - `cd frontend && npm run build`:
   - Compiled successfully with 0 TypeScript and 0 ESLint errors.
   - Generated static routes: `/`, `/_not-found`, `/dashboard`, `/login`.
+

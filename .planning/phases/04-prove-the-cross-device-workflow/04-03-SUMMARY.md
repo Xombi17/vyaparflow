@@ -39,3 +39,4 @@
 - `./gradlew :app:assembleDebug`:
   - `BUILD SUCCESSFUL in 10s`.
   - Artifact generated: `android/app/build/outputs/apk/debug/app-debug.apk`.
+

@@ -20,6 +20,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 - [x] **Phase 2: Recover Android and prepare source**
 - [x] **Phase 3: Get the web and API online**
 - [ ] **Phase 4: Prove the cross-device workflow**
+- [ ] **Phase 4.1: Repair and verify Android voice**
 - [ ] **Phase 5: Polish and rehearse**
 - [ ] **Phase 6: Freeze and submit**
 - [ ] **Phase 7: Final-year pilot**
@@ -96,18 +97,28 @@ Build Next.js landing, Firebase Google signup, onboarding, and the catalog dashb
 
 On a physical phone, capture a new item by voice, correct a field, and confirm. Leave the web dashboard open and verify it updates automatically for item creation and a stock change. Edit the shop name on the web and check that Android updates. Check a second account, empty states, duplicate saves and reconnect behavior. Verify that deep links, voice and Demo Lab cannot inject simulated order or payment data in a signed-in session and that guest scenarios still work.
 
+### Phase 4.1: Repair and verify Android voice
+
+**Goal**: Launch the Android app and complete a spoken Hinglish catalog entry with editable fields and audible readback.
+
+- **Depends on**: Android build recovery. Run with fictional guest data while Phase 4 verifies shared Firebase.
+- **Requirements**: BUILD-01, VOICE-01, VOICE-02, VOICE-03, PRIV-01
+- **Owner**: Varad integrates the Android export and owns FastAPI and physical-device verification.
+
+Provision Cactus Needle and Shruti on supported devices, use Android TTS for offline readback, and connect the optional Deepgram fallback through FastAPI. On the demo phone, cold-launch, dictate in airplane mode after provisioning, edit the price, hear the confirmed details, and verify one save. Check microphone denial, cancellation, an unavailable model or voice pack, and cloud failure. [Implementation and verification plan](phases/04.1-repair-android-voice/04.1-01-PLAN.md)
+
 ### Phase 5: Polish and rehearse
 
 **Goal**: Rehearse a reliable, clearly labeled live walkthrough.
 
 - **Time**: H16–H20
-- **Depends on**: Phase 4
+- **Depends on**: Phases 4 and 4.1
 - **Requirements**: VOICE-01, WEB-01, DEMO-01
 
 **Success Criteria** (what must be TRUE):
   1. Record a full rehearsal with the expected price and quantity, including sync and fallback states.
 
-Tighten mic, permission, transcript, readback and save states. Give the dashboard a clear shop identity and stock view. Capture one real walkthrough using existing media where suitable. Time-box Deepgram and branded readback experiments outside the critical path. Promote them only if they improve the measured phone workflow. Add a shareable catalog card only after the live path passes repeatedly.
+Rehearse the voice path from Phase 4.1 and the shared catalog path from Phase 4. Give the dashboard a clear shop identity and stock view. Capture one real walkthrough using existing media where suitable. Add a shareable catalog card only after the live path passes repeatedly.
 
 ### Phase 6: Freeze and submit
 
