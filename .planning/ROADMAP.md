@@ -1,0 +1,103 @@
+# VyaparFlow roadmap
+
+Time boxes are elapsed time from approval and assume access to a test handset, Firebase admin console and hosting. The Android and web/API work overlap only when someone can own each lane. For a solo sprint, build the Android and auth baseline first and leave storefront sharing for later. Schedule the freeze at least two hours before the verified cutoff.
+
+## Phases
+- [ ] **Phase 1: Confirm eligibility**
+- [ ] **Phase 2: Recover Android and prepare source**
+- [ ] **Phase 3: Get the web and API online**
+- [ ] **Phase 4: Prove the cross-device workflow**
+- [ ] **Phase 5: Polish and rehearse**
+- [ ] **Phase 6: Freeze and submit**
+- [ ] **Phase 7: Final-year pilot**
+- [ ] **Phase 8: Production and partner integrations**
+
+## Phase Details
+
+### Phase 1: Confirm eligibility
+
+- **Time**: H0–H1
+- **Depends on**: None
+**Requirements**: SUB-01
+
+Open the Round 2 portal. Record the common brief, absolute cutoff in IST, judging rubric, code reuse rules, public repo requirement, demo length and Wispr Flow evidence requirements. Assign an owner to Android, web/API and submission, verify Firebase, hosting and phone access, and choose a portal-compliant fallback. Public organizer date is 29 November 2026.
+
+### Phase 2: Recover Android and prepare source
+
+- **Time**: H1–H5
+- **Depends on**: Phase 1
+**Requirements**: MONO-01, BUILD-01, AUTH-01, PRIV-01
+
+Preserve the Android checkout and local assets. Validate wrapper, compatible JDK and SDK, correct generated OAuth resource, and the matching package and signer configuration. Set shared demo action gates before any signed-in smoke test. Build both CI lanes, install the trusted APK on a physical phone, check guest navigation, and smoke-test Google sign-in by H5. Stage the local monorepo baseline and hand it off to Shreyesh for ZIP integration. See the [team handoff](TEAM-HANDOFF.md).
+
+### Phase 3: Get the web and API online
+
+- **Time**: H2–H10
+- **Depends on**: Phase 1
+**Requirements**: WEB-01, API-01, AUTH-01, SYNC-01
+
+Build Next.js landing, Firebase Google signup, onboarding, and the catalog dashboard. Deploy FastAPI and connect it and the web Firestore listener to the same named Firestore database. Verify requests and tenant isolation as soon as both URLs work.
+
+### Phase 4: Prove the cross-device workflow
+
+- **Time**: H9–H16
+- **Depends on**: Phases 2 and 3
+**Requirements**: VOICE-01, AUTH-01, API-01, PRIV-01, SYNC-01
+
+On a physical phone, capture a new item by voice, correct a field, and confirm. Leave the web dashboard open and verify it updates automatically for item creation and a stock change. Edit the shop name on the web and check that Android updates. Check a second account, empty states, duplicate saves and reconnect behavior. Verify that deep links, voice and Demo Lab cannot inject simulated order or payment data in a signed-in session and that guest scenarios still work.
+
+### Phase 5: Polish and rehearse
+
+- **Time**: H16–H20
+- **Depends on**: Phase 4
+**Requirements**: VOICE-01, WEB-01, DEMO-01
+
+Tighten mic, permission, transcript, readback and save states. Give the dashboard a clear shop identity and stock view. Capture one real walkthrough using existing media where suitable. Add one simple operation only after the full workflow passes repeatedly.
+
+### Phase 6: Freeze and submit
+
+- **Time**: H20–H24
+- **Depends on**: Phase 5
+**Requirements**: DEMO-01, SUB-01, PRIV-01
+
+Fresh-clone smoke, CI run, APK install, live URLs and public repository scan. Label demo-only paths. Freeze the tested commit, produce the recording and complete portal submission with time to spare.
+
+### Phase 7: Final-year pilot
+
+- **Time**: After submission
+- **Depends on**: Phase 6
+**Requirements**: Pilot backlog
+
+Move selected high-risk writes to FastAPI transactions with integer paise, idempotency and audit events. Add Room and WorkManager for a durable queue. Add owner, staff and accountant scopes, variant stock, reconciliation and CSV exports. Validate tax handling with a qualified reviewer and pilot with merchants.
+
+### Phase 8: Production and partner integrations
+
+- **Time**: After pilot
+- **Depends on**: Phase 7
+**Requirements**: Production backlog
+
+Measure voice accuracy across dialects and device tiers, implement deletion and retention, instrument reliability, and integrate partner sandbox and then live ONDC, logistics, signed payments, WhatsApp Business or accounting APIs according to actual access.
+
+## Minimum implementation contract
+
+- Next.js serves `/`, `/login` and `/dashboard`. The dashboard has a first-login shop form with shop name, owner name, city and preferred language. After sign-in, use Firestore snapshot listeners on the shared profile and bounded catalog query so the open dashboard updates automatically. Unsubscribe and clear merchant state on sign-out or account switch. Display cached or disconnected data as stale until a server snapshot arrives.
+- FastAPI serves `GET /healthz`, `GET /v1/overview` and `PUT /v1/profile`. The two merchant endpoints accept a Firebase bearer token and return 401 for missing or invalid credentials. Ignore any caller-provided identity by excluding it from request schemas. Overview returns the shop name and onboarding state, or an empty onboarding state, plus up to 50 catalog rows ordered by newest `createdAt` with document ID as tiebreaker. Rows return document ID, English and regional names, existing numeric INR price, and integer stock. Overview is a one-time API read. Firestore snapshots drive the open dashboard.
+- FastAPI owns the web profile write to `users/{uid}`. Validate trimmed shop/owner names up to 80 characters, city up to 60, and an Android locale from the existing rules. Create missing records with the verified UID, server timestamps, the Android-compatible category default, `onboardingCompleted=true`, `walkthroughCompleted=false`, and ONDC/WhatsApp publication preferences off. Merge only supplied profile fields on updates, preserve `createdAt`, and use a server timestamp for `updatedAt`. Reject invalid input with 422. Change Android's initial profile bootstrap to create only if absent, then verify it sees the web-created profile and skips duplicate setup.
+- Read the catalog at `users/{uid}/products/{productId}` in the same challenge database. Keep the existing Android catalog writer and owner-scoped Firestore Rules. Use the Firestore document ID as the stable row key. Android shows pending sync or retry when a save lacks server acknowledgement. Measure reconnection behavior before promising durable offline voice actions. Set FastAPI `FIRESTORE_DATABASE_ID` to the same value as Android's `firestore_database_id` resource and the database in `firebase.json`. Document it in challenge setup. Use a managed service identity with the required Firestore access, an owner-scoped token dependency, and an exact website-origin CORS allowlist for direct requests. Log request metadata without tokens, personal data or raw speech.
+- Android CI validates the Gradle wrapper and runs `./gradlew :app:assembleDebug :app:testDebugUnitTest` from `android/` using the pinned Gradle 9.3.1, JDK 17 and Android API 36.1 SDK. Fork PRs use an inert local Firebase config fixture that generates the resource and standard generated debug signing. On trusted pushes or manual dispatch, materialize the challenge Firebase config at `android/app/google-services.json` and restore a stable test signer from protected settings. Register its SHA-1 and SHA-256, enable Google auth, redownload the config, and test the resulting APK on the phone. Keep real keys and signing credentials out of YAML, logs and artifacts. Do not ship an App Check debug token with the APK. Client Firebase identifiers remain visible in an APK or browser bundle.
+- Check both API isolation and direct Firestore Rules with two accounts, including attempts to access another account's documents. Exercise the guest-only simulator check in shared action handlers and assert that signed-in simulated actions leave orders, ledger and stock untouched. Add web build and type checks and API tests in CI. Repeat the real-device walkthrough against the deployed build.
+
+## Recovery gates
+
+- H1: Eligibility is a publishing gate. If the existing app cannot be reused, design a compliant subset or use VyaparFlow only for the final-year track.
+- H5: If cloud sign-in is still blocked, continue web and FastAPI deployment, and preserve a buildable guest APK. A clearly marked guest walkthrough is fallback evidence. Reserve time to restore the shared connected path before calling it live.
+- H12: If safe profile writes, storefront sharing or extra dialects are slipping, keep the existing validated onboarding path and the one-device Hinglish flow. Prioritize shared catalog, brand polish and evidence.
+- H18: If deployment or devices fail, keep verified links and record the successful paths clearly. Disclose which parts use seeded or prerecorded data. Cut external integrations and new features before cutting end-to-end verification.
+
+## Demo sequence
+
+Show the busy shop scenario in one sentence. Sign in and show a sparse dashboard. Rehearse Hinglish at H5. Dictate a cotton kurta at ₹850 with 20 pieces, correct the price to ₹800, and hear the confirmed details if device TTS works. Keep the laptop dashboard open and show one matching product at ₹800 and 20 pieces as it appears, without reloading. Change stock on Android and verify the same row updates. Change the shop name on web and show it on Android. Check that retry or reconnect does not duplicate the product. If voice correction fails, show the visible correction control and describe the result as voice capture with manual confirmation. Close by showing the existing shop view or a real share link if it passes. Use a real Wispr-dictated development moment if the organizer asks for one. Bring a backup APK and short uncut recording.
+
+[Official Round 2 schedule and FAQ](https://hackos.scaler.com/wispr/) · [Gradle Wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) · [Firebase Google Sign-In on Android](https://firebase.google.com/docs/auth/android/google-signin) · [Firebase configuration identifiers](https://firebase.google.com/docs/android/google-services-plugin-and-file) · [GitHub Actions secrets](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)
+
+[Firestore snapshot listeners](https://firebase.google.com/docs/firestore/query-data/listen) · [Firestore offline and cached data](https://firebase.google.com/docs/firestore/manage-data/enable-offline)

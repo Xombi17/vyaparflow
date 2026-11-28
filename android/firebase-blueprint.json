@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "MerchantProfile": {
+      "title": "MerchantProfile",
+      "description": "MSME merchant business profile, DPI credentials, and preferred voice dialect.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the merchant owner." },
+        "shopName": { "type": "string", "description": "Display name of the merchant shop or enterprise." },
+        "ownerName": { "type": "string", "description": "Name of the merchant owner." },
+        "gstin": { "type": "string", "description": "Optional 15-character Indian GST Identification Number." },
+        "udyamNumber": { "type": "string", "description": "Optional MSME Udyam registration identifier." },
+        "city": { "type": "string", "description": "Merchant city and state." },
+        "businessCategory": { "type": "string", "description": "Primary MSME business category (e.g., Handloom & Apparel, Kirana & Grocery)." },
+        "preferredDialect": { "type": "string", "enum": ["hi-IN", "mr-IN", "ta-IN", "en-IN"], "description": "Preferred regional speech recognition and TTS locale." },
+        "upiId": { "type": "string", "description": "Optional UPI VPA for buyer payments." },
+        "ondcSellerEnabled": { "type": "boolean", "description": "Whether ONDC seller storefront publishing is active." },
+        "whatsappCatalogEnabled": { "type": "boolean", "description": "Whether WhatsApp Business catalog sharing is active." },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether the merchant has completed first-time shop onboarding." },
+        "walkthroughCompleted": { "type": "boolean", "description": "Whether the merchant has completed or skipped the interactive walkthrough." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "shopName", "ownerName", "city", "preferredDialect", "ondcSellerEnabled", "whatsappCatalogEnabled", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Cataloged SKU with auto-assigned HSN code, GST slab, bilingual SEO metadata, and channel publishing flags.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "skuCode": { "type": "string" },
+        "nameEnglish": { "type": "string" },
+        "nameRegional": { "type": "string" },
+        "category": { "type": "string" },
+        "priceInr": { "type": "number" },
+        "stockQty": { "type": "integer" },
+        "unit": { "type": "string" },
+        "variants": { "type": "array", "description": "Up to 12 size or color variants." },
+        "hsnCode": { "type": "string" },
+        "gstRatePercent": { "type": "integer", "enum": [0, 5, 12, 18, 28] },
+        "seoDescriptionEn": { "type": "string" },
+        "seoDescriptionRegional": { "type": "string" },
+        "ondcPublished": { "type": "boolean" },
+        "whatsappPublished": { "type": "boolean" },
+        "photoThumbnailBase64": { "type": "string", "description": "Optional compressed JPEG thumbnail encoded as base64." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "skuCode", "nameEnglish", "nameRegional", "category", "priceInr", "stockQty", "unit", "variants", "hsnCode", "gstRatePercent", "seoDescriptionEn", "seoDescriptionRegional", "ondcPublished", "whatsappPublished", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order from ONDC, WhatsApp, or walk-in with UPI payment status, GST tax split, and courier logistics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "buyerName": { "type": "string" },
+        "buyerCity": { "type": "string" },
+        "buyerPhone": { "type": "string" },
+        "channel": { "type": "string", "enum": ["ONDC", "WHATSAPP", "WALK_IN"] },
+        "productName": { "type": "string" },
+        "hsnCode": { "type": "string" },
+        "gstRatePercent": { "type": "integer", "enum": [0, 5, 12, 18, 28] },
+        "quantity": { "type": "integer" },
+        "unitPriceInr": { "type": "number" },
+        "taxableAmountInr": { "type": "number" },
+        "gstAmountInr": { "type": "number" },
+        "totalAmountInr": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["UPI_PAID", "COD", "UDHAAR"] },
+        "upiRef": { "type": "string" },
+        "status": { "type": "string", "enum": ["NEW", "PICKUP_SCHEDULED", "DISPATCHED", "DELIVERED", "CANCELLED"] },
+        "courierPartner": { "type": "string" },
+        "pickupSlot": { "type": "string" },
+        "trackingId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "orderNumber", "buyerName", "buyerCity", "channel", "productName", "hsnCode", "gstRatePercent", "quantity", "unitPriceInr", "taxableAmountInr", "gstAmountInr", "totalAmountInr", "paymentMode", "status", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Merchant cashflow, GST sales, purchases, expenses, and udhaar credit entries.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["SALE", "PURCHASE", "UDHAAR_GIVEN", "UDHAAR_RECEIVED", "EXPENSE"] },
+        "partyName": { "type": "string" },
+        "description": { "type": "string" },
+        "amountInr": { "type": "number" },
+        "gstAmountInr": { "type": "number" },
+        "hsnCode": { "type": "string" },
+        "paymentMode": { "type": "string", "enum": ["UPI", "CASH", "UDHAAR", "BANK"] },
+        "settled": { "type": "boolean" },
+        "invoiceNumber": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "entryType", "partyName", "description", "amountInr", "gstAmountInr", "paymentMode", "settled", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/MerchantProfile" },
+      "description": "Merchant profile and DPI configuration owned by {userId}."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Merchant SKU catalog synced to ONDC and WhatsApp."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Incoming customer orders, UPI payments, and courier dispatch tracking."
+    },
+    "/users/{userId}/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Ambient GST sales, purchases, expenses, and udhaar credit ledger."
+    }
+  }
+}

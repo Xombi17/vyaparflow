@@ -1,0 +1,57 @@
+# VyaparFlow feature catalog
+
+**Baseline reviewed 28 November 2026 IST.** Android is the merchant's voice capture tool. The Next.js dashboard is the laptop workspace for reviewing the same shop. Firestore holds shared records, and FastAPI handles authenticated server-side operations.
+
+**Status meanings.** Planned means selected work with an acceptance check. Prototype means there is an Android code path and current runtime verification is pending. Simulated means the feature uses fixtures, local flags, or a demo event. Backlog means later scope. Verified requires evidence from the target environment.
+
+## Hackathon baseline
+
+| ID | Feature | Status | Owner | Acceptance evidence |
+| --- | --- | --- | --- | --- |
+| VF-01 | Landing page and sample dashboard | Planned | Shreyesh | Open the hosted Next.js site. Explain the voice workflow with approved media and let visitors explore a labeled fictional shop. |
+| VF-02 | Shared Google sign-in and shop setup | Planned | Varad and Shreyesh | Create a shop on the web. The same Google account on the Android APK opens that shop. Sign-out clears merchant data from the view. |
+| VF-03 | Android tap-to-talk catalog capture | Prototype | Varad | On the demo phone, dictate a Hinglish item, correct the draft, and confirm the item name, INR price, and stock before saving. |
+| VF-04 | Live laptop catalog and stock view | Planned | Shreyesh | Show item names, prices, and stock with loading, empty, error, stale, and reconnecting states. |
+| VF-05 | Two-way phone and laptop sync | Planned | Varad and Shreyesh | An Android catalog create or stock update appears on the open laptop dashboard. A web shop-name edit appears on Android. Reconnect catches up without duplicating the SKU, and a second account sees only its own shop. |
+| VF-06 | Authenticated FastAPI | Planned | Varad | Profile and overview endpoints scope data to the verified Firebase UID. Missing or invalid tokens fail, and the app uses the agreed named database. |
+| VF-07 | Android CI and installable demo APK | Planned | Varad | Reproduce the build from a clean checkout and install the tested APK on a physical phone. Use protected signing and deployment settings. |
+| VF-08 | Guest demo isolation | Prototype | Varad | Guest fixtures and simulator actions stay isolated. Signed-in simulator attempts leave orders, stock, and ledger records untouched. |
+
+[Release scope and implementation contract](.planning/ROADMAP.md) · [Acceptance requirements](.planning/REQUIREMENTS.md) · [Team ownership and assignments](.planning/TEAM-HANDOFF.md)
+
+## Time-boxed experiments and stretch
+
+| ID | Feature | Status | Acceptance before promotion |
+| --- | --- | --- | --- |
+| VF-09 | Deepgram streaming speech recognition | Planned experiment | Compare time to an editable draft and exact capture of price and stock on the demo phone. Test quiet and noisy Hinglish input. Keep Android recognition available for fallback. |
+| VF-10 | Branded Hindi readback | Planned experiment | Compare existing Android TTS with a Deepgram Hindi voice. Check numbers, rupees, item names, and time to first audio. |
+| VF-11 | Bilingual shareable catalog card | Backlog | A merchant can intentionally share a reviewed preview with a buyer. Add after the core walkthrough passes. |
+
+## Existing Android capabilities
+
+| ID | Feature | Status | Current scope |
+| --- | --- | --- | --- |
+| VF-12 | Voice controls and command parsing | Prototype | System speech recognition and TTS, foreground wake-word mode, local command interpretation, and cloud fallback paths. Device, locale, and offline speech behavior require testing. |
+| VF-13 | Catalog studio and stock management | Prototype | Photo and voice capture, draft attributes, search, stock edits, bilingual copy, HSN and GST suggestions, and a local storefront preview. |
+| VF-14 | Khata, sales, udhaar, and reporting | Prototype | Ledger entries, cashflow views, reminders, and end-of-day briefing. Sale, inventory, and ledger consistency need work before a pilot. |
+| VF-15 | GST and supplier bills | Prototype | Android invoice PDF sharing, GST summary tools, and supplier-bill extraction. Tax handling, invoice compliance, and extracted fields require validation. |
+| VF-16 | Orders and payment tools | Prototype | Order status screens, UPI QR generation, local notifications, and a demonstration soundbox. Verified settlement is separate. |
+| VF-17 | WhatsApp handoff | Prototype | Merchant-initiated sharing and campaign copy through Android sharing. |
+| VF-18 | Partner rails and credit simulator | Simulated | ONDC publication, courier booking and tracking, payment verification, and OCEN estimates have mock paths. |
+
+[Original Android capability inventory](STATUS.md) · [Android technical context](CONTEXT.md)
+
+## Later roadmap
+
+| ID | Feature | Status | Target |
+| --- | --- | --- | --- |
+| VF-19 | Reliable offline capture and retry | Backlog | Persist confirmed commands and retry safely after network loss or restart. |
+| VF-20 | Merchant roles and review | Backlog | Allow staff capture, owner approvals, and scoped accountant exports. |
+| VF-21 | Inventory and accounting integrity | Backlog | Add variant stock, atomic sales, idempotency, audit history, returns, reconciliation, and exports. |
+| VF-22 | Offline speech and OCR experiments | Backlog | Benchmark Cactus with multilingual Whisper for speech and Mirage on sample labels and invoices. Measure field accuracy, latency, and device impact. |
+| VF-23 | Verified partner integrations | Backlog | Test partner access before live ONDC, courier, UPI settlement, WhatsApp Business, GST filing, or credit integrations. |
+| VF-24 | Public pilot hardening | Backlog | Add privacy controls, account deletion, monitoring, physical-device coverage, and merchant pilot evidence. |
+
+## Adding or changing a feature
+
+Keep feature IDs stable. Add one row, name an owner when assigned, and give it an observable acceptance check. For work spanning more than one surface or changing shared data, use the [feature brief template](.planning/FEATURE-TEMPLATE.md). Update status and link evidence in the same PR as the feature. Record the next owner or blocker in the [team handoff](.planning/TEAM-HANDOFF.md) when it affects someone else's work.
