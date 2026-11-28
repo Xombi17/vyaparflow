@@ -1,8 +1,11 @@
 package com.example.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.os.Build
+import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -126,6 +129,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Immutable
 data class ExternalPaymentTrigger(
@@ -277,7 +281,8 @@ private fun VyaparSessionApp(
                     repository = dataSource,
                     aiEngine = VyaparAiEngine(),
                     currentUserId = currentUserId,
-                    defaultOwnerName = userDisplayName
+                    defaultOwnerName = userDisplayName,
+                    isGuestDemo = isGuestDemo
                 )
             }
         }
@@ -286,6 +291,8 @@ private fun VyaparSessionApp(
     val speechController = remember(context.applicationContext) {
         VoiceSpeechController(context.applicationContext)
     }
+    val offlineSpeechSetup by speechController.offlineSpeechSetup.collectAsStateWithLifecycle()
+    LaunchedEffect(speechController) { speechController.prepareOfflineSpeech() }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, speechController) {
         val observer = LifecycleEventObserver { _, event ->
@@ -314,6 +321,7 @@ private fun VyaparSessionApp(
     val processingVoice by viewModel.processingVoice.collectAsStateWithLifecycle()
     val voiceError by viewModel.voiceError.collectAsStateWithLifecycle()
     val lastVoiceTranscript by viewModel.lastVoiceTranscript.collectAsStateWithLifecycle()
+    val voiceSaveState by viewModel.voiceSaveState.collectAsStateWithLifecycle()
     val executionFeed by viewModel.executionFeed.collectAsStateWithLifecycle()
     val studioState by viewModel.catalogStudio.collectAsStateWithLifecycle()
     val latestAddedProductId by viewModel.latestAddedProductId.collectAsStateWithLifecycle()
@@ -347,6 +355,7 @@ private fun VyaparSessionApp(
     var showOcenSimulatorSheet by remember { mutableStateOf(false) }
     var showEodBriefingSheet by remember { mutableStateOf(false) }
     var upiQrInitialAmount by remember { mutableDoubleStateOf(850.0) }
+    var upiQrInitialCustomer by remember { mutableStateOf("") }
     var showFpsHud by rememberSaveable { mutableStateOf(false) }
 
     // Preserved warm LazyListState per tab so switching tabs never drops scroll position!
@@ -375,6 +384,57 @@ private fun VyaparSessionApp(
 
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // Native Android System Voice Input Dialog fallback (bulletproof when headless SpeechRecognizer fails)
+    var systemVoiceForStudio by remember { mutableStateOf(false) }
+    val systemVoiceDialogLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull { !it.isNullOrBlank() }
+                ?.trim()
+            if (!spoken.isNullOrBlank()) {
+                VyaparHaptics.voiceComplete(view)
+                speechController.clearError()
+                viewModel.clearVoiceError()
+                if (systemVoiceForStudio) {
+                    viewModel.updateStudioTranscript(spoken)
+                } else {
+                    viewModel.executeVoiceCommand(spoken, fromMic = true)
+                }
+            } else {
+                VyaparHaptics.voicePause(view)
+            }
+        } else {
+            VyaparHaptics.voicePause(view)
+        }
+    }
+    val launchSystemVoiceDialog: (Boolean) -> Unit = { forStudio ->
+        systemVoiceForStudio = forStudio
+        speechController.stopListening(resumeWake = false)
+        speechController.stopSpeaking()
+        speechController.clearError()
+        val prompt = if (forStudio) {
+            "Describe your product, price & stock…"
+        } else {
+            "Speak your VyaparFlow command (${selectedDialect.nativeLabel})…"
+        }
+        val intent = speechController.buildCleanSpeechIntent(
+            localeTag = selectedDialect.localeTag,
+            prompt = prompt
+        )
+        try {
+            VyaparHaptics.voiceStart(view)
+            systemVoiceDialogLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            VyaparHaptics.voiceReject(view)
+            scope.launch {
+                snackbarHostState.showSnackbar("System voice input is not installed on this device. Use the Type bar or quick chips.")
+            }
+        }
+    }
+
     val loadedProfile = (profileState as? UiState.Success)?.data
     val profile = loadedProfile ?: MerchantProfile(
         id = currentUserId,
@@ -385,6 +445,46 @@ private fun VyaparSessionApp(
     // Keep "Hey Vyapar" wake-word recognizer synced with the merchant's selected dialect
     LaunchedEffect(selectedDialect) {
         speechController.updateWakeWordDialect(selectedDialect)
+    }
+
+    // Tactile HapticFeedbackConstants patterns for voice command start, pause, finish, and error across all screens
+    LaunchedEffect(speechState.captureStartSeq) {
+        if (speechState.captureStartSeq > 0L) {
+            VyaparHaptics.voiceStart(view)
+        }
+    }
+    LaunchedEffect(speechState.capturePauseSeq) {
+        if (speechState.capturePauseSeq > 0L) {
+            VyaparHaptics.voicePause(view)
+        }
+    }
+    LaunchedEffect(speechState.captureFinishSeq) {
+        if (speechState.captureFinishSeq > 0L) {
+            VyaparHaptics.voiceComplete(view)
+        }
+    }
+    LaunchedEffect(speechState.captureErrorSeq) {
+        if (speechState.captureErrorSeq > 0L) {
+            VyaparHaptics.voiceReject(view)
+        }
+    }
+    LaunchedEffect(speechState.wakeWordTriggeredAt) {
+        if (speechState.wakeWordTriggeredAt > 0L) {
+            VyaparHaptics.voiceStart(view)
+        }
+    }
+    LaunchedEffect(voiceSaveState?.id, voiceSaveState?.status) {
+        when (voiceSaveState?.status) {
+            VoiceDraftSyncStatus.SAVED,
+            VoiceDraftSyncStatus.WAITING_TO_SYNC -> VyaparHaptics.voiceComplete(view)
+            VoiceDraftSyncStatus.RETRY -> VyaparHaptics.voiceReject(view)
+            null -> Unit
+        }
+    }
+    LaunchedEffect(voiceError) {
+        if (!voiceError.isNullOrBlank()) {
+            VyaparHaptics.voiceReject(view)
+        }
     }
 
     // Real-time Android network connectivity monitor for Offline Sync Queue
@@ -443,6 +543,7 @@ private fun VyaparSessionApp(
     LaunchedEffect(upiQrLaunchRequest?.first) {
         val req = upiQrLaunchRequest ?: return@LaunchedEffect
         upiQrInitialAmount = req.second
+        upiQrInitialCustomer = req.third
         showUpiQrPosSheet = true
         viewModel.consumeUpiQrLaunchRequest()
     }
@@ -558,28 +659,26 @@ private fun VyaparSessionApp(
         }
     }
 
-    // Jarvis Voice Output + Auto-Mic Continuation when follow-up or confirmation is awaited
     LaunchedEffect(spokenEvent?.id) {
         val event = spokenEvent ?: return@LaunchedEffect
-        val shouldAutoListen = event.autoListenAfter
+        val promptedDraft = viewModel.jarvisState.value
+        viewModel.consumeSpokenEvent(event.id)
         speechController.speak(
             text = event.text,
             dialect = selectedDialect,
-            onComplete = if (shouldAutoListen) {
+            onComplete = if (event.listenAfter) {
                 {
-                    val hasMic = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (hasMic) {
-                        speechController.startListening(selectedDialect) { reply ->
-                            viewModel.executeVoiceCommand(reply)
-                        }
+                    if (promptedDraft.isActive && viewModel.jarvisState.value == promptedDraft &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        speechController.startListening(
+                            dialect = selectedDialect,
+                            onFallbackToSystemDialog = { launchSystemVoiceDialog(false) }
+                        ) { reply -> viewModel.executeVoiceCommand(reply, fromMic = true) }
                     }
                 }
-            } else {
-                null
-            }
+            } else null
         )
     }
 
@@ -654,8 +753,10 @@ private fun VyaparSessionApp(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     TextButton(
                                         onClick = {
-                                            VyaparHaptics.tap(view)
-                                            showAdminLabSheet = true
+                                            if (isGuestDemo) {
+                                                VyaparHaptics.tap(view)
+                                                showAdminLabSheet = true
+                                            }
                                         },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                         modifier = Modifier.testTag("demo_banner_lab_button")
@@ -748,15 +849,21 @@ private fun VyaparSessionApp(
                                             profile = profile,
                                             metrics = metrics,
                                             selectedDialect = selectedDialect,
-                                            aiMode = aiMode,
+                                            aiMode = viewModel.voiceCommandMode,
+                                            isGuestDemo = isGuestDemo,
                                             jarvisState = jarvisState,
                                             unreadNotificationsCount = unreadNotificationCount,
                                             scheduledRemoteEvent = scheduledRemoteEvent,
                                             isEffectivelyOffline = isEffectivelyOffline,
                                             offlineQueueCount = offlineQueue.size,
                                             speechState = speechState,
+                                            offlineSpeechSetup = offlineSpeechSetup,
+                                            onSetupOfflineSpeech = { speechController.prepareOfflineSpeech(allowDownload = true) },
+                                            rmsDbFlow = speechController.rmsDbFlow,
                                             processingVoice = processingVoice,
                                             voiceError = voiceError,
+                                            lastVoiceTranscript = lastVoiceTranscript,
+                                            voiceSaveState = voiceSaveState,
                                             executionFeed = executionFeed,
                                             pendingOrders = pendingNewOrders,
                                             starterChecklist = starterChecklist,
@@ -767,8 +874,26 @@ private fun VyaparSessionApp(
                                             onOpenGrowthCampaign = { showGrowthCampaignSheet = true },
                                             onOpenEodBriefing = { showEodBriefingSheet = true },
                                             onOpenOcenSimulator = { showOcenSimulatorSheet = true },
-                                            onConfirmJarvisAction = { viewModel.confirmJarvisPendingAction() },
-                                            onCancelJarvisSession = { viewModel.cancelJarvisSession() },
+                                            onConfirmJarvisAction = {
+                                                speechController.stopListening(resumeWake = false)
+                                                viewModel.confirmJarvisPendingAction()
+                                            },
+                                            onConfirmEditableDraft = { name, regionalName, price, qty ->
+                                                speechController.stopListening(resumeWake = false)
+                                                viewModel.confirmEditableVoiceDraft(
+                                                    itemName = name,
+                                                    regionalName = regionalName,
+                                                    priceInr = price,
+                                                    quantity = qty
+                                                )
+                                            },
+                                            onCancelJarvisSession = {
+                                                speechController.stopListening(resumeWake = false)
+                                                viewModel.cancelJarvisSession()
+                                            },
+                                            onRetryFailedVoiceSave = { viewModel.retryFailedVoiceSave() },
+                                            onEditFailedVoiceDraft = { viewModel.editFailedVoiceDraft() },
+                                            onDismissVoiceSaveState = { viewModel.dismissVoiceSaveState() },
                                             onOpenNotificationCenter = { showNotificationCenter = true },
                                             onCancelScheduledRemoteEvent = { viewModel.cancelScheduledRemoteEvent() },
                                             onToggleTheme = toggleQuickTheme,
@@ -779,14 +904,14 @@ private fun VyaparSessionApp(
                                             onOpenLanguagePicker = { showLanguagePickerSheet = true },
                                             onOpenVoiceGuide = { showVoiceGuideSheet = true },
                                             onOpenHelpMenu = { showHelpMenuSheet = true },
-                                            onOpenAdminLab = { showAdminLabSheet = true },
+                                            onOpenAdminLab = { if (isGuestDemo) showAdminLabSheet = true },
                                             onToggleSoundbox = { speechController.toggleSoundbox(it) },
                                             onToggleWakeWord = { enabled ->
                                                 speechController.setWakeWordEnabled(
                                                     enabled = enabled,
                                                     dialect = selectedDialect,
                                                     onWakeCommand = { command ->
-                                                        viewModel.executeVoiceCommand(command)
+                                                        viewModel.executeVoiceCommand(command, fromMic = true)
                                                     },
                                                     onWakeOnly = {
                                                         val wakePrompt = when (selectedDialect) {
@@ -805,7 +930,7 @@ private fun VyaparSessionApp(
                                                                 ) == PackageManager.PERMISSION_GRANTED
                                                                 if (hasMic) {
                                                                     speechController.startListening(selectedDialect) { transcript ->
-                                                                        viewModel.executeVoiceCommand(transcript)
+                                                                        viewModel.executeVoiceCommand(transcript, fromMic = true)
                                                                     }
                                                                 }
                                                             }
@@ -814,10 +939,14 @@ private fun VyaparSessionApp(
                                                 )
                                             },
                                             onStartVoiceCapture = {
-                                                speechController.startListening(selectedDialect) { transcript ->
-                                                    viewModel.executeVoiceCommand(transcript)
+                                                speechController.startListening(
+                                                    dialect = selectedDialect,
+                                                    onFallbackToSystemDialog = { launchSystemVoiceDialog(false) }
+                                                ) { transcript ->
+                                                    viewModel.executeVoiceCommand(transcript, fromMic = true)
                                                 }
                                             },
+                                            onLaunchSystemVoiceDialog = { launchSystemVoiceDialog(false) },
                                             onStopVoiceCapture = { speechController.stopListening() },
                                             onSubmitCommandText = { viewModel.executeVoiceCommand(it) },
                                             onOpenCatalogStudio = {
@@ -862,7 +991,10 @@ private fun VyaparSessionApp(
                                             },
                                             onPublishDraft = { viewModel.publishCatalogDraft() },
                                             onStartStudioSpeech = {
-                                                speechController.startListening(selectedDialect) { spoken ->
+                                                speechController.startListening(
+                                                    dialect = selectedDialect,
+                                                    onFallbackToSystemDialog = { launchSystemVoiceDialog(true) }
+                                                ) { spoken ->
                                                     viewModel.updateStudioTranscript(spoken)
                                                 }
                                             },
@@ -1026,13 +1158,13 @@ private fun VyaparSessionApp(
                 walkthroughStep = 0
                 showWalkthrough = true
             },
-            onOpenAdminLab = { showAdminLabSheet = true },
+            onOpenAdminLab = { if (isGuestDemo) showAdminLabSheet = true },
             onWatchDemoReel = onWatchDemoReel,
             onResetDemoData = { viewModel.resetDemoData() }
         )
     }
 
-    if (showAdminLabSheet) {
+    if (showAdminLabSheet && isGuestDemo) {
         HackathonAdminSheet(
             isGuestDemo = isGuestDemo,
             notificationsEnabled = notificationsGranted,
@@ -1078,10 +1210,28 @@ private fun VyaparSessionApp(
         UpiQrPosSheet(
             profile = profile,
             initialAmount = upiQrInitialAmount,
+            initialCustomerName = upiQrInitialCustomer,
             onConfirmPaymentReceived = { amount, customer, gstRate, note ->
                 viewModel.recordUpiQrCounterPayment(amount, customer, gstRate, note)
             },
-            onDismiss = { showUpiQrPosSheet = false }
+            onUpdateUpiId = { newUpiId ->
+                viewModel.updateProfile(
+                    shopName = profile.shopName,
+                    ownerName = profile.ownerName,
+                    city = profile.city,
+                    businessCategory = profile.businessCategory,
+                    gstin = profile.gstin,
+                    udyamNumber = profile.udyamNumber,
+                    upiId = newUpiId,
+                    dialect = VoiceDialect.fromLocaleTag(profile.preferredDialect),
+                    ondcEnabled = profile.ondcSellerEnabled,
+                    whatsappEnabled = profile.whatsappCatalogEnabled
+                )
+            },
+            onDismiss = {
+                showUpiQrPosSheet = false
+                upiQrInitialCustomer = ""
+            }
         )
     }
 

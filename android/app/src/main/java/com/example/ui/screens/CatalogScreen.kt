@@ -102,6 +102,7 @@ import androidx.compose.ui.platform.LocalView
 import com.example.R
 import com.example.data.MerchantProfile
 import com.example.data.Product
+import com.example.data.isLowStock
 import com.example.data.UiState
 import com.example.data.VoiceDialect
 import com.example.ui.CatalogStudioState
@@ -265,7 +266,7 @@ fun CatalogScreen(
             is UiState.Success -> {
                 val allProducts = productsState.data
                 val lowStockCount = remember(allProducts) {
-                    allProducts.count { it.stockQty <= 5L }
+                    allProducts.count { it.isLowStock() }
                 }
 
                 if (allProducts.isEmpty()) {
@@ -346,7 +347,7 @@ fun CatalogScreen(
                     val filteredProducts = remember(allProducts, searchQuery, lowStockOnly) {
                         val queryTrimmed = searchQuery.trim()
                         allProducts.filter { product ->
-                            val matchesStock = !lowStockOnly || product.stockQty <= 5L
+                            val matchesStock = !lowStockOnly || product.isLowStock()
                             val matchesQuery = queryTrimmed.isBlank() ||
                                 product.nameEnglish.contains(queryTrimmed, ignoreCase = true) ||
                                 product.nameRegional.contains(queryTrimmed, ignoreCase = true) ||
@@ -584,12 +585,14 @@ private fun ProductSkuCard(
         productId = product.id,
         base64 = product.photoThumbnailBase64
     )
-    val lowStock = product.stockQty <= 5L
+    val lowStock = product.isLowStock()
+    val criticalStock = product.stockQty <= 2L
 
     GlassCard(
         shape = RoundedCornerShape(20.dp),
         borderAccent = when {
             isJustAdded -> EmeraldVerified
+            criticalStock -> MaterialTheme.colorScheme.error
             lowStock -> SaffronPrimary
             else -> null
         },
@@ -597,15 +600,69 @@ private fun ProductSkuCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (isJustAdded) {
-                Surface(color = EmeraldVerified, shape = CircleShape) {
-                    Text(
-                        text = "JUST ADDED • LIVE IN CATALOG",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                    )
+            if (isJustAdded || lowStock || product.hasPendingWrites) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (product.hasPendingWrites) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("catalog_pending_sync_badge_${product.id}")
+                        ) {
+                            Text(
+                                text = "Pending Sync",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    if (isJustAdded) {
+                        Surface(color = EmeraldVerified, shape = CircleShape) {
+                            Text(
+                                text = "JUST ADDED • LIVE IN CATALOG",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    if (lowStock) {
+                        val badgeBg = if (criticalStock) MaterialTheme.colorScheme.errorContainer else glass.saffronBadgeBg
+                        val badgeFg = if (criticalStock) MaterialTheme.colorScheme.onErrorContainer else glass.saffronBadgeFg
+                        Surface(
+                            color = badgeBg,
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("catalog_low_stock_badge_${product.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.WarningAmber,
+                                    contentDescription = stringResource(R.string.cd_low_stock_warning),
+                                    tint = badgeFg,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (product.stockQty == 0L) {
+                                        "OUT OF STOCK • RESTOCK NOW"
+                                    } else {
+                                        "LOW STOCK • ${product.stockQty} left"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeFg,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Row(
@@ -813,7 +870,9 @@ private fun ProductSkuCard(
                         ) {
                             IconButton(
                                 onClick = { onAdjustStock(-1L) },
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("catalog_stock_minus_${product.id}")
                             ) {
                                 Icon(
                                     Icons.Filled.Remove,
@@ -830,7 +889,9 @@ private fun ProductSkuCard(
                             )
                             IconButton(
                                 onClick = { onAdjustStock(1L) },
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("catalog_stock_plus_${product.id}")
                             ) {
                                 Icon(
                                     Icons.Filled.Add,

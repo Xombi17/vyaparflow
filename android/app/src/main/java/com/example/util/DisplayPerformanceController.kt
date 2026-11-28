@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.TabularMonoCodeStyle
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -215,45 +218,47 @@ fun HighRefreshFramePacingEffect() {
 
 /**
  * Android 15+ Adaptive Refresh Rate (ARR) Scroll Velocity Reporter for Jetpack Compose LazyLists.
- * While the user is actively scrolling or flinging a LazyColumn, measures real pixel/second velocity
- * synced to `withFrameNanos` VSYNC and reports `view.frameContentVelocity` so SurfaceFlinger paces
- * high-velocity flings cleanly at 120Hz / 144Hz without stutter. Zero cost when idle!
+ * Uses `snapshotFlow` inside `LaunchedEffect` so scroll start/stop NEVER recomposes the host Composable!
  */
 @Composable
 fun ArrScrollVelocityEffect(listState: LazyListState) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
     val view = LocalView.current
-    val isScrolling = listState.isScrollInProgress
 
-    LaunchedEffect(listState, isScrolling) {
-        if (!isScrolling) return@LaunchedEffect
-        var prevTimeNs = 0L
-        var prevIndex = listState.firstVisibleItemIndex
-        var prevOffset = listState.firstVisibleItemScrollOffset
+    LaunchedEffect(listState, view) {
+        snapshotFlow { listState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collectLatest { isScrolling ->
+                if (!isScrolling) return@collectLatest
+                var prevTimeNs = 0L
+                var prevIndex = listState.firstVisibleItemIndex
+                var prevOffset = listState.firstVisibleItemScrollOffset
 
-        while (listState.isScrollInProgress) {
-            withFrameNanos { frameTimeNs ->
-                val curIndex = listState.firstVisibleItemIndex
-                val curOffset = listState.firstVisibleItemScrollOffset
-                if (prevTimeNs != 0L) {
-                    val dtSec = ((frameTimeNs - prevTimeNs) / 1_000_000_000f).coerceAtLeast(0.001f)
-                    val approxDeltaPx = abs((curIndex - prevIndex) * 240 + (curOffset - prevOffset)).toFloat()
-                    val velocityPxPerSec = (approxDeltaPx / dtSec).coerceAtLeast(1200f)
-                    runCatching {
-                        view.frameContentVelocity = velocityPxPerSec
+                while (listState.isScrollInProgress) {
+                    withFrameNanos { frameTimeNs ->
+                        val curIndex = listState.firstVisibleItemIndex
+                        val curOffset = listState.firstVisibleItemScrollOffset
+                        if (prevTimeNs != 0L) {
+                            val dtSec = ((frameTimeNs - prevTimeNs) / 1_000_000_000f).coerceAtLeast(0.001f)
+                            val approxDeltaPx = abs((curIndex - prevIndex) * 240 + (curOffset - prevOffset)).toFloat()
+                            val velocityPxPerSec = (approxDeltaPx / dtSec).coerceAtLeast(1200f)
+                            runCatching {
+                                view.frameContentVelocity = velocityPxPerSec
+                            }
+                        }
+                        prevTimeNs = frameTimeNs
+                        prevIndex = curIndex
+                        prevOffset = curOffset
                     }
                 }
-                prevTimeNs = frameTimeNs
-                prevIndex = curIndex
-                prevOffset = curOffset
             }
-        }
     }
 }
 
 /**
  * Lightweight Choreographer + Hardware FrameMetrics real-time FPS, VSYNC Frame Time & Jank HUD.
- * Only registers callbacks when [visible] is true (0% overhead when hidden).
+ * Only registers callbacks when [visible] is true (0% overhead when hidden) and updates Compose state
+ * at most once every 350ms so the HUD itself never causes per-frame recompositions.
  */
 @Composable
 fun LiveFpsHudOverlay(
@@ -280,6 +285,7 @@ fun LiveFpsHudOverlay(
         var framesInWindow = 0
         var jankFramesInWindow = 0
         var accumulatedDeltaNs = 0L
+        var smoothedGpuMs = 1000f / displayHz
 
         val callback = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
@@ -299,10 +305,10 @@ fun LiveFpsHudOverlay(
                     if (elapsedNs >= 350_000_000L && framesInWindow > 0) {
                         val fps = (framesInWindow * 1_000_000_000.0 / elapsedNs).roundToInt()
                             .coerceIn(1, displayHz.coerceAtLeast(144))
-                        val frameMs = (accumulatedDeltaNs / framesInWindow.toDouble()) / 1_000_000.0
+                        val frameMs = ((accumulatedDeltaNs / framesInWindow.toDouble()) / 1_000_000.0).toFloat()
                         val jankPct = ((jankFramesInWindow * 100f) / framesInWindow).roundToInt().coerceIn(0, 100)
                         currentFps = fps
-                        avgFrameMs = frameMs.toFloat()
+                        avgFrameMs = (frameMs * 0.65f) + (smoothedGpuMs * 0.35f)
                         jankPercent = jankPct
                         windowStartNs = frameTimeNanos
                         framesInWindow = 0
@@ -315,15 +321,14 @@ fun LiveFpsHudOverlay(
         }
         choreographer.postFrameCallback(callback)
 
-        // Also listen to hardware RenderThread FrameMetrics (API 24+) to verify GPU frame duration
         val activity = with(DisplayPerformanceController) { context.findActivity() }
         val metricsWindow = activity?.window
         val metricsListener = Window.OnFrameMetricsAvailableListener { _, frameMetrics, _ ->
             val totalNs = frameMetrics.getMetric(FrameMetrics.TOTAL_DURATION)
             if (totalNs > 0L) {
                 val gpuFrameMs = totalNs / 1_000_000f
-                // Blend hardware GPU render time cleanly for accurate telemetry
-                avgFrameMs = (avgFrameMs * 0.7f) + (gpuFrameMs * 0.3f)
+                // Accumulate into plain Float (zero Compose state mutation at 120Hz!)
+                smoothedGpuMs = (smoothedGpuMs * 0.8f) + (gpuFrameMs * 0.2f)
             }
         }
         if (metricsWindow != null) {

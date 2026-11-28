@@ -35,6 +35,7 @@
         "category": { "type": "string" },
         "priceInr": { "type": "number" },
         "stockQty": { "type": "integer" },
+        "lowStockThreshold": { "type": "integer", "description": "Stock quantity threshold at or below which Low Stock alerts trigger (default: 5)." },
         "unit": { "type": "string" },
         "variants": { "type": "array", "description": "Up to 12 size or color variants." },
         "hsnCode": { "type": "string" },

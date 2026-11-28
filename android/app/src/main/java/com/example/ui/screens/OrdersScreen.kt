@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -432,10 +434,10 @@ private fun OrderCard(
                         Button(
                             onClick = onBookPickupClick,
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
-                                .height(44.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("book_pickup_button_${order.id}")
                         ) {
                             Icon(Icons.Filled.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -448,9 +450,9 @@ private fun OrderCard(
                         Button(
                             onClick = { onAdvanceStatus("DISPATCHED") },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep, contentColor = Color.White),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                            modifier = Modifier.height(44.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Filled.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -462,9 +464,9 @@ private fun OrderCard(
                         Button(
                             onClick = { onAdvanceStatus("DELIVERED") },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldVerified),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldVerified, contentColor = Color.White),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                            modifier = Modifier.height(44.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -478,7 +480,7 @@ private fun OrderCard(
                         onClick = onShareTracking,
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        modifier = Modifier.height(44.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Icon(
                             Icons.Filled.Share,
@@ -495,7 +497,7 @@ private fun OrderCard(
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
-                        .height(44.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("order_pdf_button_${order.id}")
                 ) {
                     Icon(
@@ -553,7 +555,7 @@ private fun BookCourierPickupDialog(
         confirmButton = {
             Button(
                 onClick = { onConfirm(partner, slot) },
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep),
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep, contentColor = Color.White),
                 modifier = Modifier.testTag("confirm_courier_pickup_button")
             ) {
                 Text("Book & Generate AWB")

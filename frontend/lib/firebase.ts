@@ -13,8 +13,16 @@ const cfg = {
 };
 
 /** Named Firestore database; must match Android's firestore_database_id and the API's FIRESTORE_DATABASE_ID. */
-export const FIRESTORE_DATABASE_ID = process.env.NEXT_PUBLIC_FIRESTORE_DATABASE_ID || "vyaparflow-demo";
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(/\/$/, "");
+export const FIRESTORE_DATABASE_ID =
+  process.env.NEXT_PUBLIC_FIRESTORE_DATABASE_ID ||
+  process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID ||
+  "ai-studio-android-vyaparfl-78216382-6c7a-45c2-aeaa-cec33e548d4e";
+
+export const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  ""
+).replace(/\/$/, "");
 
 /** True only when the shared Firebase web config has been supplied. Otherwise the site runs on the labeled sample shop. */
 export const FIREBASE_CONFIGURED = Boolean(cfg.apiKey && cfg.projectId && cfg.appId);

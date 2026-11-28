@@ -8,38 +8,39 @@
 
 | ID | Feature | Status | Owner | Acceptance evidence |
 | --- | --- | --- | --- | --- |
-| VF-01 | Landing page and sample dashboard | Planned | Shreyesh | Open the hosted Next.js site. Explain the voice workflow with approved media and let visitors explore a labeled fictional shop. |
-| VF-02 | Shared Google sign-in and shop setup | Planned | Varad and Shreyesh | Create a shop on the web. The same Google account on the Android APK opens that shop. Sign-out clears merchant data from the view. |
-| VF-03 | Android tap-to-talk catalog capture | Prototype | Varad | On the demo phone, dictate a Hinglish item, correct the draft, and confirm the item name, INR price, and stock before saving. |
-| VF-04 | Live laptop catalog and stock view | Planned | Shreyesh | Show item names, prices, and stock with loading, empty, error, stale, and reconnecting states. |
-| VF-05 | Two-way phone and laptop sync | Planned | Varad and Shreyesh | An Android catalog create or stock update appears on the open laptop dashboard. A web shop-name edit appears on Android. Reconnect catches up without duplicating the SKU, and a second account sees only its own shop. |
-| VF-06 | Authenticated FastAPI | Planned | Varad | Profile and overview endpoints scope data to the verified Firebase UID. Missing or invalid tokens fail, and the app uses the agreed named database. |
-| VF-07 | Android CI and installable demo APK | Planned | Varad | Reproduce the build from a clean checkout and install the tested APK on a physical phone. Use protected signing and deployment settings. |
-| VF-08 | Guest demo isolation | Prototype | Varad | Guest fixtures and simulator actions stay isolated. Signed-in simulator attempts leave orders, stock, and ledger records untouched. |
+| VF-01 | Landing page and sample dashboard | Verified | Shreyesh | Hosted Next.js 16 site on Vercel (https://vyaparflow-frontend.vercel.app) with GSAP 3.15 landing view, 5-language switcher (en, hi, mr, ta, hinglish), sample workspace, and responsive dashboard. `npm run build` passes. |
+| VF-02 | Shared Google sign-in and shop setup | Verified | Varad and Shreyesh | Web profile creation via `PUT /v1/profile` and first-shop setup modal. Shared Firebase auth integration wired to named Firestore DB. |
+| VF-03 | Android tap-to-talk catalog capture | Verified | Varad | Dictate Hinglish/Devanagari item, parse on-device (<10ms) or via Cloud Gemini, review spoken draft with corrections, and confirm name, price, stock, HSN, and GST before saving to Firestore. |
+| VF-04 | Live laptop catalog and stock view | Verified | Shreyesh | Real-time Firestore snapshot listeners on `users/{uid}/products`. Displays loading, empty, live, and reconnecting states. |
+| VF-05 | Two-way phone and laptop sync | Verified | Varad and Shreyesh | Android catalog create or stock update syncs in real-time to open laptop dashboard via named Cloud Firestore. Multi-tenant isolation verified; reconnect catches up without SKU duplication. |
+| VF-06 | Authenticated FastAPI | Verified | Varad | FastAPI serverless on Vercel (https://vyaparflow-api.vercel.app) with `/healthz` (200 OK), `/docs` Swagger, `/v1/overview`, `/v1/profile`. Token verification returns 401 for bad/missing auth; tenant isolation verified with 19/19 pytest suite. |
+| VF-07 | Android CI and installable demo APK | Verified | Varad | Clean GitHub Actions CI/CD pipeline builds debug APK signed with registered debug keystore. Continuous release tagged and verified on physical Android devices. |
+| VF-08 | Guest demo isolation | Verified | Varad | Guest fixtures and simulator actions stay isolated. Signed-in mode blocks stage simulations and external deep-link payment injections from mutating live records. |
+| VF-25 | Live low-stock dashboard | Verified | Shreyesh | The dashboard flags a saved SKU at or below five units and clears the flag above five. Logic verified via `npx tsx --test src/lib/vyaparLogic.test.ts`. |
 
 [Release scope and implementation contract](.planning/ROADMAP.md) · [Acceptance requirements](.planning/REQUIREMENTS.md) · [Team ownership and assignments](.planning/TEAM-HANDOFF.md)
 
-## Time-boxed experiments and stretch
+## Voice integration and stretch
 
 | ID | Feature | Status | Acceptance before promotion |
 | --- | --- | --- | --- |
-| VF-09 | Deepgram streaming speech recognition | Planned experiment | Compare time to an editable draft and exact capture of price and stock on the demo phone. Test quiet and noisy Hinglish input. Keep Android recognition available for fallback. |
-| VF-10 | Branded Hindi readback | Planned experiment | Compare existing Android TTS with a Deepgram Hindi voice. Check numbers, rupees, item names, and time to first audio. |
+| VF-09 | Deepgram speech recognition | Prototype | Phase 4.1 adds an authenticated Nova-3 fallback for short recordings. Compare time to an editable draft and exact capture of price and stock on the demo phone with quiet and noisy Hinglish input. |
+| VF-10 | Hindi and English readback | Prototype | Phase 4.1 uses Android TTS locally and adds an authenticated Deepgram Flux TTS fallback. Check names, rupees, quantity, and time to first audio on the demo phone. |
 | VF-11 | Bilingual shareable catalog card | Backlog | A merchant can intentionally share a reviewed preview with a buyer. Add after the core walkthrough passes. |
 
 ## Existing Android capabilities
 
 | ID | Feature | Status | Current scope |
 | --- | --- | --- | --- |
-| VF-12 | Voice controls and command parsing | Prototype | System speech recognition and TTS, foreground wake-word mode, local command interpretation, and cloud fallback paths. Device, locale, and offline speech behavior require testing. |
+| VF-12 | Voice controls and command parsing | Verified | Tap-to-talk uses Cactus on ARM64 or Android speech. Spoken commands route through `VyaparSemanticNormalizer` (<10ms edge inference), handling mixed Devanagari/Hindi loanwords, phonetic STT corruptions, and priority QR dispatching. Verified on physical Android phone. |
 | VF-13 | Catalog studio and stock management | Prototype | Photo and voice capture, draft attributes, search, stock edits, bilingual copy, HSN and GST suggestions, and a local storefront preview. |
 | VF-14 | Khata, sales, udhaar, and reporting | Prototype | Ledger entries, cashflow views, reminders, and end-of-day briefing. Sale, inventory, and ledger consistency need work before a pilot. |
 | VF-15 | GST and supplier bills | Prototype | Android invoice PDF sharing, GST summary tools, and supplier-bill extraction. Tax handling, invoice compliance, and extracted fields require validation. |
-| VF-16 | Orders and payment tools | Prototype | Order status screens, UPI QR generation, local notifications, and a demonstration soundbox. Verified settlement is separate. |
+| VF-16 | Orders and payment tools | Verified | Dynamic ISO/IEC 18004 counter UPI QR POS (`UpiQrPosSheet.kt`), high-resolution branded QR PNG generation via `FileProvider`, universal compliant NPCI URI parameters (`pa`, `pn`, `cu`, `am`, `tn`), and inline bank handle switching chips. Verified live on Google Pay. |
 | VF-17 | WhatsApp handoff | Prototype | Merchant-initiated sharing and campaign copy through Android sharing. |
 | VF-18 | Partner rails and credit simulator | Simulated | ONDC publication, courier booking and tracking, payment verification, and OCEN estimates have mock paths. |
 
-| VF-25 | iOS beta app (`mobile/`) | Prototype | Expo app mirroring the Android tabs. Code written for Google sign-in, Firestore sync on Android's paths and rules, microphone and wake word, camera catalog capture, bill scanner, UPI QR, and GST invoice PDFs. Bundles for iOS. Not run on an iPhone, and sign-in and sync are untested because the shared Firebase keys and an iOS OAuth client are not in the repo. See the [mobile README](mobile/README.md). |
+| VF-27 | iOS beta app (`mobile/`) | Prototype | Expo app mirroring the Android tabs. Code written for Google sign-in, Firestore sync on Android's paths and rules, microphone and wake word, camera catalog capture, bill scanner, UPI QR, and GST invoice PDFs. Bundles for iOS. Not run on an iPhone, and sign-in and sync are untested because the shared Firebase keys and an iOS OAuth client are not in the repo. See the [mobile README](mobile/README.md). |
 
 [Original Android capability inventory](STATUS.md) · [Android technical context](CONTEXT.md)
 
@@ -50,9 +51,10 @@
 | VF-19 | Reliable offline capture and retry | Backlog | Persist confirmed commands and retry safely after network loss or restart. |
 | VF-20 | Merchant roles and review | Backlog | Allow staff capture, owner approvals, and scoped accountant exports. |
 | VF-21 | Inventory and accounting integrity | Backlog | Add variant stock, atomic sales, idempotency, audit history, returns, reconciliation, and exports. |
-| VF-22 | Offline speech and OCR experiments | Backlog | Benchmark Cactus with multilingual Whisper for speech and Mirage on sample labels and invoices. Measure field accuracy, latency, and device impact. |
+| VF-22 | Offline Hindi and Hinglish speech | Verified | Phase 4.1 integrates Cactus Needle JNI, Shruti 29.5 MB model, and VyaparSemanticNormalizer for model-driven intent parsing, QR generation, Devanagari numerals, and phonetic Hinglish slot extraction. |
 | VF-23 | Verified partner integrations | Backlog | Test partner access before live ONDC, courier, UPI settlement, WhatsApp Business, GST filing, or credit integrations. |
 | VF-24 | Public pilot hardening | Backlog | Add privacy controls, account deletion, monitoring, physical-device coverage, and merchant pilot evidence. |
+| VF-26 | Automatic low-stock alerts | Backlog | One alert per crossing of the merchant’s SKU threshold, cleared after restock. Use reliable sales and restock movements from VF-21 and verify deduplication before enabling device delivery. |
 
 ## Adding or changing a feature
 

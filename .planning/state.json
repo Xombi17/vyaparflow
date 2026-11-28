@@ -1,0 +1,53 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": null,
+  "phases": [
+    {
+      "number": "1",
+      "name": "Confirm eligibility",
+      "status": "complete"
+    },
+    {
+      "number": "2",
+      "name": "Recover Android and prepare source",
+      "status": "complete"
+    },
+    {
+      "number": "3",
+      "name": "Get the web and API online",
+      "status": "complete"
+    },
+    {
+      "number": "4",
+      "name": "Prove the cross-device workflow",
+      "status": "pending"
+    },
+    {
+      "number": "5",
+      "name": "Polish and rehearse",
+      "status": "pending"
+    },
+    {
+      "number": "6",
+      "name": "Freeze and submit",
+      "status": "pending"
+    },
+    {
+      "number": "7",
+      "name": "Final-year pilot",
+      "status": "pending"
+    },
+    {
+      "number": "8",
+      "name": "Production and partner integrations",
+      "status": "pending"
+    }
+  ],
+  "next": {
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 04 of 8 · 13% · executing"
+  },
+  "updated_at": "2026-11-28T10:47:33.489Z"
+}

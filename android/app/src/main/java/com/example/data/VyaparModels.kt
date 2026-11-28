@@ -50,8 +50,13 @@ enum class VoiceDialect(
     );
 
     companion object {
-        fun fromLocaleTag(tag: String?): VoiceDialect =
-            entries.firstOrNull { it.localeTag == tag } ?: HINDI
+        fun fromLocaleTag(tag: String?): VoiceDialect {
+            val normalized = tag?.trim()?.lowercase().orEmpty()
+            if (normalized == "hinglish" || normalized == "hindi" || normalized == "hi") {
+                return HINDI
+            }
+            return entries.firstOrNull { it.localeTag.equals(normalized, ignoreCase = true) } ?: HINDI
+        }
     }
 }
 
@@ -139,6 +144,7 @@ data class Product(
     val category: String = "General",
     val priceInr: Double = 0.0,
     val stockQty: Long = 0L,
+    val lowStockThreshold: Long = 5L,
     val unit: String = "piece",
     val variants: List<String> = emptyList(),
     val hsnCode: String = "9999",
@@ -148,9 +154,12 @@ data class Product(
     val ondcPublished: Boolean = true,
     val whatsappPublished: Boolean = true,
     val photoThumbnailBase64: String? = null,
+    val hasPendingWrites: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+fun Product.isLowStock(): Boolean = stockQty <= lowStockThreshold.coerceAtLeast(0L)
 
 @Keep
 @Immutable
@@ -207,6 +216,7 @@ data class CatalogDraft(
     val category: String,
     val priceInr: Double,
     val stockQty: Int,
+    val lowStockThreshold: Int = 5,
     val unit: String,
     val variants: List<String>,
     val hsnCode: String,
@@ -307,9 +317,12 @@ data class JarvisChatTurn(
 @Immutable
 data class JarvisPendingDraft(
     val targetAction: VoiceActionType,
+    val draftId: String = "",
     val productName: String = "",
+    val nameRegional: String = "",
     val priceInr: Double? = null,
     val stockQty: Int? = null,
+    val lowStockThreshold: Int = 5,
     val unit: String = "piece",
     val category: String = "",
     val hsnCode: String = "",
@@ -397,6 +410,7 @@ data class SupplierBillDraft(
 @Immutable
 data class OfflineQueuedAction(
     val id: Long = System.nanoTime(),
+    val dedupKey: String? = null,
     val label: String,
     val detail: String,
     val createdAtMs: Long = System.currentTimeMillis(),

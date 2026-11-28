@@ -5,6 +5,7 @@ import { Card, Empty, Pill, tap } from '../components/ui';
 import { colors, radius } from '../theme';
 import { useStore } from '../state/store';
 import { formatInr } from '../data/gst';
+import { isLowStock } from '../data/stock';
 import { useSheets } from '../state/sheets';
 
 export function CatalogScreen() {
@@ -18,7 +19,7 @@ export function CatalogScreen() {
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     return products.filter((p) => {
-      if (cat === 'Low stock' && p.stockQty > 4) return false;
+      if (cat === 'Low stock' && !isLowStock(p)) return false;
       if (cat !== 'All' && cat !== 'Low stock' && p.category !== cat) return false;
       if (!s) return true;
       return [p.nameEnglish, p.nameRegional, p.skuCode, p.hsnCode].some((v) => v.toLowerCase().includes(s));
@@ -55,7 +56,7 @@ export function CatalogScreen() {
         contentContainerStyle={{ padding: 18, paddingTop: 6, gap: 12 }}
         ListEmptyComponent={<Empty title="Nothing matches" subtitle="Try a different search, or add an item by voice from the Voice OS tab." />}
         renderItem={({ item: p }) => {
-          const low = p.stockQty <= 4;
+          const low = isLowStock(p);
           const expanded = open === p.id;
           return (
             <Pressable onPress={() => { tap(); setOpen(expanded ? null : p.id); }}>

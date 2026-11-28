@@ -3,4 +3,7 @@
     <cache-path
         name="invoices"
         path="invoices/" />
+    <cache-path
+        name="qr"
+        path="qr/" />
 </paths>

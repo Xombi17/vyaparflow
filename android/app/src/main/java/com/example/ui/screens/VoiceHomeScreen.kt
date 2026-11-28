@@ -1,7 +1,13 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -76,6 +82,7 @@ import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -90,6 +97,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -113,7 +121,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.AiExecutionMode
 import com.example.data.BusinessCategory
@@ -126,10 +139,19 @@ import com.example.data.VoiceActionType
 import com.example.data.VoiceDialect
 import com.example.ui.BusinessMetrics
 import com.example.ui.StarterChecklistState
+import com.example.ui.VoiceDraftSaveState
+import com.example.ui.VoiceDraftSyncStatus
 import com.example.ui.VoiceExecutionFeedItem
 import com.example.ui.components.AnimatedInrText
 import com.example.ui.components.AnimatedIntText
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MicPermissionRecoveryCard
+import com.example.ui.components.VoiceCaptureStage
+import com.example.ui.components.VoiceEditableDraftCard
+import com.example.ui.components.VoiceErrorRecoveryCard
+import com.example.ui.components.VoiceFixturePreviewStrip
+import com.example.ui.components.VoiceSaveStatusCard
+import com.example.ui.components.VoiceStageStatusPill
 import com.example.ui.components.VoiceWaveformEqualizer
 import com.example.ui.components.VyaparHaptics
 import com.example.ui.components.springPressScale
@@ -141,6 +163,8 @@ import com.example.ui.theme.SaffronBright
 import com.example.ui.theme.SaffronPrimary
 import com.example.util.GstInvoicePdfGenerator
 import com.example.util.SpeechState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -149,14 +173,20 @@ fun VoiceHomeScreen(
     metrics: BusinessMetrics,
     selectedDialect: VoiceDialect,
     aiMode: AiExecutionMode = AiExecutionMode.ON_DEVICE_FIRST,
+    isGuestDemo: Boolean,
     jarvisState: JarvisConversationState = JarvisConversationState(),
     unreadNotificationsCount: Int = 0,
     scheduledRemoteEvent: ScheduledRemoteEvent? = null,
     isEffectivelyOffline: Boolean = false,
     offlineQueueCount: Int = 0,
     speechState: SpeechState,
+    offlineSpeechSetup: com.example.voice.ShrutiSetupState? = null,
+    onSetupOfflineSpeech: () -> Unit = {},
+    rmsDbFlow: StateFlow<Float> = remember { MutableStateFlow(0f) },
     processingVoice: Boolean,
     voiceError: String?,
+    lastVoiceTranscript: String? = null,
+    voiceSaveState: VoiceDraftSaveState? = null,
     executionFeed: List<VoiceExecutionFeedItem>,
     pendingOrders: List<Order>,
     starterChecklist: StarterChecklistState,
@@ -168,7 +198,11 @@ fun VoiceHomeScreen(
     onOpenEodBriefing: () -> Unit = {},
     onOpenOcenSimulator: () -> Unit = {},
     onConfirmJarvisAction: () -> Unit = {},
+    onConfirmEditableDraft: (itemName: String, regionalName: String, priceInr: Double, quantity: Int) -> Unit = { _, _, _, _ -> },
     onCancelJarvisSession: () -> Unit = {},
+    onRetryFailedVoiceSave: () -> Unit = {},
+    onEditFailedVoiceDraft: () -> Unit = {},
+    onDismissVoiceSaveState: () -> Unit = {},
     onOpenNotificationCenter: () -> Unit = {},
     onCancelScheduledRemoteEvent: () -> Unit = {},
     onToggleTheme: () -> Unit = {},
@@ -180,6 +214,7 @@ fun VoiceHomeScreen(
     onToggleSoundbox: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit = {},
     onStartVoiceCapture: () -> Unit,
+    onLaunchSystemVoiceDialog: () -> Unit = {},
     onStopVoiceCapture: () -> Unit,
     onSubmitCommandText: (String) -> Unit,
     onOpenCatalogStudio: () -> Unit,
@@ -195,16 +230,60 @@ fun VoiceHomeScreen(
     onNavigateToKhata: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
     val glass = LocalVyaparGlass.current
     var manualText by remember { mutableStateOf("") }
     var showTypeBar by remember { mutableStateOf(false) }
 
+    // Interactive fixture preview state (defaults to LIVE with real speech interfaces)
+    var previewMode by remember { mutableStateOf(VoicePreviewMode.LIVE) }
+    var showPreviewStrip by remember { mutableStateOf(false) }
+    var previewDraft by remember { mutableStateOf(VoiceScreenFixtureData.editableKurtaDraft()) }
+    var previewSaveState by remember { mutableStateOf<VoiceDraftSaveState?>(null) }
+
+    // Mic permission recovery state (auto-refreshes when returning from Android Settings)
+    var micPermissionDenied by remember { mutableStateOf(false) }
+    var micPermissionPermanentlyDenied by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    micPermissionDenied = false
+                    micPermissionPermanentlyDenied = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val openAppSettings: () -> Unit = {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null)
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
+            micPermissionDenied = false
+            micPermissionPermanentlyDenied = false
             onStartVoiceCapture()
+        } else {
+            VyaparHaptics.voiceReject(view)
+            micPermissionDenied = true
+            val activity = context.findHostActivity()
+            micPermissionPermanentlyDenied = activity != null &&
+                !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
         }
     }
 
@@ -212,19 +291,23 @@ fun VoiceHomeScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
+            VyaparHaptics.voiceStart(view)
+            micPermissionDenied = false
+            micPermissionPermanentlyDenied = false
             onToggleWakeWord(true)
-        }
-    }
-
-    LaunchedEffect(speechState.wakeWordTriggeredAt) {
-        if (speechState.wakeWordTriggeredAt > 0L) {
-            VyaparHaptics.confirm(view)
+        } else {
+            VyaparHaptics.voiceReject(view)
+            micPermissionDenied = true
+            val activity = context.findHostActivity()
+            micPermissionPermanentlyDenied = activity != null &&
+                !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
         }
     }
 
     val handleWakeToggle = {
-        VyaparHaptics.tap(view)
+        previewMode = VoicePreviewMode.LIVE
         if (speechState.wakeWordEnabled) {
+            VyaparHaptics.voicePause(view)
             onToggleWakeWord(false)
         } else {
             val hasPermission = ContextCompat.checkSelfPermission(
@@ -232,16 +315,21 @@ fun VoiceHomeScreen(
                 Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
             if (hasPermission) {
+                VyaparHaptics.voiceStart(view)
                 onToggleWakeWord(true)
             } else {
+                VyaparHaptics.tap(view)
                 wakePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
     }
 
     val handleMicClick = {
-        VyaparHaptics.tap(view)
-        if (speechState.listening) {
+        if (previewMode != VoicePreviewMode.LIVE) {
+            VyaparHaptics.tap(view)
+            previewMode = VoicePreviewMode.LIVE
+        } else if (speechState.listening) {
+            // VoiceSpeechController emits capturePauseSeq or captureFinishSeq (if rescuing partial)
             onStopVoiceCapture()
         } else {
             val hasPermission = ContextCompat.checkSelfPermission(
@@ -249,11 +337,59 @@ fun VoiceHomeScreen(
                 Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
             if (hasPermission) {
+                micPermissionDenied = false
+                micPermissionPermanentlyDenied = false
+                // VoiceSpeechController emits captureStartSeq for tactile start confirmation
                 onStartVoiceCapture()
             } else {
+                VyaparHaptics.tap(view)
                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
+    }
+
+    val isPreviewActive = previewMode != VoicePreviewMode.LIVE
+    val effectiveSpeechState = when (previewMode) {
+        VoicePreviewMode.LIVE -> speechState
+        VoicePreviewMode.LISTENING -> VoiceScreenFixtureData.listeningSpeechState(speechState)
+        VoicePreviewMode.TRANSCRIBING -> VoiceScreenFixtureData.transcribingSpeechState(speechState)
+        VoicePreviewMode.MIC_ERROR -> VoiceScreenFixtureData.micErrorSpeechState(speechState)
+        else -> speechState.copy(listening = false, partialText = "", errorMessage = null)
+    }
+    val effectiveProcessing = when (previewMode) {
+        VoicePreviewMode.LIVE -> processingVoice || speechState.transcribing
+        VoicePreviewMode.TRANSCRIBING -> true
+        else -> false
+    }
+    val effectiveJarvisState = when (previewMode) {
+        VoicePreviewMode.LIVE -> jarvisState
+        VoicePreviewMode.EDITABLE_DRAFT -> VoiceScreenFixtureData.editableDraftConversation().copy(pendingDraft = previewDraft)
+        else -> JarvisConversationState()
+    }
+    val effectiveSaveState = when (previewMode) {
+        VoicePreviewMode.LIVE -> voiceSaveState
+        VoicePreviewMode.SAVED -> previewSaveState ?: VoiceScreenFixtureData.savedFixture()
+        VoicePreviewMode.WAITING_TO_SYNC -> previewSaveState ?: VoiceScreenFixtureData.waitingToSyncFixture()
+        VoicePreviewMode.RETRY -> previewSaveState ?: VoiceScreenFixtureData.retryFixture()
+        else -> null
+    }
+    val effectiveVoiceError = if (previewMode == VoicePreviewMode.LIVE) voiceError else null
+    val effectiveCombinedError = effectiveVoiceError ?: effectiveSpeechState.errorMessage
+    val effectiveShowMicPermission = previewMode == VoicePreviewMode.MIC_PERMISSION || (previewMode == VoicePreviewMode.LIVE && micPermissionDenied)
+    val effectiveTranscriptForHero = when {
+        effectiveSpeechState.partialText.isNotBlank() -> effectiveSpeechState.partialText
+        effectiveProcessing && !lastVoiceTranscript.isNullOrBlank() -> lastVoiceTranscript
+        else -> ""
+    }
+
+    val currentCaptureStage = when {
+        effectiveSpeechState.listening -> VoiceCaptureStage.LISTENING
+        effectiveProcessing -> VoiceCaptureStage.TRANSCRIBING
+        effectiveJarvisState.isActive && effectiveJarvisState.pendingDraft != null -> VoiceCaptureStage.REVIEW_DRAFT
+        effectiveSaveState?.status == VoiceDraftSyncStatus.SAVED -> VoiceCaptureStage.SAVED
+        effectiveSaveState?.status == VoiceDraftSyncStatus.WAITING_TO_SYNC -> VoiceCaptureStage.WAITING_TO_SYNC
+        effectiveSaveState?.status == VoiceDraftSyncStatus.RETRY -> VoiceCaptureStage.RETRY
+        else -> VoiceCaptureStage.IDLE
     }
 
     val category = remember(profile.businessCategory) {
@@ -518,7 +654,7 @@ fun VoiceHomeScreen(
                             Column {
                                 Text(
                                     text = if (isEffectivelyOffline) {
-                                        "Offline Edge Mode • $offlineQueueCount queued"
+                                        if (offlineQueueCount > 0) "Offline • $offlineQueueCount queued" else "Device offline"
                                     } else {
                                         "Back Online • $offlineQueueCount ready to sync"
                                     },
@@ -528,7 +664,11 @@ fun VoiceHomeScreen(
                                 )
                                 Text(
                                     text = if (isEffectivelyOffline) {
-                                        "Voice AI runs 100% on-device. Actions auto-sync when internet returns."
+                                        if (isGuestDemo) {
+                                            "Voice commands and demo changes work on this device."
+                                        } else {
+                                            "Voice commands run on-device. Queued changes sync when you reconnect."
+                                        }
                                     } else {
                                         "Tap Sync Now to push queued offline entries to Cloud Firestore."
                                     },
@@ -562,23 +702,32 @@ fun VoiceHomeScreen(
             }
         }
 
-        // 2. Signature Glass Voice Command Orb Hero Card with On-Device AI Mode Pill
-        item {
+        // 2. Signature Glass Voice Command Orb Hero Card with Listening / Transcribing / Stage Pill
+        item(key = "voice_orb_hero", contentType = "voice_orb") {
             VoiceCommandOrbCard(
                 dialect = selectedDialect,
                 aiMode = aiMode,
-                jarvisActive = jarvisState.isActive,
-                jarvisPhase = jarvisState.phase,
-                sampleHint = sampleProfitCmd,
-                speechState = speechState,
-                processing = processingVoice,
+                captureStage = currentCaptureStage,
+                jarvisActive = effectiveJarvisState.isActive,
+                jarvisPhase = effectiveJarvisState.phase,
+                sampleHint = VoiceScreenFixtureData.SAMPLE_UTTERANCE,
+                capturedTranscript = effectiveTranscriptForHero,
+                speechState = effectiveSpeechState,
+                rmsDbFlow = rmsDbFlow,
+                processing = effectiveProcessing,
                 showTypeBar = showTypeBar,
+                showPreviewStrip = showPreviewStrip || isPreviewActive,
                 onCycleAiMode = {
                     VyaparHaptics.tap(view)
                     onCycleAiMode()
                 },
                 onToggleWakeWord = handleWakeToggle,
                 onMicClick = handleMicClick,
+                onTrySampleUtterance = {
+                    VyaparHaptics.confirm(view)
+                    previewMode = VoicePreviewMode.LIVE
+                    onSubmitCommandText(VoiceScreenFixtureData.SAMPLE_UTTERANCE)
+                },
                 onOpenVoiceGuide = {
                     VyaparHaptics.tap(view)
                     onOpenVoiceGuide()
@@ -586,32 +735,301 @@ fun VoiceHomeScreen(
                 onToggleTypeBar = {
                     VyaparHaptics.tap(view)
                     showTypeBar = !showTypeBar
+                },
+                onTogglePreviewStrip = {
+                    VyaparHaptics.tap(view)
+                    if (showPreviewStrip && isPreviewActive) {
+                        previewMode = VoicePreviewMode.LIVE
+                        previewSaveState = null
+                    }
+                    showPreviewStrip = !showPreviewStrip
                 }
             )
         }
 
-        // Active Jarvis Multi-Turn Conversation & Confirmation Card
-        if (jarvisState.isActive) {
-            item(key = "jarvis_active_session") {
-                JarvisActiveConversationCard(
-                    state = jarvisState,
-                    listening = speechState.listening,
-                    onConfirm = {
-                        VyaparHaptics.confirm(view)
-                        onConfirmJarvisAction()
-                    },
-                    onCancel = {
+        if (offlineSpeechSetup != null && !isPreviewActive) {
+            item(key = "offline_speech_setup") {
+                if (offlineSpeechSetup.canSetup) {
+                    TextButton(onClick = onSetupOfflineSpeech) { Text(offlineSpeechSetup.message) }
+                } else {
+                    Text(
+                        text = offlineSpeechSetup.message,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+        if (!isPreviewActive) {
+            speechState.readbackError?.let { message ->
+                item(key = "soundbox_error") {
+                    Text(
+                        text = message,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+
+        // Interactive Fictional Fixture Preview Strip (toggleable so merchants/reviewers can inspect every state)
+        if (showPreviewStrip || isPreviewActive) {
+            item(key = "voice_fixture_preview_strip", contentType = "preview_strip") {
+                VoiceFixturePreviewStrip(
+                    activeMode = previewMode,
+                    onSelectMode = { mode ->
+                        when (mode) {
+                            VoicePreviewMode.LISTENING -> VyaparHaptics.voiceStart(view)
+                            VoicePreviewMode.TRANSCRIBING -> VyaparHaptics.voicePause(view)
+                            VoicePreviewMode.SAVED,
+                            VoicePreviewMode.WAITING_TO_SYNC -> VyaparHaptics.voiceComplete(view)
+                            VoicePreviewMode.MIC_ERROR,
+                            VoicePreviewMode.RETRY,
+                            VoicePreviewMode.MIC_PERMISSION -> VyaparHaptics.voiceReject(view)
+                            else -> VyaparHaptics.tap(view)
+                        }
+                        previewMode = mode
+                        when (mode) {
+                            VoicePreviewMode.EDITABLE_DRAFT -> {
+                                previewDraft = VoiceScreenFixtureData.editableKurtaDraft()
+                                previewSaveState = null
+                            }
+                            VoicePreviewMode.SAVED -> previewSaveState = VoiceScreenFixtureData.savedFixture()
+                            VoicePreviewMode.WAITING_TO_SYNC -> previewSaveState = VoiceScreenFixtureData.waitingToSyncFixture()
+                            VoicePreviewMode.RETRY -> previewSaveState = VoiceScreenFixtureData.retryFixture()
+                            else -> previewSaveState = null
+                        }
+                    }
+                )
+            }
+        }
+
+        // Easy-to-Recover Microphone Permission Card
+        if (effectiveShowMicPermission) {
+            item(key = "mic_permission_recovery", contentType = "permission_recovery") {
+                MicPermissionRecoveryCard(
+                    permanentlyDenied = if (previewMode == VoicePreviewMode.MIC_PERMISSION) false else micPermissionPermanentlyDenied,
+                    onRequestPermission = {
                         VyaparHaptics.tap(view)
-                        onCancelJarvisSession()
+                        if (previewMode == VoicePreviewMode.MIC_PERMISSION) {
+                            previewMode = VoicePreviewMode.LISTENING
+                        } else {
+                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
                     },
-                    onSpeakReply = handleMicClick
+                    onOpenSettings = {
+                        VyaparHaptics.tap(view)
+                        openAppSettings()
+                    },
+                    onUseSystemMic = {
+                        VyaparHaptics.tap(view)
+                        previewMode = VoicePreviewMode.LIVE
+                        onLaunchSystemVoiceDialog()
+                    },
+                    onTypeInstead = {
+                        VyaparHaptics.tap(view)
+                        previewMode = VoicePreviewMode.LIVE
+                        micPermissionDenied = false
+                        showTypeBar = true
+                    },
+                    onDismiss = {
+                        previewMode = VoicePreviewMode.LIVE
+                        micPermissionDenied = false
+                    }
+                )
+            }
+        }
+
+        // Prominent Speech / Command Error Recovery Card (placed directly under Voice Orb)
+        if (effectiveCombinedError != null) {
+            item(key = "voice_error_banner", contentType = "error_banner") {
+                VoiceErrorRecoveryCard(
+                    message = effectiveCombinedError,
+                    isSpeechError = effectiveVoiceError == null && effectiveSpeechState.errorMessage != null,
+                    canRetryTranscript = canRetryVoice && effectiveVoiceError != null,
+                    processingVoice = effectiveProcessing,
+                    onSpeakAgain = {
+                        if (previewMode == VoicePreviewMode.MIC_ERROR) {
+                            previewMode = VoicePreviewMode.LISTENING
+                        } else {
+                            onDismissError()
+                            handleMicClick()
+                        }
+                    },
+                    onRetryCommand = {
+                        VyaparHaptics.tap(view)
+                        onRetryVoiceCommand()
+                    },
+                    onUseSystemMic = {
+                        VyaparHaptics.tap(view)
+                        previewMode = VoicePreviewMode.LIVE
+                        onDismissError()
+                        onLaunchSystemVoiceDialog()
+                    },
+                    onTypeInstead = {
+                        VyaparHaptics.tap(view)
+                        previewMode = VoicePreviewMode.LIVE
+                        onDismissError()
+                        showTypeBar = true
+                    },
+                    onDismiss = {
+                        previewMode = VoicePreviewMode.LIVE
+                        onDismissError()
+                    }
+                )
+            }
+        }
+
+        // Editable Inventory Draft Card (Item Name, Price ₹, Quantity + Confirm) or Multi-Turn Jarvis Card
+        if (effectiveJarvisState.isActive) {
+            val activeDraft = effectiveJarvisState.pendingDraft
+            val showInlineEditableDraft = activeDraft != null &&
+                activeDraft.targetAction == VoiceActionType.ADD_PRODUCT &&
+                effectiveJarvisState.phase == JarvisPhase.AWAITING_CONFIRMATION
+
+            if (showInlineEditableDraft && activeDraft != null) {
+                item(key = "voice_editable_draft_card", contentType = "editable_draft") {
+                    val lastMerchantUtterance = effectiveJarvisState.turns
+                        .lastOrNull { it.isMerchant }
+                        ?.text
+                        ?: lastVoiceTranscript
+                        ?: VoiceScreenFixtureData.SAMPLE_UTTERANCE
+                    VoiceEditableDraftCard(
+                        draft = activeDraft,
+                        capturedTranscript = lastMerchantUtterance,
+                        engineBadge = effectiveJarvisState.engineBadge,
+                        isPreviewFixture = isPreviewActive,
+                        saving = effectiveProcessing,
+                        onConfirm = { editedName, editedRegional, editedPrice, editedQty ->
+                            if (isPreviewActive) {
+                                VyaparHaptics.voiceComplete(view)
+                                previewDraft = activeDraft.copy(
+                                    productName = editedName,
+                                    nameRegional = editedRegional,
+                                    priceInr = editedPrice,
+                                    stockQty = editedQty,
+                                    quantity = editedQty
+                                )
+                                previewSaveState = VoiceScreenFixtureData.savedFixture(
+                                    itemName = editedName,
+                                    priceInr = editedPrice,
+                                    quantity = editedQty
+                                )
+                                previewMode = VoicePreviewMode.SAVED
+                            } else {
+                                VyaparHaptics.tap(view)
+                                onConfirmEditableDraft(editedName, editedRegional, editedPrice, editedQty)
+                            }
+                        },
+                        onRespeak = {
+                            if (isPreviewActive) {
+                                VyaparHaptics.voiceStart(view)
+                                previewMode = VoicePreviewMode.LISTENING
+                            } else {
+                                // Keep draft active so spoken corrections ("price 800 kar do", "stock 25", or "Haan") apply directly!
+                                handleMicClick()
+                            }
+                        },
+                        onDiscard = {
+                            VyaparHaptics.voicePause(view)
+                            if (isPreviewActive) {
+                                previewMode = VoicePreviewMode.LIVE
+                            } else {
+                                onCancelJarvisSession()
+                            }
+                        }
+                    )
+                }
+            } else {
+                item(key = "jarvis_active_session") {
+                    JarvisActiveConversationCard(
+                        state = effectiveJarvisState,
+                        listening = effectiveSpeechState.listening,
+                        onConfirm = {
+                            VyaparHaptics.voiceComplete(view)
+                            onConfirmJarvisAction()
+                        },
+                        onCancel = {
+                            VyaparHaptics.voicePause(view)
+                            onCancelJarvisSession()
+                        },
+                        onSpeakReply = handleMicClick
+                    )
+                }
+            }
+        }
+
+        // Distinct Save / Sync Status Card (SAVED, WAITING_TO_SYNC, RETRY)
+        if (effectiveSaveState != null) {
+            item(key = "voice_save_status_${effectiveSaveState.id}", contentType = "save_status") {
+                VoiceSaveStatusCard(
+                    saveState = effectiveSaveState,
+                    onViewCatalog = {
+                        VyaparHaptics.tap(view)
+                        previewMode = VoicePreviewMode.LIVE
+                        onNavigateToCatalog()
+                    },
+                    onAddAnother = {
+                        VyaparHaptics.tap(view)
+                        if (isPreviewActive) {
+                            previewMode = VoicePreviewMode.LISTENING
+                        } else {
+                            onDismissVoiceSaveState()
+                            handleMicClick()
+                        }
+                    },
+                    onSyncNow = {
+                        VyaparHaptics.confirm(view)
+                        if (isPreviewActive) {
+                            previewSaveState = VoiceScreenFixtureData.savedFixture(
+                                itemName = effectiveSaveState.itemName,
+                                priceInr = effectiveSaveState.priceInr,
+                                quantity = effectiveSaveState.quantity
+                            )
+                            previewMode = VoicePreviewMode.SAVED
+                        } else {
+                            onSyncOfflineQueue()
+                        }
+                    },
+                    onRetrySave = {
+                        VyaparHaptics.confirm(view)
+                        if (isPreviewActive) {
+                            previewSaveState = VoiceScreenFixtureData.savedFixture(
+                                itemName = effectiveSaveState.itemName,
+                                priceInr = effectiveSaveState.priceInr,
+                                quantity = effectiveSaveState.quantity
+                            )
+                            previewMode = VoicePreviewMode.SAVED
+                        } else {
+                            onRetryFailedVoiceSave()
+                        }
+                    },
+                    onEditDraft = {
+                        VyaparHaptics.tap(view)
+                        if (isPreviewActive) {
+                            previewDraft = effectiveSaveState.recoverableDraft ?: VoiceScreenFixtureData.editableKurtaDraft()
+                            previewSaveState = null
+                            previewMode = VoicePreviewMode.EDITABLE_DRAFT
+                        } else {
+                            onEditFailedVoiceDraft()
+                        }
+                    },
+                    onDismiss = {
+                        if (isPreviewActive) {
+                            previewSaveState = null
+                            previewMode = VoicePreviewMode.LIVE
+                        } else {
+                            onDismissVoiceSaveState()
+                        }
+                    }
                 )
             }
         }
 
         // Collapsible Type-to-Command Field
-        item {
-            AnimatedVisibility(visible = showTypeBar) {
+        if (showTypeBar) {
+            item(key = "type_command_bar", contentType = "type_bar") {
                 OutlinedTextField(
                     value = manualText,
                     onValueChange = { manualText = it },
@@ -659,254 +1077,217 @@ fun VoiceHomeScreen(
             }
         }
 
-        // 3. Four Crisp 1-Tap Frosted Glass Action Shortcuts
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+        // 3. Crisp 1-Tap Frosted Glass Action Shortcuts (split into individual LazyColumn items for zero scroll hitch)
+        item(key = "quick_actions_header", contentType = "section_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "QUICK VOICE ACTIONS",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Bold
+                )
+                TextButton(
+                    onClick = {
+                        VyaparHaptics.tap(view)
+                        onOpenVoiceGuide()
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.testTag("see_all_phrases_button")
                 ) {
                     Text(
-                        text = "QUICK VOICE ACTIONS",
+                        text = "See all phrases →",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = glass.accentSaffron,
                         fontWeight = FontWeight.Bold
                     )
-                    TextButton(
-                        onClick = {
-                            VyaparHaptics.tap(view)
-                            onOpenVoiceGuide()
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.testTag("see_all_phrases_button")
-                    ) {
-                        Text(
-                            text = "See all phrases →",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = glass.accentSaffron,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuickActionTile(
-                        icon = Icons.Filled.AutoAwesome,
-                        title = "Log Sale",
-                        subtitle = "UPI + GST Bill",
-                        accent = glass.emeraldBadgeFg,
-                        bg = glass.emeraldBadgeBg,
-                        enabled = !processingVoice,
-                        tag = "quick_action_sale",
-                        onClick = {
-                            VyaparHaptics.tap(view)
-                            onSubmitCommandText(sampleSaleCmd)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickActionTile(
-                        icon = Icons.Filled.AccountBalanceWallet,
-                        title = "Add Udhaar",
-                        subtitle = "Credit Khata",
-                        accent = glass.saffronBadgeFg,
-                        bg = glass.saffronBadgeBg,
-                        enabled = !processingVoice,
-                        tag = "quick_action_udhaar",
-                        onClick = {
-                            VyaparHaptics.tap(view)
-                            onSubmitCommandText(sampleUdhaarCmd)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuickActionTile(
-                        icon = Icons.Filled.QrCode2,
-                        title = "UPI QR POS",
-                        subtitle = "Instant Counter QR",
-                        accent = glass.emeraldBadgeFg,
-                        bg = glass.emeraldBadgeBg,
-                        enabled = true,
-                        tag = "home_upi_qr_pos_button",
-                        onClick = {
-                            VyaparHaptics.confirm(view)
-                            onOpenUpiQrPos()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickActionTile(
-                        icon = Icons.Filled.AddAPhoto,
-                        title = "15s Photo SKU",
-                        subtitle = "ONDC + HSN",
-                        accent = glass.saffronBadgeFg,
-                        bg = glass.saffronBadgeBg,
-                        enabled = !processingVoice,
-                        tag = "home_scan_sku_button",
-                        onClick = {
-                            VyaparHaptics.tap(view)
-                            onOpenCatalogStudio()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuickActionTile(
-                        icon = Icons.Filled.AddCircleOutline,
-                        title = "Add Product (Jarvis)",
-                        subtitle = "Multi-turn voice Q&A",
-                        accent = glass.saffronBadgeFg,
-                        bg = glass.saffronBadgeBg,
-                        enabled = !processingVoice,
-                        tag = "quick_action_jarvis_product",
-                        onClick = {
-                            VyaparHaptics.confirm(view)
-                            onSubmitCommandText("Add my product to catalog")
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickActionTile(
-                        icon = Icons.Filled.Storefront,
-                        title = "Profit & Stock",
-                        subtitle = "Instant Edge CFO",
-                        accent = glass.emeraldBadgeFg,
-                        bg = glass.emeraldBadgeBg,
-                        enabled = !processingVoice,
-                        tag = "quick_action_profit",
-                        onClick = {
-                            VyaparHaptics.tap(view)
-                            onSubmitCommandText(sampleProfitCmd)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuickActionTile(
-                        icon = Icons.Filled.ReceiptLong,
-                        title = "Scan Bill (ITC)",
-                        subtitle = "Auto-Restock + Tax",
-                        accent = glass.emeraldBadgeFg,
-                        bg = glass.emeraldBadgeBg,
-                        enabled = true,
-                        tag = "quick_action_bill_scanner",
-                        onClick = {
-                            VyaparHaptics.confirm(view)
-                            onOpenBillScanner()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickActionTile(
-                        icon = Icons.Filled.Campaign,
-                        title = "WhatsApp Offers",
-                        subtitle = "Festive & Restock",
-                        accent = glass.saffronBadgeFg,
-                        bg = glass.saffronBadgeBg,
-                        enabled = true,
-                        tag = "quick_action_growth_campaign",
-                        onClick = {
-                            VyaparHaptics.tap(view)
-                            onOpenGrowthCampaign()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuickActionTile(
-                        icon = Icons.Filled.NightsStay,
-                        title = "Dukaan Close (EOD)",
-                        subtitle = "Voice Closing Report",
-                        accent = glass.emeraldBadgeFg,
-                        bg = glass.emeraldBadgeBg,
-                        enabled = true,
-                        tag = "quick_action_eod_briefing",
-                        onClick = {
-                            VyaparHaptics.confirm(view)
-                            onOpenEodBriefing()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickActionTile(
-                        icon = Icons.Filled.AccountBalanceWallet,
-                        title = "OCEN Credit",
-                        subtitle = "EMI & Limit Sim",
-                        accent = glass.marigoldBadgeFg,
-                        bg = glass.marigoldBadgeBg,
-                        enabled = true,
-                        tag = "quick_action_ocen_sim",
-                        onClick = {
-                            VyaparHaptics.tap(view)
-                            onOpenOcenSimulator()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            }
+        }
+        item(key = "quick_row_1", contentType = "quick_action_row") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickActionTile(
+                    icon = Icons.Filled.AutoAwesome,
+                    title = "Log Sale",
+                    subtitle = "UPI + GST Bill",
+                    accent = glass.emeraldBadgeFg,
+                    bg = glass.emeraldBadgeBg,
+                    enabled = !processingVoice,
+                    tag = "quick_action_sale",
+                    onClick = {
+                        VyaparHaptics.tap(view)
+                        onSubmitCommandText(sampleSaleCmd)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                QuickActionTile(
+                    icon = Icons.Filled.AccountBalanceWallet,
+                    title = "Add Udhaar",
+                    subtitle = "Credit Khata",
+                    accent = glass.saffronBadgeFg,
+                    bg = glass.saffronBadgeBg,
+                    enabled = !processingVoice,
+                    tag = "quick_action_udhaar",
+                    onClick = {
+                        VyaparHaptics.tap(view)
+                        onSubmitCommandText(sampleUdhaarCmd)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        item(key = "quick_row_2", contentType = "quick_action_row") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickActionTile(
+                    icon = Icons.Filled.QrCode2,
+                    title = "UPI QR POS",
+                    subtitle = "Instant Counter QR",
+                    accent = glass.emeraldBadgeFg,
+                    bg = glass.emeraldBadgeBg,
+                    enabled = true,
+                    tag = "home_upi_qr_pos_button",
+                    onClick = {
+                        VyaparHaptics.confirm(view)
+                        onOpenUpiQrPos()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                QuickActionTile(
+                    icon = Icons.Filled.AddAPhoto,
+                    title = "15s Photo SKU",
+                    subtitle = "ONDC + HSN",
+                    accent = glass.saffronBadgeFg,
+                    bg = glass.saffronBadgeBg,
+                    enabled = !processingVoice,
+                    tag = "home_scan_sku_button",
+                    onClick = {
+                        VyaparHaptics.tap(view)
+                        onOpenCatalogStudio()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        item(key = "quick_row_3", contentType = "quick_action_row") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickActionTile(
+                    icon = Icons.Filled.AddCircleOutline,
+                    title = "Add Product (Jarvis)",
+                    subtitle = "Multi-turn voice Q&A",
+                    accent = glass.saffronBadgeFg,
+                    bg = glass.saffronBadgeBg,
+                    enabled = !processingVoice,
+                    tag = "quick_action_jarvis_product",
+                    onClick = {
+                        VyaparHaptics.confirm(view)
+                        onSubmitCommandText("Add my product to catalog")
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                QuickActionTile(
+                    icon = Icons.Filled.Storefront,
+                    title = "Profit & Stock",
+                    subtitle = "Instant Edge CFO",
+                    accent = glass.emeraldBadgeFg,
+                    bg = glass.emeraldBadgeBg,
+                    enabled = !processingVoice,
+                    tag = "quick_action_profit",
+                    onClick = {
+                        VyaparHaptics.tap(view)
+                        onSubmitCommandText(sampleProfitCmd)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        item(key = "quick_row_4", contentType = "quick_action_row") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickActionTile(
+                    icon = Icons.Filled.ReceiptLong,
+                    title = "Scan Bill (ITC)",
+                    subtitle = "Auto-Restock + Tax",
+                    accent = glass.emeraldBadgeFg,
+                    bg = glass.emeraldBadgeBg,
+                    enabled = true,
+                    tag = "quick_action_bill_scanner",
+                    onClick = {
+                        VyaparHaptics.confirm(view)
+                        onOpenBillScanner()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                QuickActionTile(
+                    icon = Icons.Filled.Campaign,
+                    title = "WhatsApp Offers",
+                    subtitle = "Festive & Restock",
+                    accent = glass.saffronBadgeFg,
+                    bg = glass.saffronBadgeBg,
+                    enabled = true,
+                    tag = "quick_action_growth_campaign",
+                    onClick = {
+                        VyaparHaptics.tap(view)
+                        onOpenGrowthCampaign()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        item(key = "quick_row_5", contentType = "quick_action_row") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickActionTile(
+                    icon = Icons.Filled.NightsStay,
+                    title = "Dukaan Close (EOD)",
+                    subtitle = "Voice Closing Report",
+                    accent = glass.emeraldBadgeFg,
+                    bg = glass.emeraldBadgeBg,
+                    enabled = true,
+                    tag = "quick_action_eod_briefing",
+                    onClick = {
+                        VyaparHaptics.confirm(view)
+                        onOpenEodBriefing()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                QuickActionTile(
+                    icon = Icons.Filled.AccountBalanceWallet,
+                    title = "OCEN Credit",
+                    subtitle = "EMI & Limit Sim",
+                    accent = glass.marigoldBadgeFg,
+                    bg = glass.marigoldBadgeBg,
+                    enabled = true,
+                    tag = "quick_action_ocen_sim",
+                    onClick = {
+                        VyaparHaptics.tap(view)
+                        onOpenOcenSimulator()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
-        // Error Banner (Speech or AI) with 1-tap Retry
-        val combinedError = voiceError ?: speechState.errorMessage
-        if (combinedError != null) {
-            item {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = combinedError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (canRetryVoice && voiceError != null) {
-                                Button(
-                                    onClick = {
-                                        VyaparHaptics.tap(view)
-                                        onRetryVoiceCommand()
-                                    },
-                                    enabled = !processingVoice,
-                                    colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    modifier = Modifier.testTag("retry_voice_command_button")
-                                ) {
-                                    Text("Retry")
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = onDismissError,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text("OK")
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // (Error recovery banner now renders directly beneath the Voice Orb for immediate visibility)
 
         // 4. Compact "Start Here" 3-Step Getting Started Checklist
         if (!starterChecklist.dismissed && !starterChecklist.allDone) {
-            item {
+            item(key = "starter_checklist", contentType = "checklist") {
                 StarterChecklistCard(
                     state = starterChecklist,
                     onTryVoice = onOpenVoiceGuide,
@@ -922,7 +1303,7 @@ fun VoiceHomeScreen(
         // 5. Pending Voice-Alert Order Glass Banner (Theme-safe)
         if (pendingOrders.isNotEmpty()) {
             val latestNew = pendingOrders.first()
-            item {
+            item(key = "pending_order_alert", contentType = "order_alert") {
                 GlassCard(
                     borderAccent = SaffronPrimary,
                     shape = RoundedCornerShape(22.dp),
@@ -972,7 +1353,7 @@ fun VoiceHomeScreen(
                                     VyaparHaptics.confirm(view)
                                     onQuickConfirmPickup(latestNew)
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep),
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep, contentColor = Color.White),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .height(44.dp)
@@ -1011,7 +1392,7 @@ fun VoiceHomeScreen(
         }
 
         // 6. Live Business & DPI Pulse Strip (Glass Tiles + Animated Count-Up Numerals!)
-        item {
+        item(key = "business_pulse_strip", contentType = "pulse_strip") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1054,7 +1435,7 @@ fun VoiceHomeScreen(
 
         // 7. Autonomous Execution Receipts Feed
         if (executionFeed.isNotEmpty()) {
-            item {
+            item(key = "execution_feed_header", contentType = "section_header") {
                 Text(
                     text = "RECENT VOICE ACTIONS",
                     style = MaterialTheme.typography.labelMedium,
@@ -1106,49 +1487,34 @@ fun VoiceHomeScreen(
     }
 }
 
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
+}
+
 @Composable
 private fun VoiceCommandOrbCard(
     dialect: VoiceDialect,
     aiMode: AiExecutionMode,
+    captureStage: VoiceCaptureStage,
     jarvisActive: Boolean,
     jarvisPhase: JarvisPhase,
     sampleHint: String,
+    capturedTranscript: String,
     speechState: SpeechState,
+    rmsDbFlow: StateFlow<Float>,
     processing: Boolean,
     showTypeBar: Boolean,
+    showPreviewStrip: Boolean,
     onCycleAiMode: () -> Unit,
     onToggleWakeWord: () -> Unit,
     onMicClick: () -> Unit,
+    onTrySampleUtterance: () -> Unit,
     onOpenVoiceGuide: () -> Unit,
-    onToggleTypeBar: () -> Unit
+    onToggleTypeBar: () -> Unit,
+    onTogglePreviewStrip: () -> Unit
 ) {
-    val isActive = speechState.listening || processing || speechState.speaking || jarvisActive
-
-    // Stop infinite transitions completely when idle -> 0% idle recomposition/CPU while scrolling!
-    val wavePhaseState: State<Float>? = if (isActive) {
-        val infiniteTransition = rememberInfiniteTransition(label = "orbHaloWave")
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(
-                    durationMillis = if (speechState.listening) 1150 else 1600,
-                    easing = LinearEasing
-                ),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "haloPhase"
-        )
-    } else {
-        null
-    }
-
-    val rmsScaleState: State<Float> = animateFloatAsState(
-        targetValue = if (speechState.listening) (speechState.rmsDb / 10f).coerceIn(0.15f, 1f) else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "orbRms"
-    )
-
     val orbInteraction = remember { MutableInteractionSource() }
     val cardBgBrush = remember {
         Brush.linearGradient(colors = listOf(EmeraldDeep, EmeraldMedium, Color(0xFF143C32)))
@@ -1164,8 +1530,8 @@ private fun VoiceCommandOrbCard(
 
     val ringColor = when {
         speechState.listening -> SaffronBright
-        speechState.speaking -> Color(0xFF7BE8B8)
         processing -> Color(0xFFFFD382)
+        speechState.speaking -> Color(0xFF7BE8B8)
         else -> SaffronBright
     }
 
@@ -1219,6 +1585,11 @@ private fun VoiceCommandOrbCard(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Clear Live Pipeline Stage Pill (Ready / Listening / Transcribing / Draft / Saved / Waiting Sync / Retry)
+            VoiceStageStatusPill(stage = captureStage)
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -1279,55 +1650,25 @@ private fun VoiceCommandOrbCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 120 FPS GPU Concentric 3D Soundwave Halo + Spring-Press Orb (0 composition reads!)
+            // Large 104.dp Mic Button + 120 FPS Isolated GPU Concentric Soundwave Halo
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size(138.dp)
+                modifier = Modifier.size(152.dp)
             ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer()
-                ) {
-                    val baseR = size.minDimension * 0.36f
-                    val maxR = size.minDimension * 0.50f
-                    if (wavePhaseState != null) {
-                        val p = wavePhaseState.value
-                        val rmsBoost = rmsScaleState.value * 12.dp.toPx()
-                        for (ring in 0 until 3) {
-                            val progress = (p + ring / 3f) % 1f
-                            val radius = baseR + (maxR - baseR + rmsBoost) * progress
-                            val alpha = (1f - progress) * 0.45f
-                            drawCircle(
-                                color = ringColor.copy(alpha = alpha),
-                                radius = radius,
-                                style = Stroke(width = 2.2.dp.toPx())
-                            )
-                        }
-                        drawCircle(
-                            color = ringColor.copy(alpha = 0.24f + rmsScaleState.value * 0.18f),
-                            radius = baseR + 10.dp.toPx() + rmsBoost * 0.5f
-                        )
-                    } else {
-                        // Crisp static double-halo when idle (zero per-frame overhead)
-                        drawCircle(
-                            color = ringColor.copy(alpha = 0.16f),
-                            radius = baseR + 11.dp.toPx()
-                        )
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.16f),
-                            radius = baseR + 18.dp.toPx(),
-                            style = Stroke(width = 1.2.dp.toPx())
-                        )
-                    }
-                }
+                OrbSoundwaveHalo(
+                    listening = speechState.listening,
+                    speaking = speechState.speaking,
+                    processing = processing,
+                    ringColor = ringColor,
+                    rmsDbFlow = rmsDbFlow
+                )
                 Box(
                     modifier = Modifier
-                        .size(92.dp)
+                        .size(104.dp)
                         .springPressScale(orbInteraction, pressedScale = 0.91f)
                         .clip(CircleShape)
                         .background(orbFillBrush)
-                        .border(2.dp, Color.White.copy(alpha = 0.42f), CircleShape)
+                        .border(2.5.dp, Color.White.copy(alpha = 0.48f), CircleShape)
                         .clickable(
                             interactionSource = orbInteraction,
                             indication = androidx.compose.material3.ripple(color = Color.White),
@@ -1340,15 +1681,15 @@ private fun VoiceCommandOrbCard(
                     if (processing) {
                         CircularProgressIndicator(
                             color = Color.White,
-                            strokeWidth = 3.dp,
-                            modifier = Modifier.size(34.dp)
+                            strokeWidth = 3.5.dp,
+                            modifier = Modifier.size(38.dp)
                         )
                     } else {
                         Icon(
                             imageVector = if (speechState.listening) Icons.Filled.Stop else Icons.Filled.Mic,
                             contentDescription = stringResource(R.string.cd_voice_mic),
                             tint = Color.White,
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(44.dp)
                         )
                     }
                 }
@@ -1356,39 +1697,40 @@ private fun VoiceCommandOrbCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Live Audio Waveform Equalizer (reacts to rmsDb when listening & animates when Soundbox speaks!)
+            // Isolated Live Audio Waveform Equalizer (reads rmsDbFlow only in its own leaf!)
             VoiceWaveformEqualizer(
                 listening = speechState.listening,
                 speaking = speechState.speaking,
                 processing = processing,
-                rmsDb = speechState.rmsDb
+                rmsDbFlow = rmsDbFlow
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = when {
-                    processing -> stringResource(R.string.voice_orb_processing)
-                    speechState.listening -> if (jarvisActive) "Jarvis is listening for your reply…" else stringResource(R.string.voice_orb_listening)
+                    processing -> stringResource(R.string.voice_orb_transcribing)
+                    speechState.listening -> if (jarvisActive) "Listening for your reply…" else stringResource(R.string.voice_orb_listening)
                     speechState.speaking -> "${speechState.activePersona.displayName} is speaking…"
-                    jarvisPhase == JarvisPhase.AWAITING_CONFIRMATION -> "Say “Yes / Haan” to confirm or “No” to cancel"
+                    jarvisPhase == JarvisPhase.AWAITING_CONFIRMATION -> "Review & edit your draft below, then confirm"
                     jarvisPhase == JarvisPhase.AWAITING_INFO -> "Tap Mic or speak your answer to continue"
-                    speechState.wakeWordEnabled -> "Say “Hey Vyapar” or Tap to Speak"
+                    speechState.wakeWordEnabled -> "Say “Hey Vyapar” or Tap Mic to Speak"
                     else -> stringResource(R.string.voice_orb_prompt)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
             )
 
-            AnimatedVisibility(visible = speechState.partialText.isNotBlank()) {
+            AnimatedVisibility(visible = capturedTranscript.isNotBlank()) {
                 Surface(
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = Color.White.copy(alpha = 0.16f),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.padding(top = 8.dp)
                 ) {
                     Text(
-                        text = "“${speechState.partialText}”",
+                        text = if (processing) "Transcribing: “$capturedTranscript”" else "“$capturedTranscript”",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFFFF3E6),
                         textAlign = TextAlign.Center,
@@ -1397,20 +1739,34 @@ private fun VoiceCommandOrbCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Try: “$sampleHint”",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFC9E3D8),
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 1-Tap Suggested Utterance Chip ("Add 20 cotton kurtas at ₹800 each.")
+            Surface(
+                color = Color.White.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .border(1.dp, Color(0xFF7BE8B8).copy(alpha = 0.36f), RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = !processing, onClick = onTrySampleUtterance)
+                    .testTag("try_kurta_sample_chip")
+            ) {
+                Text(
+                    text = "Tap to try: “$sampleHint”",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFE0F5EC),
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -1422,9 +1778,9 @@ private fun VoiceCommandOrbCard(
                         .testTag("what_can_i_say_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.HelpOutline,
@@ -1433,7 +1789,7 @@ private fun VoiceCommandOrbCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "What Can I Say?",
+                            text = "Phrases",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold
@@ -1450,9 +1806,9 @@ private fun VoiceCommandOrbCard(
                         .testTag("toggle_type_command_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Keyboard,
@@ -1461,7 +1817,35 @@ private fun VoiceCommandOrbCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (showTypeBar) "Hide Keyboard" else "Type",
+                            text = if (showTypeBar) "Hide" else "Type",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Surface(
+                    color = if (showPreviewStrip) SaffronPrimary else Color.White.copy(alpha = 0.14f),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onTogglePreviewStrip)
+                        .testTag("voice_preview_states_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Preview",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold
@@ -1469,6 +1853,83 @@ private fun VoiceCommandOrbCard(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Isolated GPU-only soundwave halo leaf.
+ * Collects [rmsDbFlow] ONLY while [listening] is true and pauses infinite transitions completely when idle,
+ * ensuring 0% parent recomposition in VoiceCommandOrbCard / VoiceHomeScreen / VyaparApp.
+ */
+@Composable
+private fun OrbSoundwaveHalo(
+    listening: Boolean,
+    speaking: Boolean,
+    processing: Boolean,
+    ringColor: Color,
+    rmsDbFlow: StateFlow<Float>
+) {
+    val isActive = listening || speaking || processing
+    val wavePhaseState: State<Float>? = if (isActive) {
+        val infiniteTransition = rememberInfiniteTransition(label = "orbHaloWave")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = if (listening) 1150 else 1600,
+                    easing = LinearEasing
+                ),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "haloPhase"
+        )
+    } else {
+        null
+    }
+
+    val liveRms = if (listening) rmsDbFlow.collectAsStateWithLifecycle().value else 0f
+    val rmsScaleState: State<Float> = animateFloatAsState(
+        targetValue = if (listening) (liveRms / 10f).coerceIn(0.15f, 1f) else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "orbRms"
+    )
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer()
+    ) {
+        val baseR = size.minDimension * 0.36f
+        val maxR = size.minDimension * 0.50f
+        if (wavePhaseState != null) {
+            val p = wavePhaseState.value
+            val rmsBoost = rmsScaleState.value * 12.dp.toPx()
+            for (ring in 0 until 3) {
+                val progress = (p + ring / 3f) % 1f
+                val radius = baseR + (maxR - baseR + rmsBoost) * progress
+                val alpha = (1f - progress) * 0.45f
+                drawCircle(
+                    color = ringColor.copy(alpha = alpha),
+                    radius = radius,
+                    style = Stroke(width = 2.2.dp.toPx())
+                )
+            }
+            drawCircle(
+                color = ringColor.copy(alpha = 0.24f + rmsScaleState.value * 0.18f),
+                radius = baseR + 10.dp.toPx() + rmsBoost * 0.5f
+            )
+        } else {
+            drawCircle(
+                color = ringColor.copy(alpha = 0.16f),
+                radius = baseR + 11.dp.toPx()
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.16f),
+                radius = baseR + 18.dp.toPx(),
+                style = Stroke(width = 1.2.dp.toPx())
+            )
         }
     }
 }
@@ -1838,7 +2299,7 @@ private fun JarvisActiveConversationCard(
                 if (isConfirmPhase) {
                     Button(
                         onClick = onConfirm,
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep, contentColor = Color.White),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1852,7 +2313,7 @@ private fun JarvisActiveConversationCard(
                 } else {
                     Button(
                         onClick = onSpeakReply,
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)

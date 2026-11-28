@@ -7,7 +7,7 @@ export const firebaseConfig = {
 };
 
 /** Same named database as Android's firestore_database_id and the web app. */
-export const FIRESTORE_DATABASE_ID = process.env.EXPO_PUBLIC_FIRESTORE_DATABASE_ID || 'vyaparflow-demo';
+export const FIRESTORE_DATABASE_ID = process.env.EXPO_PUBLIC_FIRESTORE_DATABASE_ID || 'ai-studio-android-vyaparfl-78216382-6c7a-45c2-aeaa-cec33e548d4e';
 
 export const FIREBASE_CONFIGURED = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
 

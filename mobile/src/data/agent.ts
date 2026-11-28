@@ -2,6 +2,7 @@
 // intent parsing with confirm-before-write. Runs entirely on the phone.
 import type { LedgerEntry, Order, Product, TabKey } from '../types';
 import { normalizeGstRate, splitInclusiveGst, formatInr } from './gst';
+import { isLowStock } from './stock';
 
 export type ActionType =
   | 'ADD_SALE' | 'ADD_UDHAAR' | 'SETTLE_UDHAAR' | 'ADD_EXPENSE' | 'ADD_PRODUCT' | 'UPDATE_STOCK'
@@ -200,7 +201,7 @@ function businessQuery(lower: string, c: Ctx): { reply: string; title: string } 
   const sales = c.ledger.filter((l) => l.entryType === 'SALE');
   const revenue = sales.reduce((s, l) => s + l.amountInr, 0);
   const cost = c.ledger.filter((l) => l.entryType === 'PURCHASE' || l.entryType === 'EXPENSE').reduce((s, l) => s + l.amountInr, 0);
-  const low = c.products.filter((p) => p.stockQty <= 4);
+  const low = c.products.filter(isLowStock);
   const pending = c.ledger.filter((l) => l.entryType === 'UDHAAR_GIVEN' && !l.settled);
   const owed = pending.reduce((s, l) => s + l.amountInr, 0);
   if (has(lower, ['stock', 'khatam', 'sampat', 'low', 'running'])) {

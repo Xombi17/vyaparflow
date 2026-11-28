@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model & Architecture
+// ===============================================================
+//
+// Project: VyaparFlow
+// Target Database ID: ai-studio-android-vyaparfl-78216382-6c7a-45c2-aeaa-cec33e548d4e
+//
+// Multi-Tenant Merchant Isolation Security Model:
+// ---------------------------------------------------------------
+// VyaparFlow implements strict per-merchant data isolation rooted in the
+// top-level `/users/{uid}` hierarchy. Each registered merchant account
+// owns exactly one isolated document subtree in Cloud Firestore:
+//
+// 1. Merchant Profile: `/users/{uid}`
+//    Contains shop metadata, merchant identity, GSTIN/Udyam registrations,
+//    preferred dialect, and channel integration settings.
+//
+// 2. Product Catalog: `/users/{uid}/products/{productId}`
+//    Contains merchant inventory, bilingual titles, pricing, HSN codes,
+//    GST tax rates, stock counts, and multi-channel publish states (ONDC, WhatsApp).
+//
+// 3. Orders & Logistics: `/users/{uid}/orders/{orderId}`
+//    Contains incoming orders across channels (ONDC, WhatsApp, Walk-in),
+//    customer delivery details, fulfillment statuses, and courier tracking.
+//
+// 4. Khata & GST Ledger: `/users/{uid}/ledger/{entryId}`
+//    Contains credit/debit records (Udhaar), tax liabilities, and payment settlements.
+//
+// Core Security Invariants:
+// - Default Deny: All unmatched paths and unauthenticated accesses are blocked.
+// - Strict Tenant Isolation: Access is strictly granted if and only if
+//   `request.auth != null && request.auth.uid == uid`.
+// - Cross-Tenant Leak Prevention: No merchant can inspect, query, or mutate
+//   another merchant's business data, preventing data leakage and commercial espionage.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny all unmatched paths across all collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- MERCHANT ROOT DOCUMENT: /users/{uid} ---
+    // Houses merchant profile, onboarding status, and configuration.
+    // Strictly scoped to the authenticated owner.
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      // --- PRODUCT CATALOG: /users/{uid}/products/{productId} ---
+      // Stores product inventory, pricing, and multi-channel syndication status.
+      // Strictly scoped to the authenticated owner.
+      match /products/{productId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+
+      // --- ORDERS & LOGISTICS: /users/{uid}/orders/{orderId} ---
+      // Stores incoming orders, fulfillment statuses, and tracking details.
+      // Strictly scoped to the authenticated owner.
+      match /orders/{orderId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+
+      // --- KHATA & GST LEDGER: /users/{uid}/ledger/{entryId} ---
+      // Stores financial ledger, Udhaar records, and GST tracking.
+      // Strictly scoped to the authenticated owner.
+      match /ledger/{entryId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+  }
+}

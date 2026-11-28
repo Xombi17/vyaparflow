@@ -65,8 +65,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -76,7 +74,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -94,7 +91,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import com.example.R
 import com.example.ui.theme.EmeraldDeep
@@ -108,7 +107,59 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
+enum class VoiceHapticEvent {
+    START,
+    PAUSE,
+    COMPLETE,
+    REJECT
+}
+
 object VyaparHaptics {
+    /**
+     * Maps semantic voice lifecycle events to crisp Android [HapticFeedbackConstants]
+     * with clean API-level fallbacks so mid-range devices (ERM & LRA motors) deliver
+     * distinct tactile confirmation without requiring raw Vibrator permissions.
+     */
+    fun resolveVoiceHapticConstant(
+        event: VoiceHapticEvent,
+        sdkInt: Int = Build.VERSION.SDK_INT
+    ): Int = when (event) {
+        VoiceHapticEvent.START -> when {
+            sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> HapticFeedbackConstants.TOGGLE_ON
+            sdkInt >= Build.VERSION_CODES.R -> HapticFeedbackConstants.GESTURE_START
+            else -> HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        VoiceHapticEvent.PAUSE -> when {
+            sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> HapticFeedbackConstants.TOGGLE_OFF
+            sdkInt >= Build.VERSION_CODES.R -> HapticFeedbackConstants.GESTURE_END
+            else -> HapticFeedbackConstants.CLOCK_TICK
+        }
+        VoiceHapticEvent.COMPLETE -> when {
+            sdkInt >= Build.VERSION_CODES.R -> HapticFeedbackConstants.CONFIRM
+            else -> HapticFeedbackConstants.CONTEXT_CLICK
+        }
+        VoiceHapticEvent.REJECT -> when {
+            sdkInt >= Build.VERSION_CODES.R -> HapticFeedbackConstants.REJECT
+            else -> HapticFeedbackConstants.LONG_PRESS
+        }
+    }
+
+    fun voiceStart(view: View) {
+        view.performHapticFeedback(resolveVoiceHapticConstant(VoiceHapticEvent.START))
+    }
+
+    fun voicePause(view: View) {
+        view.performHapticFeedback(resolveVoiceHapticConstant(VoiceHapticEvent.PAUSE))
+    }
+
+    fun voiceComplete(view: View) {
+        view.performHapticFeedback(resolveVoiceHapticConstant(VoiceHapticEvent.COMPLETE))
+    }
+
+    fun voiceReject(view: View) {
+        view.performHapticFeedback(resolveVoiceHapticConstant(VoiceHapticEvent.REJECT))
+    }
+
     fun tap(view: View) {
         val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             HapticFeedbackConstants.TEXT_HANDLE_MOVE
@@ -119,12 +170,7 @@ object VyaparHaptics {
     }
 
     fun confirm(view: View) {
-        val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            HapticFeedbackConstants.CONFIRM
-        } else {
-            HapticFeedbackConstants.CONTEXT_CLICK
-        }
-        view.performHapticFeedback(flag)
+        view.performHapticFeedback(resolveVoiceHapticConstant(VoiceHapticEvent.COMPLETE))
     }
 
     fun heavy(view: View) {
@@ -219,20 +265,23 @@ private class SpringPressScaleNode(
     ): MeasureResult {
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
-            placeable.placeWithLayer(0, 0) {
-                val s = scale.value
-                scaleX = s
-                scaleY = s
+            val s = scale.value
+            if (s == 1f) {
+                placeable.place(0, 0)
+            } else {
+                placeable.placeWithLayer(0, 0) {
+                    scaleX = s
+                    scaleY = s
+                }
             }
         }
     }
 }
 
 /**
- * 120 FPS GPU-Cached Multi-Stop Aurora Mesh Backdrop.
- * Allocates radial gradients ONCE per size/theme change via drawWithCache and caches the
- * Android 12+ RenderEffect blur in a dedicated GPU Offscreen compositing layer so scrolling
- * frames composite a pre-blurred hardware texture in <0.2ms instead of re-blurring every frame.
+ * 120 FPS Single-Pass GPU Aurora Mesh Backdrop.
+ * Uses smooth multi-stop radial gradients cached ONCE per size/theme in `drawWithCache`
+ * without any full-screen RenderEffect Gaussian blur or Offscreen FBO texture allocation.
  */
 @Composable
 fun AmbientGlassBackground(
@@ -242,12 +291,6 @@ fun AmbientGlassBackground(
     val glass = LocalVyaparGlass.current
     val baseColor = MaterialTheme.colorScheme.background
 
-    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Modifier.blur(26.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-    } else {
-        Modifier
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -256,43 +299,40 @@ fun AmbientGlassBackground(
         Spacer(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    compositingStrategy = CompositingStrategy.Offscreen
-                }
-                .then(blurModifier)
                 .drawWithCache {
                     val w = size.width
                     val h = size.height
+
+                    fun softAuroraBrush(color: Color, center: Offset, radius: Float): Brush =
+                        Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.0f to color,
+                                0.42f to color.copy(alpha = color.alpha * 0.55f),
+                                0.76f to color.copy(alpha = color.alpha * 0.16f),
+                                1.0f to Color.Transparent
+                            ),
+                            center = center,
+                            radius = radius
+                        )
+
                     val blob1Center = Offset(w * 0.12f, h * 0.08f)
-                    val blob1Radius = w * 0.78f
-                    val blob1 = Brush.radialGradient(
-                        colors = listOf(glass.ambientBlobPrimary, Color.Transparent),
-                        center = blob1Center,
-                        radius = blob1Radius
-                    )
+                    val blob1Radius = w * 0.86f
+                    val blob1 = softAuroraBrush(glass.ambientBlobPrimary, blob1Center, blob1Radius)
 
                     val blob2Center = Offset(w * 0.94f, h * 0.25f)
-                    val blob2Radius = w * 0.72f
-                    val blob2 = Brush.radialGradient(
-                        colors = listOf(glass.ambientBlobSecondary, Color.Transparent),
-                        center = blob2Center,
-                        radius = blob2Radius
-                    )
+                    val blob2Radius = w * 0.80f
+                    val blob2 = softAuroraBrush(glass.ambientBlobSecondary, blob2Center, blob2Radius)
 
                     val blob3Center = Offset(w * 0.18f, h * 0.66f)
-                    val blob3Radius = w * 0.76f
-                    val blob3 = Brush.radialGradient(
-                        colors = listOf(glass.ambientBlobTertiary, Color.Transparent),
-                        center = blob3Center,
-                        radius = blob3Radius
-                    )
+                    val blob3Radius = w * 0.84f
+                    val blob3 = softAuroraBrush(glass.ambientBlobTertiary, blob3Center, blob3Radius)
 
                     val blob4Center = Offset(w * 0.86f, h * 0.88f)
-                    val blob4Radius = w * 0.70f
-                    val blob4 = Brush.radialGradient(
-                        colors = listOf(glass.ambientBlobPrimary.copy(alpha = glass.ambientBlobPrimary.alpha * 0.85f), Color.Transparent),
-                        center = blob4Center,
-                        radius = blob4Radius
+                    val blob4Radius = w * 0.78f
+                    val blob4 = softAuroraBrush(
+                        glass.ambientBlobPrimary.copy(alpha = glass.ambientBlobPrimary.alpha * 0.85f),
+                        blob4Center,
+                        blob4Radius
                     )
 
                     onDrawBehind {
@@ -451,7 +491,7 @@ fun VoiceWaveformEqualizer(
     listening: Boolean,
     speaking: Boolean,
     processing: Boolean,
-    rmsDb: Float,
+    rmsDbFlow: StateFlow<Float>? = null,
     barCount: Int = 9,
     modifier: Modifier = Modifier
 ) {
@@ -479,8 +519,15 @@ fun VoiceWaveformEqualizer(
         null
     }
 
+    // Collect high-frequency RMS ONLY inside this isolated leaf while actively listening
+    val liveRms = if (listening && rmsDbFlow != null) {
+        rmsDbFlow.collectAsStateWithLifecycle().value
+    } else {
+        0f
+    }
+
     val smoothedRmsState: State<Float> = animateFloatAsState(
-        targetValue = if (listening) (rmsDb / 10f).coerceIn(0.16f, 1f) else 0.16f,
+        targetValue = if (listening) (liveRms / 10f).coerceIn(0.16f, 1f) else 0.16f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "smoothedRms"
     )
@@ -725,7 +772,6 @@ fun LiveSoundboxSpeakingPill(
                     listening = false,
                     speaking = true,
                     processing = false,
-                    rmsDb = 0f,
                     barCount = 6,
                     modifier = Modifier
                         .width(56.dp)

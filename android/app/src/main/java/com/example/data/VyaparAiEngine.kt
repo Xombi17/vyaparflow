@@ -10,7 +10,9 @@ import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.util.Collections
@@ -89,6 +91,7 @@ class VyaparAiEngine(
                     "UPDATE_STOCK",
                     "OPEN_UPI_QR",
                     "BUSINESS_QUERY",
+                    "PAYMENT_STATUS",
                     "CATALOG_INTENT",
                     "ASK_FOLLOWUP"
                 )
@@ -99,7 +102,12 @@ class VyaparAiEngine(
             "partyName" to Schema.string(),
             "productName" to Schema.string(),
             "quantity" to Schema.integer(),
-            "amountInr" to Schema.double(),
+            "amountInr" to Schema.double(description = "Total rupees for sales, credit, expenses or payments"),
+            "priceInr" to Schema.double(description = "Unit price for a catalog item"),
+            "absoluteStock" to Schema.integer(),
+            "stockDelta" to Schema.integer(),
+            "orderNumber" to Schema.string(),
+            "orderStatus" to Schema.enumeration(values = listOf("DISPATCHED", "DELIVERED")),
             "paymentMode" to Schema.enumeration(values = listOf("UPI", "CASH", "UDHAAR", "BANK")),
             "hsnCode" to Schema.string(),
             "gstRatePercent" to Schema.integer(),
@@ -112,6 +120,11 @@ class VyaparAiEngine(
             "productName",
             "quantity",
             "amountInr",
+            "priceInr",
+            "absoluteStock",
+            "stockDelta",
+            "orderNumber",
+            "orderStatus",
             "paymentMode",
             "hsnCode",
             "gstRatePercent",
@@ -421,33 +434,30 @@ class VyaparAiEngine(
         orders: List<Order>,
         ledger: List<LedgerEntry>
     ): Result<JarvisEngineResponse> {
-        // Tier 1: Ultra-Fast On-Device Edge AI Layer (<10ms, zero external network!)
-        val shouldTryEdgeFirst = aiMode != AiExecutionMode.CLOUD_GEMINI || conversationState.isActive
-        if (shouldTryEdgeFirst) {
-            val edgeOutcome = edgeAgent.processTurn(
-                transcript = transcript,
-                dialect = dialect,
-                currentState = conversationState,
-                products = products,
-                orders = orders,
-                ledger = ledger,
-                strictOffline = (aiMode == AiExecutionMode.OFFLINE_ONLY)
-            )
-            if (edgeOutcome.handled && edgeOutcome.result != null) {
-                return Result.success(
-                    JarvisEngineResponse(
-                        result = edgeOutcome.result,
-                        updatedPhase = edgeOutcome.updatedPhase,
-                        updatedDraft = edgeOutcome.updatedDraft,
-                        confirmationSummary = edgeOutcome.confirmationSummary,
-                        executeDraftNow = edgeOutcome.executeDraftNow
-                    )
-                )
+        val edgeOutcome = withContext(Dispatchers.Default) {
+            edgeAgent.processTurn(transcript, dialect, conversationState, products, orders, ledger)
+        }
+        val localCommand = edgeOutcome.result
+        if (localCommand != null &&
+            (aiMode != AiExecutionMode.CLOUD_GEMINI || conversationState.isActive ||
+                localCommand.engineBadge == "KHATA" ||
+                (edgeOutcome.updatedDraft == null && localCommand.actionType != VoiceActionType.BUSINESS_QUERY))
+        ) {
+            return Result.success(edgeOutcome.toEngineResponse())
+        }
+
+        if (aiMode == AiExecutionMode.OFFLINE_ONLY) {
+            val message = if (dialect == VoiceDialect.HINDI) {
+                "Command samajh nahi aaya. Bolein: 500 rupaye ka QR kholo, ya Sharma ji ka 1000 rupaye udhaar likho."
+            } else {
+                "Command not recognized. Try ‘open a 500 rupee QR code’ or ‘log 1,000 rupees of udhaar for Sharma’."
             }
+            return Result.failure(IllegalArgumentException(message))
         }
 
         val normalizedKey = "${dialect.name}|${transcript.trim().lowercase(Locale.US)}"
-        val isQuickQa = !conversationState.isActive && isOpenEndedQuestion(transcript)
+        val isQuickQa = !conversationState.isActive && !edgeAgent.containsPaymentLanguage(transcript) &&
+            isOpenEndedQuestion(transcript)
         if (isQuickQa) {
             qaCache[normalizedKey]?.let { cached ->
                 return Result.success(
@@ -510,7 +520,13 @@ class VyaparAiEngine(
                 appendLine("Store: Sales ₹${totalSales.toInt()}, Profit ₹${(totalSales - totalPurchases).toInt()}, Udhaar ₹${pendingUdhaar.toInt()}, GST ₹${gstCollected.toInt()}, NewOrders $newOrderCount, TopSKUs: $catalogBrief.")
                 if (recentHistory.isNotBlank()) appendLine("History: $recentHistory")
                 appendLine("Spoken: \"$transcript\"")
-                appendLine("Return concise JSON. If details missing for an action, use actionType=ASK_FOLLOWUP and needsFollowUp=true. Keep spokenReply under 2 short sentences.")
+                appendLine("Return a proposal only. Never say a change was saved or a payment was received.")
+                appendLine("For a question about a customer's payment, use PAYMENT_STATUS and extract the customer name and any explicit rupee amount. The app must read Khata to answer.")
+                appendLine("For Udhaar or credit status questions, answer ONLY regarding pending Udhaar and debtor counts. Do NOT mention sales, profit, or inventory unless specifically asked.")
+                appendLine("For a recognized action, keep its action type even when details are missing. Omit unknown fields. For ADD_PRODUCT use quantity for stock and priceInr for the per-item price, even if speech recognition repeats a word before the price.")
+                appendLine("If the user asks to generate, create, open, or show a QR code or payment code (e.g., 'QR banao', 'QR code', 'ki or gud', or collecting payment for Udhaar via QR), ALWAYS return actionType 'OPEN_UPI_QR' with the extracted partyName and amountInr. NEVER return ADD_UDHAAR for QR code requests.")
+                appendLine("For UPDATE_STOCK use either absoluteStock or stockDelta. For an order mutation include the actual order number and requested status. Keep replies under two short sentences.")
+                if (orders.isNotEmpty()) appendLine("Order references: ${orders.take(12).joinToString { it.orderNumber }}")
             }
 
             val response = withTimeout(AI_TIMEOUT_MS) {
@@ -523,12 +539,26 @@ class VyaparAiEngine(
                 ?: return Result.failure(IllegalStateException("AI returned an empty command response."))
             val json = JSONObject(rawJson)
             val latencyMs = (System.currentTimeMillis() - startedMs).coerceAtLeast(1L)
-            val action = VoiceActionType.safeValueOf(json.optString("actionType", "BUSINESS_QUERY"))
+            val actionName = json.optString("actionType")
+            if (actionName == "PAYMENT_STATUS") {
+                val party = json.optString("partyName").trim().take(60)
+                return Result.success(edgeAgent.answerPaymentStatus(
+                    party, json.optDouble("amountInr").takeIf { it.isFinite() && it > 0.0 }, dialect, ledger
+                ).toEngineResponse())
+            }
+            val action = VoiceActionType.safeValueOf(actionName)
+            if (action in proposedChanges) {
+                val proposal = reviewCloudCommand(action, json, dialect, products, orders, ledger)
+                return proposal.recoverCatching {
+                    if (edgeOutcome.updatedDraft != null) edgeOutcome.toEngineResponse() else throw it
+                }
+            }
+            if (edgeOutcome.updatedDraft != null) return Result.success(edgeOutcome.toEngineResponse())
             val needsFollowUp = json.optBoolean("needsFollowUp", action == VoiceActionType.ASK_FOLLOWUP)
 
             val result = VoiceCommandResult(
                 actionType = action,
-                spokenReply = json.optString("spokenReply", "Ho gaya, aapka update save kar diya hai.").trim(),
+                spokenReply = json.optString("spokenReply", "I need more detail to help with that.").trim(),
                 summaryTitle = json.optString("summaryTitle", "Jarvis Executed").trim(),
                 summaryDetail = json.optString("summaryDetail", "").trim(),
                 partyName = json.optString("partyName", "Walk-in Customer").trim(),
@@ -553,9 +583,8 @@ class VyaparAiEngine(
             )
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Cloud AI timed out; attempting on-device fallback", e)
-            val fallback = edgeAgent.processTurn(transcript, dialect, conversationState, products, orders, ledger, strictOffline = true)
-            if (fallback.handled && fallback.result != null) {
-                Result.success(JarvisEngineResponse(result = fallback.result, updatedPhase = fallback.updatedPhase, updatedDraft = fallback.updatedDraft, confirmationSummary = fallback.confirmationSummary, executeDraftNow = fallback.executeDraftNow))
+            if (localCommand != null) {
+                Result.success(edgeOutcome.toEngineResponse())
             } else {
                 Result.failure(Exception("Voice assistant timed out. Switch to Edge AI mode for instant offline responses."))
             }
@@ -563,9 +592,8 @@ class VyaparAiEngine(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Cloud AI call failed", e)
-            val fallback = edgeAgent.processTurn(transcript, dialect, conversationState, products, orders, ledger, strictOffline = true)
-            if (fallback.handled && fallback.result != null && isTransientDemandError(e)) {
-                Result.success(JarvisEngineResponse(result = fallback.result, updatedPhase = fallback.updatedPhase, updatedDraft = fallback.updatedDraft, confirmationSummary = fallback.confirmationSummary, executeDraftNow = fallback.executeDraftNow))
+            if (localCommand != null) {
+                Result.success(edgeOutcome.toEngineResponse())
             } else {
                 val friendly = if (isTransientDemandError(e)) {
                     "Cloud AI is briefly busy. Switch to Edge AI mode for instant offline execution."
@@ -575,6 +603,96 @@ class VyaparAiEngine(
                 Result.failure(Exception(friendly))
             }
         }
+    }
+
+    private val proposedChanges = setOf(
+        VoiceActionType.ADD_PRODUCT, VoiceActionType.UPDATE_STOCK, VoiceActionType.ADD_SALE,
+        VoiceActionType.ADD_UDHAAR, VoiceActionType.SETTLE_UDHAAR, VoiceActionType.ADD_EXPENSE,
+        VoiceActionType.CONFIRM_PICKUP, VoiceActionType.ADVANCE_ORDER
+    )
+
+    internal fun reviewCloudCommand(
+        action: VoiceActionType,
+        json: JSONObject,
+        dialect: VoiceDialect,
+        products: List<Product>,
+        orders: List<Order>,
+        ledger: List<LedgerEntry>
+    ): Result<JarvisEngineResponse> {
+        fun text(key: String) = (json.opt(key) as? String)?.trim()?.take(80).orEmpty()
+        fun money(key: String) = json.optDouble(key).takeIf { it.isFinite() && it in 0.01..100_000_000.0 }
+        fun count(key: String, min: Int = 0) = json.optDouble(key)
+            .takeIf { it.isFinite() && it in min.toDouble()..1_000_000.0 && it == it.toInt().toDouble() }
+            ?.toInt()
+        fun needsRecord(message: String): Result<JarvisEngineResponse> = Result.failure(IllegalArgumentException(message))
+
+        val name = text("productName")
+        val party = text("partyName")
+        val amount = money("amountInr")
+        val product = products.singleOrNull { name.isNotBlank() && it.nameEnglish.equals(name, ignoreCase = true) }
+        val mode = text("paymentMode").uppercase(Locale.ROOT).takeIf { it in setOf("CASH", "UPI", "BANK", "UDHAAR") } ?: "UPI"
+        val draft = when (action) {
+            VoiceActionType.ADD_PRODUCT -> JarvisPendingDraft(
+                targetAction = action, productName = name,
+                priceInr = money("priceInr"), stockQty = count("quantity")
+            )
+            VoiceActionType.ADD_UDHAAR, VoiceActionType.ADD_EXPENSE -> JarvisPendingDraft(
+                targetAction = action, partyName = party, amountInr = amount,
+                paymentMode = if (action == VoiceActionType.ADD_UDHAAR) "UDHAAR" else mode
+            )
+            VoiceActionType.ADD_SALE -> JarvisPendingDraft(
+                targetAction = action, partyName = party, productName = name, amountInr = amount,
+                paymentMode = mode, quantity = count("quantity", 1) ?: 1,
+                matchedProductId = product?.id
+            )
+            VoiceActionType.UPDATE_STOCK -> {
+                if (product == null) return needsRecord("Which product should I update? Say its exact catalog name.")
+                val absolute = count("absoluteStock")
+                val delta = count("stockDelta", -1_000_000)
+                JarvisPendingDraft(action, productName = product.nameEnglish, matchedProductId = product.id,
+                    absoluteStock = absolute.takeIf { delta == null }, stockDelta = delta.takeIf { absolute == null })
+            }
+            VoiceActionType.SETTLE_UDHAAR -> {
+                val entry = ledger.singleOrNull {
+                    party.isNotBlank() && it.partyName.equals(party, ignoreCase = true) &&
+                        it.entryType == "UDHAAR_GIVEN" && !it.settled &&
+                        (amount == null || kotlin.math.abs(it.amountInr - amount) < 0.005)
+                } ?: return needsRecord("I need the customer’s exact Khata name and the amount to identify one pending entry.")
+                JarvisPendingDraft(action, partyName = entry.partyName, amountInr = entry.amountInr,
+                    paymentMode = mode, matchedLedgerId = entry.id)
+            }
+            VoiceActionType.ADVANCE_ORDER, VoiceActionType.CONFIRM_PICKUP -> {
+                val number = text("orderNumber")
+                val order = orders.singleOrNull { number.isNotBlank() && it.orderNumber.equals(number, ignoreCase = true) }
+                    ?: return needsRecord("Say the order number so I can identify the order for review.")
+                val next = text("orderStatus")
+                if (action == VoiceActionType.ADVANCE_ORDER &&
+                    !((order.status == "PICKUP_SCHEDULED" && next == "DISPATCHED") ||
+                        (order.status == "DISPATCHED" && next == "DELIVERED"))
+                ) return needsRecord("That status change is unavailable for this order.")
+                val courier = text("courierPartner")
+                val slot = text("pickupSlot")
+                if (action == VoiceActionType.CONFIRM_PICKUP && (order.status != "NEW" || courier.isBlank() || slot.isBlank())) {
+                    return needsRecord("For a new order, say the order number, courier, and pickup time.")
+                }
+                JarvisPendingDraft(action, productName = order.productName, partyName = order.buyerName,
+                    matchedOrderId = order.id, description = next, courierPartner = courier, pickupSlot = slot)
+            }
+            else -> return needsRecord("I couldn't identify an action to review.")
+        }
+        val review = edgeAgent.buildNextSlotOrConfirm(draft, dialect, System.nanoTime())
+        return Result.success(review.toEngineResponse("GEMINI + REVIEW"))
+    }
+
+    private fun OnDeviceVyaparAgent.EdgeTurnOutcome.toEngineResponse(badge: String? = null): JarvisEngineResponse {
+        val command = requireNotNull(result)
+        return JarvisEngineResponse(
+            result = badge?.let { command.copy(engineBadge = it) } ?: command,
+            updatedPhase = updatedPhase,
+            updatedDraft = updatedDraft,
+            confirmationSummary = confirmationSummary,
+            executeDraftNow = executeDraftNow
+        )
     }
 
     fun buildEdgeExecutionResult(draft: JarvisPendingDraft, dialect: VoiceDialect): VoiceCommandResult =

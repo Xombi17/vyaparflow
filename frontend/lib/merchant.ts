@@ -24,7 +24,7 @@ export type ProductDraft = Pick<Product, "nameEnglish" | "nameRegional" | "price
 export type SyncStatus = "loading" | "synced" | "pending" | "stale" | "error" | "sample";
 
 export const CATALOG_LIMIT = 50;
-export const LOW_STOCK_AT = 4;
+export const LOW_STOCK_AT = 5;
 
 const SAMPLE_PROFILE: Profile = { shopName: "Kaveri Handloom House (Sample)", ownerName: "Meera Iyer", city: "Varanasi, Uttar Pradesh", preferredDialect: "hi-IN", onboardingCompleted: true };
 

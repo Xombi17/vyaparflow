@@ -608,8 +608,9 @@ private fun ChannelsAndTaxOnboardingStep(
         OutlinedTextField(
             value = upiId,
             onValueChange = onUpiIdChange,
-            label = { Text("Shop UPI ID (Optional)") },
-            placeholder = { Text("e.g., myshop@upi") },
+            label = { Text("Receiving Bank UPI ID (for QR Code Payments)") },
+            placeholder = { Text("e.g., yourname@okhdfcbank or 9876543210@paytm") },
+            supportingText = { Text("Customer QR payments deposit directly into this bank account.") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()

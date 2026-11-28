@@ -52,7 +52,8 @@ interface VyaparDataSource {
         draft: CatalogDraft,
         ondcPublished: Boolean,
         whatsappPublished: Boolean,
-        photoThumbnailBase64: String?
+        photoThumbnailBase64: String?,
+        documentId: String? = null
     ): Result<String>
 
     suspend fun updateProductStockAndChannels(
@@ -855,12 +856,14 @@ class GuestDemoRepository : VyaparDataSource {
         draft: CatalogDraft,
         ondcPublished: Boolean,
         whatsappPublished: Boolean,
-        photoThumbnailBase64: String?
+        photoThumbnailBase64: String?,
+        documentId: String?
     ): Result<String> {
-        val id = "demo_prod_${System.currentTimeMillis()}"
+        val id = documentId?.trim()?.takeIf { it.isNotBlank() } ?: "demo_prod_${System.currentTimeMillis()}"
         val cleanNameEn = draft.nameEnglish.trim().ifBlank { "Untitled Product" }.take(120)
         val prefix = cleanNameEn.uppercase().filter { it.isLetter() }.take(3).ifBlank { "SKU" }
-        val skuCode = "VF-$prefix-${Random.nextInt(100, 999)}"
+        val existingProduct = _products.value.firstOrNull { it.id == id }
+        val skuCode = existingProduct?.skuCode ?: "VF-$prefix-${id.takeLast(3).uppercase().ifBlank { Random.nextInt(100, 999).toString() }}"
         val product = Product(
             id = id,
             userId = GUEST_UID,
@@ -870,6 +873,7 @@ class GuestDemoRepository : VyaparDataSource {
             category = draft.category.trim().ifBlank { "General" }.take(50),
             priceInr = GstCalculator.round2(draft.priceInr.coerceAtLeast(0.0)),
             stockQty = draft.stockQty.coerceAtLeast(0).toLong(),
+            lowStockThreshold = draft.lowStockThreshold.coerceIn(0, 100_000).toLong(),
             unit = draft.unit.trim().ifBlank { "piece" }.take(24),
             variants = draft.variants.take(12),
             hsnCode = draft.hsnCode.filter { it.isDigit() }.ifBlank { "6205" },
@@ -879,10 +883,16 @@ class GuestDemoRepository : VyaparDataSource {
             ondcPublished = ondcPublished,
             whatsappPublished = whatsappPublished,
             photoThumbnailBase64 = photoThumbnailBase64,
-            createdAt = nowTs,
+            createdAt = existingProduct?.createdAt ?: nowTs,
             updatedAt = nowTs
         )
-        _products.update { listOf(product) + it }
+        _products.update { current ->
+            if (current.any { it.id == id }) {
+                current.map { if (it.id == id) product else it }
+            } else {
+                listOf(product) + current
+            }
+        }
         return Result.success(id)
     }
 

@@ -80,6 +80,19 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 ---
 
+### Offline voice on an ARM64 phone
+
+On Linux x86-64, install Android NDK `27.2.12479018`, set `ANDROID_HOME`, then run these commands from the Android project:
+
+```bash
+./scripts/provision_cactus_shruti.sh
+./gradlew :app:assembleDebug :app:testDebugUnitTest
+```
+
+The provisioner verifies Cactus 4.1.4 and builds the ARM64 JNI library. On the app's voice home screen, choose **Enable offline Hindi and Hinglish speech** to download and verify the 29.5 MB Shruti model. The app reopens the cached model automatically. Tap the mic, speak, then tap Stop. The **Soundbox** uses an installed offline Android TTS voice for the selected language. Android speech and typed entry are available in builds without the Cactus library.
+
+Cactus transcription, local command parsing and Soundbox readback do not require a hosted FastAPI server. Test the offline workflow in a fictional guest session. Live Google sign-in and catalog sync use the team's Firebase configuration.
+
 ### Option B: Manual Setup in Android Studio
 
 1. **Install Prerequisites:**

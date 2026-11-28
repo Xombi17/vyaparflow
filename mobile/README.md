@@ -5,7 +5,7 @@ Expo / React Native (TypeScript) companion to the Android app. It follows the An
 ## What is built
 
 - **Demo store** with fictional data, used when no Firebase keys are set or when the tester taps *Launch Demo Store*. Nothing leaves the phone.
-- **Google sign-in and Firestore sync** (`src/data/firebase.ts`, `repo.ts`, `components/GoogleSignInButton.tsx`). Same named database (`vyaparflow-demo`), same `users/{uid}/products|orders|ledger` paths and the same field allow-lists as `android/firestore.rules`. Live snapshot listeners, offline/saving/error states, a first-login profile that never overwrites one made on web or Android, and all merchant data cleared on sign-out or account change.
+- **Google sign-in and Firestore sync** (`src/data/firebase.ts`, `repo.ts`, `components/GoogleSignInButton.tsx`). Same named database (`ai-studio-android-vyaparfl-78216382-6c7a-45c2-aeaa-cec33e548d4e`), same `users/{uid}/products|orders|ledger` paths and the same field allow-lists as `android/firestore.rules`. Live snapshot listeners, offline/saving/error states, a first-login profile that never overwrites one made on web or Android, and all merchant data cleared on sign-out or account change.
 - **Microphone and "Hey Vyapar" wake word** (`src/util/voice.ts`) through `expo-speech-recognition`, in the shop's language (hi, mr, ta, en-IN). Wake word works while the app is open, like Android's foreground mode. Replies are read aloud.
 - **Camera catalog capture**: photo plus spoken or typed description becomes an editable product draft with HSN and GST. The photo is saved as a Firestore-sized thumbnail (under the 120,000-character rule).
 - **Supplier bill scanner**: photo plus optional text lines. Items match your catalog, restock stock, and log a purchase with GST input tax credit in one atomic write.
@@ -20,7 +20,7 @@ Android reads its project values from `google-services.json` and `res/values/fir
 | Variable | Same as Android |
 | --- | --- |
 | `EXPO_PUBLIC_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_APP_ID` | The Firebase **web app** config of the same project (a new iOS app in the project also works with the iOS app ID) |
-| `EXPO_PUBLIC_FIRESTORE_DATABASE_ID` | `firestore_database_id` (`vyaparflow-demo`) |
+| `EXPO_PUBLIC_FIRESTORE_DATABASE_ID` | `firestore_database_id` (`ai-studio-android-vyaparfl-78216382-6c7a-45c2-aeaa-cec33e548d4e`) |
 | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | `default_web_client_id` |
 | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | **New.** Android's keys cannot sign in on iOS. Create an OAuth client of type iOS for bundle ID `com.vyaparflow.app` in the same Google Cloud project |
 | `EXPO_PUBLIC_AI_ENABLED` | Optional. Turns on Gemini photo cataloging and bill OCR with Android's models. Needs App Check for iOS |

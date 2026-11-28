@@ -18,6 +18,7 @@ import com.example.data.NotificationCategory
 import com.example.data.OfflineQueuedAction
 import com.example.data.Order
 import com.example.data.Product
+import com.example.data.isLowStock
 import com.example.data.ScheduledRemoteEvent
 import com.example.data.SupplierBillDraft
 import com.example.data.UiState
@@ -32,6 +33,7 @@ import com.example.ui.components.LiveAlertBannerState
 import com.example.util.GstInvoicePdfGenerator
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,10 +42,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 private const val TAG = "VyaparViewModel"
 private const val STOP_TIMEOUT_MS = 5000L
@@ -52,7 +56,7 @@ private const val STOP_TIMEOUT_MS = 5000L
 data class SpokenEvent(
     val id: Long = System.currentTimeMillis(),
     val text: String,
-    val autoListenAfter: Boolean = false
+    val listenAfter: Boolean = false
 )
 
 @Immutable
@@ -77,6 +81,27 @@ data class VoiceExecutionFeedItem(
     val transcript: String,
     val result: VoiceCommandResult,
     val executionBadge: String
+)
+
+enum class VoiceDraftSyncStatus {
+    SAVED,
+    WAITING_TO_SYNC,
+    RETRY
+}
+
+@Immutable
+data class VoiceDraftSaveState(
+    val id: Long = System.nanoTime(),
+    val status: VoiceDraftSyncStatus,
+    val itemName: String,
+    val priceInr: Double,
+    val quantity: Int,
+    val unit: String = "piece",
+    val hsnCode: String = "6205",
+    val gstRatePercent: Int = 5,
+    val detailMessage: String,
+    val errorReason: String? = null,
+    val recoverableDraft: JarvisPendingDraft? = null
 )
 
 @Immutable
@@ -125,8 +150,13 @@ class VyaparViewModel(
     private val repository: VyaparDataSource,
     private val aiEngine: VyaparAiEngine,
     private val currentUserId: String,
-    private val defaultOwnerName: String
+    private val defaultOwnerName: String,
+    val isGuestDemo: Boolean = repository is com.example.data.GuestDemoRepository
 ) : ViewModel() {
+
+    companion object {
+        const val GUEST_ONLY_SIMULATOR_NOTICE = "Demo Lab and simulated order/payment actions are disabled in signed-in merchant mode. Switch to Guest mode to run stage simulations."
+    }
 
     val profileState: StateFlow<UiState<MerchantProfile>> = repository.observeProfile(currentUserId)
         .map<MerchantProfile?, UiState<MerchantProfile>> { profile ->
@@ -205,7 +235,7 @@ class VyaparViewModel(
         val itc = ledger.filter { it.entryType == "PURCHASE" || it.entryType == "EXPENSE" }.sumOf { it.gstAmountInr }
         val netGstPayable = (gst - itc).coerceAtLeast(0.0)
         val newOrders = orders.count { it.status == "NEW" }
-        val lowStock = products.count { it.stockQty <= 5L }
+        val lowStock = products.count { it.isLowStock() }
         val publishedSkus = products.count { it.ondcPublished || it.whatsappPublished }
 
         val scoreBoost = ((ledger.size * 12) + (publishedSkus * 15) + (orders.count { it.status != "CANCELLED" } * 18))
@@ -227,7 +257,8 @@ class VyaparViewModel(
             ocenCreditScore = ocenScore,
             ocenEligibleLimitInr = GstCalculator.round2(creditLimit)
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), BusinessMetrics())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), BusinessMetrics())
 
     private val _selectedDialect = MutableStateFlow(VoiceDialect.HINDI)
     val selectedDialect: StateFlow<VoiceDialect> = _selectedDialect.asStateFlow()
@@ -250,6 +281,9 @@ class VyaparViewModel(
     private val _executionFeed = MutableStateFlow<List<VoiceExecutionFeedItem>>(emptyList())
     val executionFeed: StateFlow<List<VoiceExecutionFeedItem>> = _executionFeed.asStateFlow()
 
+    private val _voiceSaveState = MutableStateFlow<VoiceDraftSaveState?>(null)
+    val voiceSaveState: StateFlow<VoiceDraftSaveState?> = _voiceSaveState.asStateFlow()
+
     private val _catalogStudio = MutableStateFlow(CatalogStudioState())
     val catalogStudio: StateFlow<CatalogStudioState> = _catalogStudio.asStateFlow()
 
@@ -259,8 +293,8 @@ class VyaparViewModel(
     private val _navigationRequest = MutableStateFlow<Pair<Long, Int>?>(null)
     val navigationRequest: StateFlow<Pair<Long, Int>?> = _navigationRequest.asStateFlow()
 
-    private val _upiQrLaunchRequest = MutableStateFlow<Pair<Long, Double>?>(null)
-    val upiQrLaunchRequest: StateFlow<Pair<Long, Double>?> = _upiQrLaunchRequest.asStateFlow()
+    private val _upiQrLaunchRequest = MutableStateFlow<Triple<Long, Double, String>?>(null)
+    val upiQrLaunchRequest: StateFlow<Triple<Long, Double, String>?> = _upiQrLaunchRequest.asStateFlow()
 
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
@@ -295,6 +329,10 @@ class VyaparViewModel(
     val isEffectivelyOffline: StateFlow<Boolean> = combine(_isDeviceOnline, _simulateAirplaneMode) { online, sim ->
         !online || sim
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
+    private val deviceOffline get() = !_isDeviceOnline.value || _simulateAirplaneMode.value
+    private val shouldQueueWrites get() = !isGuestDemo && deviceOffline
+    internal val voiceCommandMode get() = if (deviceOffline) AiExecutionMode.OFFLINE_ONLY else _aiMode.value
 
     private val _offlineQueue = MutableStateFlow<List<OfflineQueuedAction>>(emptyList())
     val offlineQueue: StateFlow<List<OfflineQueuedAction>> = _offlineQueue.asStateFlow()
@@ -354,14 +392,18 @@ class VyaparViewModel(
         setAiMode(next)
     }
 
-    private fun triggerSpokenReply(message: String, autoListenAfter: Boolean = false) {
+    private fun triggerSpokenReply(message: String, listenAfter: Boolean = false) {
         if (message.isNotBlank()) {
             _spokenEvent.value = SpokenEvent(
                 id = System.nanoTime(),
                 text = message,
-                autoListenAfter = autoListenAfter
+                listenAfter = listenAfter
             )
         }
+    }
+
+    fun consumeSpokenEvent(id: Long) {
+        _spokenEvent.update { event -> event?.takeUnless { it.id == id } }
     }
 
     fun clearStatusBanner() {
@@ -403,14 +445,12 @@ class VyaparViewModel(
     fun toggleSimulateAirplaneMode(enabled: Boolean) {
         _simulateAirplaneMode.value = enabled
         if (enabled) {
-            _aiMode.value = AiExecutionMode.OFFLINE_ONLY
             _statusBanner.value = "Airplane Mode Active • Running 100% On-Device Edge AI"
         } else {
-            _aiMode.value = AiExecutionMode.ON_DEVICE_FIRST
             if (_isDeviceOnline.value && _offlineQueue.value.isNotEmpty()) {
                 syncOfflineQueueNow()
             } else {
-                _statusBanner.value = "Back Online • Hybrid On-Device + Cloud AI Ready"
+                _statusBanner.value = "Airplane Mode simulation off"
             }
         }
     }
@@ -418,15 +458,22 @@ class VyaparViewModel(
     private suspend fun runOrQueueOffline(
         label: String,
         detail: String,
+        dedupKey: String? = null,
         block: suspend () -> Unit
     ): Boolean {
-        if (isEffectivelyOffline.value) {
+        if (shouldQueueWrites) {
+            val queuedItem = OfflineQueuedAction(
+                dedupKey = dedupKey,
+                label = label,
+                detail = detail,
+                execute = block
+            )
             _offlineQueue.update { existing ->
-                existing + OfflineQueuedAction(
-                    label = label,
-                    detail = detail,
-                    execute = block
-                )
+                if (!dedupKey.isNullOrBlank() && existing.any { it.dedupKey == dedupKey }) {
+                    existing.map { if (it.dedupKey == dedupKey) queuedItem else it }
+                } else {
+                    existing + queuedItem
+                }
             }
             return true
         }
@@ -434,8 +481,11 @@ class VyaparViewModel(
         return false
     }
 
+    private var syncingOfflineQueue = false
+
     fun syncOfflineQueueNow() {
-        if (isEffectivelyOffline.value) {
+        if (syncingOfflineQueue) return
+        if (deviceOffline) {
             _statusBanner.value = "Still offline — reconnect or disable Airplane Mode to sync"
             return
         }
@@ -444,14 +494,47 @@ class VyaparViewModel(
             _statusBanner.value = "Everything is already synced to Cloud"
             return
         }
+        syncingOfflineQueue = true
         viewModelScope.launch {
             _offlineQueue.value = emptyList()
             var syncedCount = 0
+            val failedActions = mutableListOf<OfflineQueuedAction>()
             for (action in queued) {
                 runCatching { action.execute() }
                     .onSuccess { syncedCount++ }
-                    .onFailure { Log.w(TAG, "Offline queue sync failed for ${action.label}", it) }
+                    .onFailure {
+                        Log.w(TAG, "Offline queue sync failed for ${action.label}", it)
+                        failedActions.add(action)
+                    }
             }
+            if (failedActions.isNotEmpty()) {
+                _offlineQueue.update { failedActions + it }
+                _voiceSaveState.value?.let { current ->
+                    if (current.status == VoiceDraftSyncStatus.WAITING_TO_SYNC) {
+                        _voiceSaveState.value = current.copy(
+                            id = System.nanoTime(),
+                            status = VoiceDraftSyncStatus.RETRY,
+                            recoverableDraft = current.recoverableDraft,
+                            detailMessage = "Could not sync to cloud. Your edits are kept safe—tap Retry Save.",
+                            errorReason = "Cloud sync failed for ${failedActions.size} pending item(s)."
+                        )
+                    }
+                }
+                _statusBanner.value = "Sync failed for ${failedActions.size} item(s). Tap Retry to try again."
+                syncingOfflineQueue = false
+                return@launch
+            }
+            _voiceSaveState.value?.let { current ->
+                if (current.status == VoiceDraftSyncStatus.WAITING_TO_SYNC) {
+                    _voiceSaveState.value = current.copy(
+                        id = System.nanoTime(),
+                        status = VoiceDraftSyncStatus.SAVED,
+                        detailMessage = "Synced to your live catalog & ready on ONDC + WhatsApp.",
+                        errorReason = null
+                    )
+                }
+            }
+            syncingOfflineQueue = false
             _statusBanner.value = "Synced $syncedCount offline action${if (syncedCount == 1) "" else "s"} to Cloud!"
             triggerSpokenReply(
                 when (_selectedDialect.value) {
@@ -675,7 +758,7 @@ class VyaparViewModel(
                 targetTabIndex = targetTabIndex
             )
             if (!voiceScript.isNullOrBlank()) {
-                triggerSpokenReply(voiceScript, autoListenAfter = false)
+                triggerSpokenReply(voiceScript)
             }
         }
     }
@@ -906,14 +989,31 @@ class VyaparViewModel(
     fun adjustProductStock(product: Product, delta: Long) {
         val updated = (product.stockQty + delta).coerceAtLeast(0L)
         viewModelScope.launch {
-            repository.updateProductStockAndChannels(
-                userId = currentUserId,
-                productId = product.id,
-                newStockQty = updated,
-                ondcPublished = product.ondcPublished,
-                whatsappPublished = product.whatsappPublished
-            ).onFailure { err ->
-                _statusBanner.value = "Stock update failed: ${err.localizedMessage}"
+            if (shouldQueueWrites) {
+                runOrQueueOffline(
+                    label = "Stock • ${product.nameEnglish}",
+                    detail = "Set to $updated ${product.unit}",
+                    dedupKey = "stock_${product.id}"
+                ) {
+                    repository.updateProductStockAndChannels(
+                        userId = currentUserId,
+                        productId = product.id,
+                        newStockQty = updated,
+                        ondcPublished = product.ondcPublished,
+                        whatsappPublished = product.whatsappPublished
+                    ).getOrThrow()
+                }
+                _statusBanner.value = "Offline: ${product.nameEnglish} stock ($updated) queued to sync"
+            } else {
+                repository.updateProductStockAndChannels(
+                    userId = currentUserId,
+                    productId = product.id,
+                    newStockQty = updated,
+                    ondcPublished = product.ondcPublished,
+                    whatsappPublished = product.whatsappPublished
+                ).onFailure { err ->
+                    _statusBanner.value = "Stock update failed: ${err.localizedMessage}"
+                }
             }
         }
     }
@@ -949,24 +1049,184 @@ class VyaparViewModel(
         }
     }
 
+    fun dismissVoiceSaveState() {
+        _voiceSaveState.value = null
+    }
+
+    fun updateJarvisPendingDraft(
+        itemName: String,
+        regionalName: String = "",
+        priceInr: Double?,
+        quantity: Int?
+    ) {
+        val current = _jarvisState.value
+        val existing = current.pendingDraft ?: return
+        val cleanName = itemName.trim()
+        val cleanRegional = regionalName.trim().ifBlank { existing.nameRegional.ifBlank { cleanName } }
+        val updatedDraft = when (existing.targetAction) {
+            VoiceActionType.ADD_PRODUCT -> existing.copy(
+                productName = cleanName,
+                nameRegional = cleanRegional,
+                priceInr = priceInr,
+                stockQty = quantity,
+                quantity = quantity ?: existing.quantity
+            )
+            VoiceActionType.ADD_SALE -> existing.copy(
+                productName = cleanName,
+                nameRegional = cleanRegional,
+                amountInr = priceInr?.let { p -> p * (quantity ?: existing.quantity).coerceAtLeast(1) } ?: existing.amountInr,
+                priceInr = priceInr,
+                quantity = (quantity ?: existing.quantity).coerceAtLeast(1)
+            )
+            else -> existing.copy(
+                productName = cleanName.ifBlank { existing.productName },
+                nameRegional = cleanRegional,
+                priceInr = priceInr ?: existing.priceInr,
+                amountInr = priceInr ?: existing.amountInr,
+                stockQty = quantity ?: existing.stockQty,
+                quantity = (quantity ?: existing.quantity).coerceAtLeast(1)
+            )
+        }
+        val summaryPrice = updatedDraft.priceInr ?: updatedDraft.amountInr ?: 0.0
+        val summaryQty = updatedDraft.stockQty ?: updatedDraft.quantity
+        val hsn = updatedDraft.hsnCode.ifBlank { "6205" }
+        val gst = updatedDraft.gstRatePercent ?: 5
+        val updatedSummary = if (updatedDraft.targetAction == VoiceActionType.ADD_PRODUCT) {
+            "Publish \"${updatedDraft.productName.ifBlank { "Item" }}\" • ${GstInvoicePdfGenerator.formatInr(summaryPrice)} / ${updatedDraft.unit} • Stock: $summaryQty • HSN $hsn ($gst% GST)"
+        } else {
+            current.confirmationSummary
+        }
+        _jarvisState.value = current.copy(
+            pendingDraft = updatedDraft,
+            confirmationSummary = updatedSummary
+        )
+    }
+
+    fun confirmEditableVoiceDraft(
+        itemName: String,
+        regionalName: String = "",
+        priceInr: Double,
+        quantity: Int
+    ) {
+        updateJarvisPendingDraft(
+            itemName = itemName,
+            regionalName = regionalName,
+            priceInr = priceInr,
+            quantity = quantity
+        )
+        confirmJarvisPendingAction()
+    }
+
     fun confirmJarvisPendingAction() {
-        val draft = _jarvisState.value.pendingDraft ?: return
-        val cmd = aiEngine.buildEdgeExecutionResult(draft, _selectedDialect.value)
+        if (_processingVoice.value) return
+        _processingVoice.value = true
+        val draft = _jarvisState.value.pendingDraft
+        if (draft == null) {
+            _processingVoice.value = false
+            return
+        }
+        executeConfirmedDraft(draft)
+    }
+
+    fun retryFailedVoiceSave() {
+        val failedState = _voiceSaveState.value ?: return
+        val recoverable = failedState.recoverableDraft
+        if (_offlineQueue.value.isNotEmpty()) {
+            _voiceSaveState.value = failedState.copy(status = VoiceDraftSyncStatus.WAITING_TO_SYNC)
+            syncOfflineQueueNow()
+        } else if (recoverable != null) {
+            executeConfirmedDraft(recoverable)
+        } else {
+            retryLastVoiceCommand()
+        }
+    }
+
+    fun editFailedVoiceDraft() {
+        val failedState = _voiceSaveState.value ?: return
+        val draft = failedState.recoverableDraft ?: return
+        _voiceSaveState.value = null
+        val summaryPrice = draft.priceInr ?: draft.amountInr ?: 0.0
+        val summaryQty = draft.stockQty ?: draft.quantity
+        val hsn = draft.hsnCode.ifBlank { "6205" }
+        val gst = draft.gstRatePercent ?: 5
+        _jarvisState.value = JarvisConversationState(
+            phase = JarvisPhase.AWAITING_CONFIRMATION,
+            pendingDraft = draft,
+            confirmationSummary = "Publish \"${draft.productName}\" • ${GstInvoicePdfGenerator.formatInr(summaryPrice)} / ${draft.unit} • Stock: $summaryQty • HSN $hsn ($gst% GST)",
+            engineBadge = "EDIT DRAFT"
+        )
+    }
+
+    private fun executeConfirmedDraft(draft: JarvisPendingDraft) {
+        val stableDraftId = draft.draftId.ifBlank {
+            "vf_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        }
+        val trackedDraft = draft.copy(draftId = stableDraftId)
+        val cmd = aiEngine.buildEdgeExecutionResult(trackedDraft, _selectedDialect.value)
         viewModelScope.launch {
-            val userTurn = JarvisChatTurn(isMerchant = true, text = "Yes, Confirm")
-            val badge = performResolvedVoiceAction(cmd, draft, "Confirmed")
+            _processingVoice.value = true
+            val userTurn = JarvisChatTurn(isMerchant = true, text = "Confirmed")
+            val badge = performResolvedVoiceAction(cmd, trackedDraft, "Confirmed")
             val aiTurn = JarvisChatTurn(
                 isMerchant = false,
                 text = cmd.spokenReply,
                 engineTag = "${cmd.engineBadge} • ${cmd.latencyMs}ms"
             )
+            val isQueued = badge.contains("Queued Offline", ignoreCase = true)
+            val isFailed = badge.contains("Error", ignoreCase = true) || badge.contains("Failed", ignoreCase = true)
+            val resolvedName = draft.productName.ifBlank { draft.partyName.ifBlank { cmd.summaryTitle } }
+            val resolvedPrice = draft.priceInr ?: cmd.amountInr
+            val resolvedQty = (draft.stockQty ?: draft.quantity).coerceAtLeast(1)
+            val resolvedHsn = draft.hsnCode.ifBlank { cmd.hsnCode.ifBlank { "6205" } }
+            val resolvedGst = draft.gstRatePercent ?: cmd.gstRatePercent
+
+            _voiceSaveState.value = when {
+                isFailed -> VoiceDraftSaveState(
+                    status = VoiceDraftSyncStatus.RETRY,
+                    itemName = resolvedName,
+                    priceInr = resolvedPrice,
+                    quantity = resolvedQty,
+                    unit = trackedDraft.unit.ifBlank { "piece" },
+                    hsnCode = resolvedHsn,
+                    gstRatePercent = resolvedGst,
+                    detailMessage = "Your draft wasn't saved. Your edits are kept safe—tap Retry Save.",
+                    errorReason = badge,
+                    recoverableDraft = trackedDraft
+                )
+                isQueued -> VoiceDraftSaveState(
+                    status = VoiceDraftSyncStatus.WAITING_TO_SYNC,
+                    itemName = resolvedName,
+                    priceInr = resolvedPrice,
+                    quantity = resolvedQty,
+                    unit = trackedDraft.unit.ifBlank { "piece" },
+                    hsnCode = resolvedHsn,
+                    gstRatePercent = resolvedGst,
+                    detailMessage = "Saved locally while offline. Will sync automatically without duplicating records.",
+                    recoverableDraft = trackedDraft
+                )
+                else -> VoiceDraftSaveState(
+                    status = VoiceDraftSyncStatus.SAVED,
+                    itemName = resolvedName,
+                    priceInr = resolvedPrice,
+                    quantity = resolvedQty,
+                    unit = trackedDraft.unit.ifBlank { "piece" },
+                    hsnCode = resolvedHsn,
+                    gstRatePercent = resolvedGst,
+                    detailMessage = "$badge • Ready on ONDC & WhatsApp.",
+                    recoverableDraft = null
+                )
+            }
+
             _jarvisState.value = JarvisConversationState(
                 phase = JarvisPhase.IDLE,
                 turns = (_jarvisState.value.turns + userTurn + aiTurn).takeLast(8),
                 engineBadge = cmd.engineBadge
             )
-            appendFeed(transcript = "Confirmed: ${draft.productName.ifBlank { draft.partyName.ifBlank { draft.targetAction.name } }}", cmd = cmd, badge = badge)
-            triggerSpokenReply(cmd.spokenReply, autoListenAfter = false)
+            _processingVoice.value = false
+            if (!isFailed) {
+                appendFeed(transcript = "Confirmed: $resolvedName", cmd = cmd, badge = badge)
+                triggerSpokenReply(cmd.spokenReply)
+            }
         }
     }
 
@@ -975,9 +1235,14 @@ class VyaparViewModel(
         _statusBanner.value = "Cancelled active voice conversation"
     }
 
-    fun executeVoiceCommand(transcript: String) {
+    internal fun setJarvisStateForTesting(state: JarvisConversationState) {
+        _jarvisState.value = state
+    }
+
+    fun executeVoiceCommand(transcript: String, fromMic: Boolean = false) {
         val clean = transcript.trim()
-        if (clean.isBlank()) return
+        if (clean.isBlank() || _processingVoice.value) return
+        _processingVoice.value = true
         _lastVoiceTranscript.value = clean
         val currentProducts = (productsState.value as? UiState.Success)?.data.orEmpty()
         val currentOrders = (ordersState.value as? UiState.Success)?.data.orEmpty()
@@ -985,13 +1250,13 @@ class VyaparViewModel(
         val prevJarvis = _jarvisState.value
 
         viewModelScope.launch {
-            _processingVoice.value = true
             _voiceError.value = null
+            _voiceSaveState.value = null
 
             val turnResult = aiEngine.interpretJarvisTurn(
                 transcript = clean,
                 dialect = _selectedDialect.value,
-                aiMode = _aiMode.value,
+                aiMode = voiceCommandMode,
                 conversationState = prevJarvis,
                 products = currentProducts,
                 orders = currentOrders,
@@ -1007,6 +1272,10 @@ class VyaparViewModel(
                 val nextTurns = (baseTurns + merchantTurn + assistantTurn).takeLast(8)
 
                 when {
+                    response.executeDraftNow && response.updatedDraft != null -> {
+                        executeConfirmedDraft(response.updatedDraft)
+                    }
+
                     // Multi-turn follow-up question or confirmation prompt -> stay active & auto-listen after speaking!
                     response.updatedPhase == JarvisPhase.AWAITING_INFO ||
                         response.updatedPhase == JarvisPhase.AWAITING_CONFIRMATION -> {
@@ -1020,13 +1289,18 @@ class VyaparViewModel(
                         )
                         _starterChecklist.value = _starterChecklist.value.copy(triedVoiceCommand = true)
                         _processingVoice.value = false
-                        triggerSpokenReply(cmd.spokenReply, autoListenAfter = cmd.shouldAutoListen)
+                        val progressed = prevJarvis.phase != response.updatedPhase ||
+                            prevJarvis.pendingDraft?.missingSlot != response.updatedDraft?.missingSlot
+                        triggerSpokenReply(
+                            cmd.spokenReply,
+                            listenAfter = fromMic && progressed && response.updatedDraft != null
+                        )
                     }
 
                     cmd.actionType == VoiceActionType.CANCELLED -> {
                         _jarvisState.value = JarvisConversationState()
                         _processingVoice.value = false
-                        triggerSpokenReply(cmd.spokenReply, autoListenAfter = false)
+                        triggerSpokenReply(cmd.spokenReply)
                     }
 
                     else -> {
@@ -1040,7 +1314,7 @@ class VyaparViewModel(
                         appendFeed(clean, cmd, badge)
                         _starterChecklist.value = _starterChecklist.value.copy(triedVoiceCommand = true)
                         _processingVoice.value = false
-                        triggerSpokenReply(cmd.spokenReply, autoListenAfter = false)
+                        triggerSpokenReply(cmd.spokenReply)
                     }
                 }
             }.onFailure { err ->
@@ -1071,33 +1345,40 @@ class VyaparViewModel(
 
         return when (cmd.actionType) {
             VoiceActionType.ADD_PRODUCT -> {
+                val stableDocId = draft?.draftId?.takeIf { it.isNotBlank() }
+                    ?: "vf_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+                val fallbackNameEn = cmd.productName.ifBlank { draft?.productName.orEmpty().ifBlank { "New Store Product" } }
+                val fallbackNameReg = draft?.nameRegional?.takeIf { it.isNotBlank() } ?: fallbackNameEn
                 val catDraft = cmd.productDraft ?: CatalogDraft(
-                    nameEnglish = cmd.productName.ifBlank { draft?.productName.orEmpty().ifBlank { "New Store Product" } },
-                    nameRegional = cmd.productName.ifBlank { draft?.productName.orEmpty().ifBlank { "New Store Product" } },
+                    nameEnglish = fallbackNameEn,
+                    nameRegional = fallbackNameReg,
                     category = draft?.category.orEmpty().ifBlank { "General" },
                     priceInr = cmd.amountInr.takeIf { it > 0.0 } ?: draft?.priceInr ?: 500.0,
                     stockQty = cmd.quantity.coerceAtLeast(1),
+                    lowStockThreshold = draft?.lowStockThreshold ?: 5,
                     unit = draft?.unit.orEmpty().ifBlank { "piece" },
                     variants = emptyList(),
                     hsnCode = cmd.hsnCode.ifBlank { "6205" },
                     gstRatePercent = GstCalculator.normalizeGstRate(cmd.gstRatePercent),
-                    seoDescriptionEn = "${cmd.productName} available on ONDC & WhatsApp storefront.",
-                    seoDescriptionRegional = "${cmd.productName} ONDC & WhatsApp par uplabdh.",
+                    seoDescriptionEn = "$fallbackNameEn available on ONDC & WhatsApp storefront.",
+                    seoDescriptionRegional = "$fallbackNameReg ONDC & WhatsApp par uplabdh.",
                     photoQualityFeedback = "Added via Jarvis Voice OS",
                     spokenConfirmation = cmd.spokenReply
                 )
-                if (isEffectivelyOffline.value) {
+                if (shouldQueueWrites) {
                     runOrQueueOffline(
                         label = "Add SKU • ${catDraft.nameEnglish}",
-                        detail = "₹${catDraft.priceInr.toInt()} • Qty ${catDraft.stockQty}"
+                        detail = "₹${catDraft.priceInr.toInt()} • Qty ${catDraft.stockQty}",
+                        dedupKey = "add_product_$stableDocId"
                     ) {
                         repository.addProduct(
                             userId = currentUserId,
                             draft = catDraft,
                             ondcPublished = true,
                             whatsappPublished = true,
-                            photoThumbnailBase64 = null
-                        )
+                            photoThumbnailBase64 = null,
+                            documentId = stableDocId
+                        ).getOrThrow()
                     }
                     _statusBanner.value = "Offline Mode: Queued \"${catDraft.nameEnglish}\" for Cloud Sync"
                     "Queued Offline • Will Auto-Sync"
@@ -1107,7 +1388,8 @@ class VyaparViewModel(
                         draft = catDraft,
                         ondcPublished = true,
                         whatsappPublished = true,
-                        photoThumbnailBase64 = null
+                        photoThumbnailBase64 = null,
+                        documentId = stableDocId
                     )
                     res.fold(
                         onSuccess = { newId ->
@@ -1128,7 +1410,7 @@ class VyaparViewModel(
                     }
                 if (targetProduct != null) {
                     val nextQty = (cmd.absoluteStock?.toLong() ?: (targetProduct.stockQty + cmd.stockDelta)).coerceAtLeast(0L)
-                    if (isEffectivelyOffline.value) {
+                    if (shouldQueueWrites) {
                         runOrQueueOffline(
                             label = "Update Stock • ${targetProduct.nameEnglish}",
                             detail = "New Qty: $nextQty ${targetProduct.unit}"
@@ -1172,7 +1454,7 @@ class VyaparViewModel(
                             (it.nameEnglish.contains(cmd.productName, ignoreCase = true) ||
                                 cmd.productName.contains(it.nameEnglish.substringBefore(" "), ignoreCase = true))
                     }
-                if (isEffectivelyOffline.value) {
+                if (shouldQueueWrites) {
                     runOrQueueOffline(
                         label = "Log Sale • ₹${amount.toInt()}",
                         detail = "${cmd.quantity}x $itemDesc (${cmd.paymentMode})"
@@ -1231,7 +1513,7 @@ class VyaparViewModel(
 
             VoiceActionType.ADD_UDHAAR -> {
                 val amount = cmd.amountInr.takeIf { it > 0.0 } ?: 500.0
-                if (isEffectivelyOffline.value) {
+                if (shouldQueueWrites) {
                     runOrQueueOffline(
                         label = "Add Udhaar • ${cmd.partyName.ifBlank { "Customer" }}",
                         detail = "₹${amount.toInt()}"
@@ -1276,7 +1558,7 @@ class VyaparViewModel(
                     }
                 if (targetLedger != null) {
                     val mode = cmd.paymentMode.ifBlank { "UPI" }
-                    if (isEffectivelyOffline.value) {
+                    if (shouldQueueWrites) {
                         runOrQueueOffline(
                             label = "Settle Udhaar • ${targetLedger.partyName}",
                             detail = "₹${targetLedger.amountInr.toInt()} via $mode"
@@ -1301,7 +1583,7 @@ class VyaparViewModel(
 
             VoiceActionType.ADD_EXPENSE -> {
                 val amount = cmd.amountInr.takeIf { it > 0.0 } ?: 500.0
-                if (isEffectivelyOffline.value) {
+                if (shouldQueueWrites) {
                     runOrQueueOffline(
                         label = "Log Purchase • ₹${amount.toInt()}",
                         detail = cmd.partyName.ifBlank { "Wholesale Supplier" }
@@ -1372,9 +1654,10 @@ class VyaparViewModel(
             }
 
             VoiceActionType.OPEN_UPI_QR -> {
-                val amt = cmd.amountInr.takeIf { it > 0.0 } ?: 850.0
-                _upiQrLaunchRequest.value = System.nanoTime() to amt
-                "Opened UPI QR POS"
+                val amt = cmd.amountInr.takeIf { it > 0.0 } ?: 0.0
+                val party = cmd.partyName.orEmpty()
+                _upiQrLaunchRequest.value = Triple(System.nanoTime(), amt, party)
+                if (party.isNotBlank()) "UPI QR for $party" else "Opened UPI QR POS"
             }
 
             VoiceActionType.OPEN_BILL_SCANNER -> {
@@ -1595,6 +1878,18 @@ class VyaparViewModel(
         partyRaw: String,
         amountRaw: Double?
     ) {
+        if (!isGuestDemo) {
+            _statusBanner.value = GUEST_ONLY_SIMULATOR_NOTICE
+            deliverSmartEvent(
+                title = "Guest Mode Required",
+                subtitle = GUEST_ONLY_SIMULATOR_NOTICE,
+                bannerCategory = AlertBannerCategory.PAYMENT,
+                notifCategory = NotificationCategory.SYSTEM,
+                sourceLabel = "External Webhook",
+                voiceScript = GUEST_ONLY_SIMULATOR_NOTICE
+            )
+            return
+        }
         val type = when (typeRaw.lowercase()) {
             "udhaar", "udhaar_clear", "clear_udhaar" -> RemoteSimulationType.UDHAAR_CLEARANCE
             "order", "ondc" -> RemoteSimulationType.ONDC_ORDER
@@ -1692,6 +1987,18 @@ class VyaparViewModel(
     // --- HACKATHON LIVE STAGE SIMULATOR ACTIONS ---
 
     fun simulateStageOrder(channel: String = "ONDC", respectBusyState: Boolean = true) {
+        if (!isGuestDemo) {
+            _statusBanner.value = GUEST_ONLY_SIMULATOR_NOTICE
+            deliverSmartEvent(
+                title = "Guest Mode Required",
+                subtitle = GUEST_ONLY_SIMULATOR_NOTICE,
+                bannerCategory = AlertBannerCategory.ORDER,
+                notifCategory = NotificationCategory.SYSTEM,
+                sourceLabel = "Demo Lab",
+                voiceScript = GUEST_ONLY_SIMULATOR_NOTICE
+            )
+            return
+        }
         val products = (productsState.value as? UiState.Success)?.data.orEmpty()
         val buyers = listOf(
             Triple("Vikram Kulkarni", "Pune", 2),
@@ -1770,6 +2077,18 @@ class VyaparViewModel(
     }
 
     fun simulateStageUpiUdhaarReceived() {
+        if (!isGuestDemo) {
+            _statusBanner.value = GUEST_ONLY_SIMULATOR_NOTICE
+            deliverSmartEvent(
+                title = "Guest Mode Required",
+                subtitle = GUEST_ONLY_SIMULATOR_NOTICE,
+                bannerCategory = AlertBannerCategory.PAYMENT,
+                notifCategory = NotificationCategory.SYSTEM,
+                sourceLabel = "UPI Simulator",
+                voiceScript = GUEST_ONLY_SIMULATOR_NOTICE
+            )
+            return
+        }
         fireExternalEventNow(
             type = RemoteSimulationType.UDHAAR_CLEARANCE,
             customParty = "",
@@ -1869,6 +2188,6 @@ class VyaparViewModel(
     }
 
     fun replaySpeech(text: String) {
-        triggerSpokenReply(text, autoListenAfter = false)
+        triggerSpokenReply(text)
     }
 }

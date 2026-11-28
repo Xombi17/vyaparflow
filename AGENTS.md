@@ -9,11 +9,17 @@
 ## Ownership
 
 - Shreyesh, also called Shresh, owns the Next.js frontend in `frontend/`. An agent working on his behalf should use the frontend assignment in the handoff.
-- Varad owns Android, FastAPI, shared Firebase configuration and rules, auth, and the integration baseline. Android source lives in `android/`. Confirm the monorepo paths in the handoff before importing an AI Studio export.
+- Android application development is handled via **Google AI Studio**. Google AI Studio builds, modifies, and exports the Android application code. Varad reviews and imports AI Studio Android ZIP/code exports into the monorepo (`android/`), manages local build toolchain verification (`./gradlew assembleDebug testDebugUnitTest`), provisions shared Firebase configuration and credentials, and validates the APK on physical devices.
 - Tanmay's assignment is pending. The handoff proposes device and release QA.
-- Use one shared Firebase project and named Firestore database. The AI Studio web prototype uses fictional fixtures. Configure shared Firebase only during monorepo integration.
+- Use one shared Firebase project and named Firestore database. The AI Studio prototype uses fictional fixtures. Configure shared Firebase only during monorepo integration.
 - Review ZIP exports outside the checkout and import only relevant files. Never put provider credentials, signing material, private cloud configuration, or real merchant data in the repository or AI Studio prompts.
 - Update the current assignment or status in the handoff in the same pull request when a deliverable, contract, or blocker changes. Record the test evidence and next owner.
+
+## Android source synchronization
+
+- Android features and app code changes are developed and generated in Google AI Studio.
+- After exporting from AI Studio, review the export diff, import changes into the Android source (`android/`), and verify toolchain compilation and unit tests locally.
+- Keep proprietary secrets, private credentials, real merchant data, and release signing keys out of AI Studio prompts and exported artifacts. If a local fix is needed in the monorepo, keep track so it can be preserved across AI Studio exports.
 
 ## Parallel work and handoffs
 
