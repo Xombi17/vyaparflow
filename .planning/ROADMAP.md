@@ -16,7 +16,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 
 ## Phases
 
-- [ ] **Phase 1: Confirm eligibility**
+- [x] **Phase 1: Confirm eligibility**
 - [ ] **Phase 2: Recover Android and prepare source**
 - [ ] **Phase 3: Get the web and API online**
 - [ ] **Phase 4: Prove the cross-device workflow**
@@ -41,7 +41,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 
 **Plans**: 1 plan
 
-- [ ] 01-01: Confirm eligibility and verify workstream readiness
+- [x] 01-01: Confirm eligibility and verify workstream readiness
 
 Open the Round 2 portal. Record the common brief, absolute cutoff in IST, judging rubric, code reuse rules, public repo requirement, demo length and Wispr Flow evidence requirements. Assign an owner to Android, web/API and submission, verify Firebase, hosting and phone access, and choose a portal-compliant fallback. Public organizer date is 29 November 2026.
 
