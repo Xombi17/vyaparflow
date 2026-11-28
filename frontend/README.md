@@ -1,19 +1,23 @@
-# VyaparFlow Web Frontend (Next.js App Router)
+# Next.js frontend
 
-Minimalist black-and-white web application for VyaparFlow with GSAP ScrollTrigger parallax animations, universal Plus Jakarta Sans typography, Next.js Image optimization, and interactive phone-to-web catalog synchronization.
+Shreyesh owns the public landing page, Google sign-in, first-shop setup, and the live merchant dashboard. See the [team handoff](../.planning/TEAM-HANDOFF.md) for status and the backend findings.
 
-## Local Setup
+## Run
 
 ```bash
 cd frontend
-npm install
-npm run dev
+npm ci
+npm run dev      # http://localhost:3000
+npm run build    # production build
+npm run lint     # type check
 ```
 
-Open `http://localhost:3000` for the public landing page and `http://localhost:3000/dashboard` for the merchant catalog workspace.
+Without Firebase values the site runs on a labeled fictional sample shop (`/dashboard?demo=1`). To use real sign-in and live data, copy `.env.example` to `.env.local` and fill in the shared web config from Varad. Never commit `.env*` files.
 
-## Routes & Modules
+## Layout
 
-- `src/app/page.tsx` — Public landing page with GSAP ScrollTrigger parallax, Hinglish voice draft rehearsal, and benchmark proof.
-- `src/app/dashboard/page.tsx` — Live merchant workspace with Android Phone Bridge simulator, two-way shop profile sync, spoken low-stock query, timed rehearsal benchmark, and bilingual shareable catalog cards.
-- `src/lib/vyaparLogic.ts` — Pure Hinglish parser, INR formatter, low-stock query engine, and idempotent SKU upsert logic.
+- `app/` routes: `/`, `/login`, `/dashboard`
+- `components/landing/` landing page sections, `components/dashboard/`, `components/auth/`
+- `lib/i18n.tsx` and `lib/dict/` five languages: English, Hindi, Hinglish, Marathi, Tamil
+- `lib/firebase.ts`, `lib/auth.tsx`, `lib/merchant.ts`, `lib/api.ts` Firebase Auth, Firestore listeners, and the FastAPI client
+- `lib/gsap.ts` GSAP and ScrollTrigger setup; animations respect `prefers-reduced-motion`
