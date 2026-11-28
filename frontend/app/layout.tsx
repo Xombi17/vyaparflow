@@ -3,6 +3,7 @@ import { Inter_Tight, Noto_Sans_Devanagari, Noto_Sans_Tamil } from "next/font/go
 import { I18nProvider } from "@/lib/i18n";
 import { AuthProvider } from "@/lib/auth";
 import en from "@/lib/dict/en";
+import SmoothScroll from "@/components/SmoothScroll";
 import "./globals.css";
 
 const latin = Inter_Tight({ subsets: ["latin"], variable: "--font-latin", display: "swap" });
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <I18nProvider>
           <AuthProvider>{children}</AuthProvider>
+          <SmoothScroll />
         </I18nProvider>
       </body>
     </html>

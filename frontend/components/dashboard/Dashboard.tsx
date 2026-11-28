@@ -88,7 +88,7 @@ function Modal({ children, label, onClose }: { children: React.ReactNode; label:
   return (
     <div className="d-modal" role="dialog" aria-modal="true" aria-label={label}>
       <div className="d-scrim" onClick={onClose} />
-      <div className="d-sheet" ref={box}>{children}</div>
+      <div className="d-sheet" ref={box} data-lenis-prevent>{children}</div>
     </div>
   );
 }

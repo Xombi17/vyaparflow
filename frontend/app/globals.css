@@ -25,6 +25,11 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) {
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+/* Lenis owns scrolling once mounted (see components/SmoothScroll.tsx); native smooth scroll would fight it. */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: hidden; }
 body {
   background: var(--frame);
   color: var(--ink);
@@ -347,6 +352,25 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .row.head { letter
 @media (max-width: 380px) {
   .lang-grid { grid-template-columns: 1fr; }
 }
+/* ---------- fit to any screen ----------
+   The phone is 200:410, so its height is ~2.05x its width. On short laptop viewports (768px tall, or Windows
+   display scaling of 125-150%) a 400px-wide phone is taller than the screen and gets cropped. In the two-column
+   layout, derive its width from the viewport height too, and tighten vertical spacing on short screens. */
+@media (min-width: 1000px) {
+  .hero-stage-wrap { width: max(230px, min(400px, 78vw, calc((100svh - 170px) * 0.4878))); }
+  .hero { min-height: calc(100svh - 20px); }
+}
+@media (min-width: 1000px) and (max-height: 820px) {
+  .h-display { font-size: clamp(2.6rem, min(6.6vw, 11svh), 5.8rem); }
+  .hero { padding-top: 96px; padding-bottom: 32px; }
+  .hero-top { gap: 14px; }
+  .hero-sub { font-size: 16px; }
+  .hero-side { margin-top: 8px; padding-top: 10px; font-size: 15px; }
+}
+@media (min-width: 1000px) and (max-height: 640px) {
+  .hero-side { display: none; }
+  .hero { padding-top: 84px; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .caret, .heard i { animation: none; }
@@ -361,7 +385,7 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .features .lead { 
 .features .stat { border-color: rgba(255, 255, 255, 0.22); }
 
 /* ---------- dashboard ---------- */
-.dash { min-height: calc(100svh - 20px); display: grid; grid-template-columns: 280px minmax(0, 1fr); background: var(--cream); border-radius: var(--radius); overflow: clip; font-size: 16px; }
+.dash { min-height: calc(100svh - 20px); display: grid; grid-template-columns: clamp(220px, 22vw, 280px) minmax(0, 1fr); background: var(--cream); border-radius: var(--radius); overflow: clip; font-size: 16px; }
 .d-side { background: var(--paper); border-right: 1px solid var(--line); padding: 22px 18px; display: flex; flex-direction: column; gap: 18px; }
 .d-brand { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .d-home { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; color: var(--muted); }

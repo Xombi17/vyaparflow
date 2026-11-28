@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "VyaparFlow",
+    "slug": "vyaparflow",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "vyaparflow",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#5a2a2e",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.vyaparflow.app",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "VyaparFlow uses the microphone so you can speak sales, stock and khata entries.",
+        "NSSpeechRecognitionUsageDescription": "VyaparFlow turns your spoken commands into catalog, order and khata actions."
+      }
+    },
+    "android": {
+      "package": "com.vyaparflow.app"
+    },
+    "plugins": [
+      "expo-sharing",
+      "expo-web-browser",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "VyaparFlow uses the camera to photograph products and supplier bills.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "VyaparFlow uses the microphone so you can speak sales, stock and khata entries.",
+          "speechRecognitionPermission": "VyaparFlow turns your spoken commands into catalog, order and khata actions."
+        }
+      ]
+    ]
+  }
+}
