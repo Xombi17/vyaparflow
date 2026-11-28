@@ -88,8 +88,50 @@ internal class CactusShrutiNativeBridge {
         }
     }
 
+    fun hasTextModel(): Boolean {
+        if (!libraryLoaded) return false
+        return runCatching { nativeHasTextModel() }.getOrDefault(false)
+    }
+
+    fun initNeedle(systemPrompt: String, toolsJson: String): Result<Unit> {
+        if (!libraryLoaded) {
+            return Result.failure(IllegalStateException("Cactus native library not available."))
+        }
+        if (!hasTextModel()) {
+            return Result.failure(IllegalStateException("Cactus Needle text model not loaded."))
+        }
+        val rc = try {
+            nativeInitNeedle(systemPrompt, toolsJson)
+        } catch (t: UnsatisfiedLinkError) {
+            return Result.failure(IllegalStateException("Failed to initialize Cactus Needle tools.", t))
+        }
+        return if (rc >= 0) Result.success(Unit)
+        else Result.failure(IllegalStateException("Cactus Needle init failed: error code $rc"))
+    }
+
+    fun completeNeedle(input: String, maxTokens: Int = 256): Result<String> {
+        if (!libraryLoaded) {
+            return Result.failure(IllegalStateException("Cactus native library not available."))
+        }
+        if (!hasTextModel()) {
+            return Result.failure(IllegalStateException("Cactus Needle text model not loaded."))
+        }
+        val rawBytes = try {
+            nativeCompleteNeedle(input, maxTokens)
+        } catch (t: UnsatisfiedLinkError) {
+            return Result.failure(IllegalStateException("Failed to execute Cactus Needle completion.", t))
+        } ?: return Result.failure(IllegalStateException("Needle returned null result."))
+
+        val resultStr = rawBytes.toString(Charsets.UTF_8).trim()
+        return if (resultStr.isNotBlank()) Result.success(resultStr)
+        else Result.failure(IllegalStateException("Needle returned empty output."))
+    }
+
     private external fun nativeLoadModelFromPath(modelPath: String, threads: Int): Int
     private external fun nativeHasSpeechModel(): Boolean
+    private external fun nativeHasTextModel(): Boolean
+    private external fun nativeInitNeedle(systemPrompt: String, toolsJson: String): Int
+    private external fun nativeCompleteNeedle(input: String, maxTokens: Int): ByteArray?
     private external fun nativeTranscribePcm16(pcm16: ShortArray, language: String?, keywords: String?): ByteArray?
     private external fun nativeLastError(): String
 

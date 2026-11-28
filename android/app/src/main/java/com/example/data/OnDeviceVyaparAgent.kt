@@ -171,7 +171,8 @@ class OnDeviceVyaparAgent {
         val originalTrimmed = transcript.trim()
         val hasWakePrefix = wakePrefixRegex.containsMatchIn(originalTrimmed)
         val withoutWake = if (hasWakePrefix) originalTrimmed.replaceFirst(wakePrefixRegex, "").trim() else originalTrimmed
-        val raw = hindiSpeechPattern.replace(withoutWake) { match ->
+        val normalized = com.example.voice.VyaparSemanticNormalizer.normalizeTranscript(withoutWake)
+        val raw = hindiSpeechPattern.replace(normalized) { match ->
             hindiSpeechWords[match.value] ?: (match.value.single() - '०').toString()
         }
 
@@ -1262,14 +1263,14 @@ class OnDeviceVyaparAgent {
         }
 
         // UPI QR POS Launcher & Code Generator
-        if (isQrCodeIntent(lower)) {
-            val extractedAmt = extractPriceInr(lower) ?: extractFirstNumber(lower)
-            val party = extractPartyNameForQr(raw)
+        val semanticQr = com.example.voice.VyaparSemanticNormalizer.interpret(raw, dialect, JarvisConversationState(), emptyList(), emptyList(), ledger)
+        if (semanticQr != null && semanticQr.actionType == VoiceActionType.OPEN_UPI_QR || isQrCodeIntent(lower)) {
+            val extractedAmt = semanticQr?.amountInr?.takeIf { it > 0 } ?: extractPriceInr(lower) ?: extractFirstNumber(lower)
+            val party = semanticQr?.partyName?.takeIf { it.isNotBlank() } ?: extractPartyNameForQr(raw)
             val pendingFromParty = if (extractedAmt == null && party.isNotBlank()) {
-                val pTokens = partyWords(party)
                 ledger.firstOrNull {
                     it.entryType == "UDHAAR_GIVEN" && !it.settled &&
-                        partyWords(it.partyName).contains(pTokens)
+                        com.example.voice.VyaparSemanticNormalizer.matchesPartyName(party, it.partyName)
                 }?.amountInr
             } else null
             val amount = extractedAmt ?: pendingFromParty ?: 0.0
@@ -1363,6 +1364,7 @@ class OnDeviceVyaparAgent {
     }
 
     internal fun isQrCodeIntent(lower: String): Boolean {
+        if (com.example.voice.VyaparSemanticNormalizer.isQrIntent(lower)) return true
         val hasQr = containsAny(lower, listOf("qr", "upi qr", "qr code", "counter qr", "payment qr", "scanner"))
         if (!hasQr) return false
         val qrActionWords = listOf(
@@ -1374,10 +1376,12 @@ class OnDeviceVyaparAgent {
     }
 
     internal fun extractPartyNameForQr(raw: String): String {
+        val normalizedParty = com.example.voice.VyaparSemanticNormalizer.extractPartyName(raw)
+        if (normalizedParty.isNotBlank()) return normalizedParty
         val patterns = listOf(
-            Regex("""\b([A-Za-z]+(?:\s+[A-Za-z]+)?(?:\s+ji|\s+jee)?)\s+(?:ke\s+naam(?:\s+ka)?|ka|ki|ke\s+liye|sathi|chya\s+navavar|peyaril)\b""", RegexOption.IGNORE_CASE),
-            Regex("""\b(?:(?:upi\s+)?qr(?:\s+code)?)\s+(?:for|to|sathi|peyaril)\s+([A-Za-z]+(?:\s+[A-Za-z]+)?(?:\s+ji|\s+jee)?)\b""", RegexOption.IGNORE_CASE),
-            Regex("""^([A-Za-z]+(?:\s+[A-Za-z]+)?(?:\s+ji|\s+jee)?)\s+(?:ko|ke\s+naam|ka|ki|la|ku)\b""", RegexOption.IGNORE_CASE)
+            Regex("""\b([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?(?:\s+ji|\s+jee|\s+जी)?)\s+(?:ke\s+naam(?:\s+ka)?|ka|ki|ke\s+liye|sathi|chya\s+navavar|peyaril)\b""", RegexOption.IGNORE_CASE),
+            Regex("""\b(?:(?:upi\s+)?qr(?:\s+code)?)\s+(?:for|to|sathi|peyaril)\s+([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?(?:\s+ji|\s+jee|\s+जी)?)\b""", RegexOption.IGNORE_CASE),
+            Regex("""^([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?(?:\s+ji|\s+jee|\s+जी)?)\s+(?:ko|ke\s+naam|ka|ki|la|ku)\b""", RegexOption.IGNORE_CASE)
         )
         val stopWords = setOf("banao", "banayein", "banaiye", "kholo", "dikhao", "show", "open", "qr", "code", "upi", "rupaye", "rupees", "rs", "payment", "counter", "pos", "ek", "do", "teen", "four", "five", "new", "naya", "nayi", "amount", "total")
         for (p in patterns) {

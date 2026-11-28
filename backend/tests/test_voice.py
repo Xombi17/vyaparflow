@@ -88,3 +88,41 @@ async def test_hindi_readback_and_provider_error(async_client, user_a_headers, p
     provider.return_value = httpx.Response(200, json={"unexpected": "response"})
     result = await async_client.post("/v1/voice/speak", json=payload, headers=user_a_headers)
     assert result.status_code == 502
+
+
+async def test_normalize_voice_qr_and_product(async_client, user_a_headers):
+    # QR with Party Name
+    r1 = await async_client.post(
+        "/v1/voice/normalize",
+        json={"transcript": "Sharma ji ke naam ka QR code banayein"},
+        headers=user_a_headers,
+    )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["intent"] == "OPEN_UPI_QR"
+    assert d1["party_name"] == "Sharma Ji"
+
+    # QR with Amount
+    r2 = await async_client.post(
+        "/v1/voice/normalize",
+        json={"transcript": "500 rupaye ka QR code banayein"},
+        headers=user_a_headers,
+    )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["intent"] == "OPEN_UPI_QR"
+    assert d2["amount_inr"] == 500.0
+
+    # Mixed-Script Phonetic Product Addition
+    r3 = await async_client.post(
+        "/v1/voice/normalize",
+        json={"transcript": "एड 20 कॉटन कुर्तस एट 800 रीच"},
+        headers=user_a_headers,
+    )
+    assert r3.status_code == 200
+    d3 = r3.json()
+    assert d3["intent"] == "ADD_PRODUCT"
+    assert d3["product_name"] == "Cotton Kurta"
+    assert d3["quantity"] == 20
+    assert d3["price_inr"] == 800.0
+

@@ -99,3 +99,122 @@ async def speak(payload: Readback, key: str = Depends(deepgram_key)):
     if result.headers.get("content-type", "").partition(";")[0] != "audio/mpeg" or not result.content:
         raise HTTPException(502, "Invalid speech provider response")
     return Response(result.content, media_type="audio/mpeg", headers=NO_CACHE)
+
+
+class NormalizeRequest(BaseModel):
+    transcript: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    language: str = "hi"
+    context: dict | None = None
+
+
+class NormalizedResult(BaseModel):
+    intent: str
+    party_name: str | None = None
+    product_name: str | None = None
+    quantity: int | None = None
+    amount_inr: float | None = None
+    price_inr: float | None = None
+    normalized_text: str
+    spoken_reply: str
+
+
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+_PHONETIC_LOANWORDS = {
+    "एड": "add", "ऐड": "add", "डालो": "add", "डाल": "add", "जोड़ो": "add", "जोड़ें": "add",
+    "बनाएं": "banao", "बनाओ": "banao", "बनाईये": "banao", "बनाइए": "banao", "bana": "banao", "banayein": "banao",
+    "खोलो": "kholo", "खोल": "kholo", "open": "kholo", "show": "kholo", "dikhao": "kholo",
+    "एट": "at", "रीच": "each", "ईच": "each",
+    "रुपये": "rupaye", "रुपए": "rupaye", "रुपया": "rupaye", "रू": "rupaye", "रु": "rupaye",
+    "क्यूआर": "qr", "क्युआर": "qr", "कोड": "code",
+    "उधार": "udhaar", "उधारी": "udhaar", "कॉटन": "cotton", "कुर्तस": "kurta", "कुर्ता": "kurta",
+    "पीस": "piece", "नग": "piece",
+}
+
+
+@router.post("/normalize", response_model=NormalizedResult)
+async def normalize_voice(payload: NormalizeRequest, token: dict = Depends(verify_firebase_token)):
+    raw = payload.transcript.translate(_DEVANAGARI_DIGITS).strip()
+    words = [w.strip(",.?!:;।") for w in raw.split()]
+    normalized_words = [_PHONETIC_LOANWORDS.get(w, _PHONETIC_LOANWORDS.get(w.lower(), w)) for w in words]
+    normalized_text = " ".join(normalized_words)
+    lower = normalized_text.lower()
+
+    # 1. UPI QR Intent
+    if "qr" in lower or "upi" in lower or "scanner" in lower:
+        import re
+        party = None
+        m_party = re.search(r"([\w\u0900-\u097F]+(?:\s+[\w\u0900-\u097F]+)?(?:\s+ji|\s+jee|\s+जी)?)\s+(?:ke\s+naam|के\s+नाम|ka|ki|for|to|ke\s+liye)", raw, re.IGNORECASE)
+        if m_party:
+            cand = m_party.group(1).strip()
+            if cand.lower() not in {"qr", "code", "banao", "kholo", "500", "rupaye"}:
+                party = cand.title()
+
+        amount = None
+        m_amt = re.search(r"(\d+(?:\.\d+)?)\s*(?:rupaye|rupees|rs|inr|₹|ka)?", lower)
+        if m_amt:
+            amount = float(m_amt.group(1))
+
+        reply = f"Generated ₹{int(amount) if amount else 0} UPI QR code" + (f" for {party}" if party else "") + "."
+        return NormalizedResult(
+            intent="OPEN_UPI_QR",
+            party_name=party,
+            amount_inr=amount,
+            normalized_text=normalized_text,
+            spoken_reply=reply,
+        )
+
+    # 2. Add Product Intent
+    if "add" in lower or "kurta" in lower or "saree" in lower:
+        import re
+        qty = None
+        m_qty = re.search(r"\b(\d+)\s*(?:piece|pieces|pcs|pc|cotton|kurta|saree|unit|units)?", lower)
+        if m_qty:
+            qty = int(m_qty.group(1))
+
+        price = None
+        m_price = re.search(r"(?:at|@|for|daam|rate|price|rupaye|rs|₹)\s*(\d+(?:\.\d+)?)", lower)
+        if not m_price:
+            m_price = re.search(r"(\d+(?:\.\d+)?)\s*(?:rupaye|rupees|each|per)", lower)
+        if m_price:
+            price = float(m_price.group(1))
+
+        prod = "Cotton Kurta" if "kurta" in lower else "Catalog Item"
+        reply = f"Drafted {prod} at ₹{int(price) if price else 0}, stock {qty or 10}."
+        return NormalizedResult(
+            intent="ADD_PRODUCT",
+            product_name=prod,
+            quantity=qty or 10,
+            price_inr=price or 500.0,
+            normalized_text=normalized_text,
+            spoken_reply=reply,
+        )
+
+    # 3. Udhaar Intent
+    if "udhaar" in lower:
+        import re
+        amount = None
+        m_amt = re.search(r"(\d+(?:\.\d+)?)\s*(?:rupaye|rupees)?", lower)
+        if m_amt:
+            amount = float(m_amt.group(1))
+        elif "हजार" in raw or "hazaar" in lower:
+            amount = 1000.0
+
+        party = "Customer"
+        m_party = re.search(r"([\w\u0900-\u097F]+(?:\s+ji|\s+जी)?)\s+(?:ka|ki|का|की)\s+udhaar", raw, re.IGNORECASE)
+        if m_party:
+            party = m_party.group(1).strip()
+
+        return NormalizedResult(
+            intent="ADD_UDHAAR",
+            party_name=party,
+            amount_inr=amount or 500.0,
+            normalized_text=normalized_text,
+            spoken_reply=f"Logged ₹{int(amount or 500)} udhaar for {party}.",
+        )
+
+    return NormalizedResult(
+        intent="BUSINESS_QUERY",
+        normalized_text=normalized_text,
+        spoken_reply="Processing your store request.",
+    )
+

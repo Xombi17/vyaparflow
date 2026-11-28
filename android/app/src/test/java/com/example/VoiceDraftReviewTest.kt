@@ -483,4 +483,72 @@ class VoiceDraftReviewTest {
             VyaparHaptics.resolveVoiceHapticConstant(VoiceHapticEvent.REJECT, Build.VERSION_CODES.O)
         )
     }
+
+    @Test
+    fun devanagariQrExtractsPartyAndAmount() {
+        val ledger = listOf(
+            com.example.data.LedgerEntry(
+                id = "sharma_udhaar_1",
+                partyName = "Sharma Ji",
+                entryType = "UDHAAR_GIVEN",
+                amountInr = 350.0,
+                settled = false
+            )
+        )
+        // Devanagari numerals: ५०० रुपये का क्यूआर कोड खोलो -> ₹500
+        val cmdAmount = requireNotNull(
+            agent.processTurn(
+                "५०० रुपये का क्यूआर कोड खोलो",
+                VoiceDialect.HINDI,
+                JarvisConversationState(),
+                emptyList(),
+                emptyList(),
+                ledger
+            ).result
+        )
+        assertEquals(VoiceActionType.OPEN_UPI_QR, cmdAmount.actionType)
+        assertEquals(500.0, cmdAmount.amountInr, 0.0)
+
+        // Devanagari party: शर्मा जी के नाम का क्यूआर कोड बनाएं
+        val cmdParty = requireNotNull(
+            agent.processTurn(
+                "शर्मा जी के नाम का क्यूआर कोड बनाएं",
+                VoiceDialect.HINDI,
+                JarvisConversationState(),
+                emptyList(),
+                emptyList(),
+                ledger
+            ).result
+        )
+        assertEquals(VoiceActionType.OPEN_UPI_QR, cmdParty.actionType)
+        assertTrue(cmdParty.partyName.contains("Sharma") || cmdParty.partyName.contains("शर्मा"))
+        assertEquals(350.0, cmdParty.amountInr, 0.0)
+    }
+
+    @Test
+    fun phoneticSpeechRecognitionAddProductDraft() {
+        val outcome = agent.processTurn(
+            transcript = "एड 20 कॉटन कुर्तस एट 800 रीच",
+            dialect = VoiceDialect.HINDI,
+            currentState = JarvisConversationState(),
+            products = emptyList(),
+            orders = emptyList(),
+            ledger = emptyList()
+        )
+        val draft = requireNotNull(outcome.updatedDraft)
+        assertEquals(JarvisPhase.AWAITING_CONFIRMATION, outcome.updatedPhase)
+        assertEquals("cotton kurtas", draft.productName.lowercase())
+        assertEquals(800.0, requireNotNull(draft.priceInr), 0.0)
+        assertEquals(20, draft.stockQty)
+        assertFalse(outcome.executeDraftNow)
+    }
+
+    @Test
+    fun cactusNeedleArtifactManifestValid() {
+        assertEquals("needle3.cact", com.example.voice.NeedleArtifactManifest.MODEL_NAME)
+        assertEquals(35_335_380L, com.example.voice.NeedleArtifactManifest.MODEL_BYTES)
+        val bridge = com.example.voice.CactusShrutiNativeBridge()
+        // In JVM unit test sandbox without ARM64 JNI
+        assertFalse(bridge.hasTextModel())
+    }
 }
