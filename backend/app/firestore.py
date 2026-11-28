@@ -102,7 +102,8 @@ class LiveFirestoreAdapter:
                     pass
             try:
                 from google.cloud import firestore as g_firestore
-                self._client = g_firestore.Client(database=self.database_id)
+                project = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("FIREBASE_PROJECT_ID")
+                self._client = g_firestore.Client(project=project, database=self.database_id)
             except Exception:
                 self._client = firestore.client()
         return self._client

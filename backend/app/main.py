@@ -11,12 +11,14 @@ from app.models import (
 )
 from app.auth import verify_firebase_token
 from app.firestore import get_store
+from app.voice import router as voice_router
 
 app = FastAPI(
     title="VyaparFlow API",
     description="Authenticated backend service for VyaparFlow merchant operating system",
     version="0.1.0",
 )
+app.include_router(voice_router)
 
 # CORS configuration for Next.js frontend (including local LAN IPs for mobile device testing)
 app.add_middleware(
