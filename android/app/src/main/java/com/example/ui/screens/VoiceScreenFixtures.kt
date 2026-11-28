@@ -66,6 +66,7 @@ object VoiceScreenFixtureData {
     fun editableKurtaDraft(): JarvisPendingDraft = JarvisPendingDraft(
         targetAction = VoiceActionType.ADD_PRODUCT,
         productName = "Cotton Kurtas",
+        nameRegional = "कॉटन कुर्ता",
         priceInr = 800.0,
         stockQty = 20,
         quantity = 20,
@@ -164,7 +165,7 @@ private fun VoiceEditableDraftCardPreview() {
                 capturedTranscript = VoiceScreenFixtureData.SAMPLE_UTTERANCE,
                 engineBadge = "ON-DEVICE • 8ms",
                 isPreviewFixture = true,
-                onConfirm = { _, _, _ -> },
+                onConfirm = { _, _, _, _ -> },
                 onRespeak = {},
                 onDiscard = {}
             )

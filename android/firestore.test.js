@@ -51,6 +51,7 @@ function validProduct(uid) {
     category: "Handloom & Apparel",
     priceInr: 850,
     stockQty: 20,
+    lowStockThreshold: 5,
     unit: "piece",
     variants: ["M", "L", "XL"],
     hsnCode: "6205",
@@ -210,12 +211,21 @@ test("Products: owner create/list/stock update succeeds; invalid GST slab, id fi
     aliceDb.collection("users").doc(ALICE_UID).collection("products").doc("prod_1").set(validProduct(ALICE_UID))
   );
 
-  // Stock and channel toggle partial update
+  // Stock, threshold, and channel toggle partial update
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("products").doc("prod_1").update({
-      stockQty: 18,
+      stockQty: 4,
+      lowStockThreshold: 5,
       ondcPublished: true,
       updatedAt: pastDate(500),
+    })
+  );
+
+  // Reject invalid negative lowStockThreshold
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("products").doc("prod_bad_threshold").set({
+      ...validProduct(ALICE_UID),
+      lowStockThreshold: -1,
     })
   );
 

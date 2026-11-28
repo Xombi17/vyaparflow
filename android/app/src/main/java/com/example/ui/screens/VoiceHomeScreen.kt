@@ -195,7 +195,7 @@ fun VoiceHomeScreen(
     onOpenEodBriefing: () -> Unit = {},
     onOpenOcenSimulator: () -> Unit = {},
     onConfirmJarvisAction: () -> Unit = {},
-    onConfirmEditableDraft: (itemName: String, priceInr: Double, quantity: Int) -> Unit = { _, _, _ -> },
+    onConfirmEditableDraft: (itemName: String, regionalName: String, priceInr: Double, quantity: Int) -> Unit = { _, _, _, _ -> },
     onCancelJarvisSession: () -> Unit = {},
     onRetryFailedVoiceSave: () -> Unit = {},
     onEditFailedVoiceDraft: () -> Unit = {},
@@ -276,6 +276,7 @@ fun VoiceHomeScreen(
             micPermissionPermanentlyDenied = false
             onStartVoiceCapture()
         } else {
+            VyaparHaptics.voiceReject(view)
             micPermissionDenied = true
             val activity = context.findHostActivity()
             micPermissionPermanentlyDenied = activity != null &&
@@ -287,10 +288,12 @@ fun VoiceHomeScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
+            VyaparHaptics.voiceStart(view)
             micPermissionDenied = false
             micPermissionPermanentlyDenied = false
             onToggleWakeWord(true)
         } else {
+            VyaparHaptics.voiceReject(view)
             micPermissionDenied = true
             val activity = context.findHostActivity()
             micPermissionPermanentlyDenied = activity != null &&
@@ -298,16 +301,10 @@ fun VoiceHomeScreen(
         }
     }
 
-    LaunchedEffect(speechState.wakeWordTriggeredAt) {
-        if (speechState.wakeWordTriggeredAt > 0L) {
-            VyaparHaptics.confirm(view)
-        }
-    }
-
     val handleWakeToggle = {
-        VyaparHaptics.tap(view)
         previewMode = VoicePreviewMode.LIVE
         if (speechState.wakeWordEnabled) {
+            VyaparHaptics.voicePause(view)
             onToggleWakeWord(false)
         } else {
             val hasPermission = ContextCompat.checkSelfPermission(
@@ -315,18 +312,21 @@ fun VoiceHomeScreen(
                 Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
             if (hasPermission) {
+                VyaparHaptics.voiceStart(view)
                 onToggleWakeWord(true)
             } else {
+                VyaparHaptics.tap(view)
                 wakePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
     }
 
     val handleMicClick = {
-        VyaparHaptics.tap(view)
         if (previewMode != VoicePreviewMode.LIVE) {
+            VyaparHaptics.tap(view)
             previewMode = VoicePreviewMode.LIVE
         } else if (speechState.listening) {
+            // VoiceSpeechController emits capturePauseSeq or captureFinishSeq (if rescuing partial)
             onStopVoiceCapture()
         } else {
             val hasPermission = ContextCompat.checkSelfPermission(
@@ -336,8 +336,10 @@ fun VoiceHomeScreen(
             if (hasPermission) {
                 micPermissionDenied = false
                 micPermissionPermanentlyDenied = false
+                // VoiceSpeechController emits captureStartSeq for tactile start confirmation
                 onStartVoiceCapture()
             } else {
+                VyaparHaptics.tap(view)
                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
@@ -744,7 +746,16 @@ fun VoiceHomeScreen(
                 VoiceFixturePreviewStrip(
                     activeMode = previewMode,
                     onSelectMode = { mode ->
-                        VyaparHaptics.tap(view)
+                        when (mode) {
+                            VoicePreviewMode.LISTENING -> VyaparHaptics.voiceStart(view)
+                            VoicePreviewMode.TRANSCRIBING -> VyaparHaptics.voicePause(view)
+                            VoicePreviewMode.SAVED,
+                            VoicePreviewMode.WAITING_TO_SYNC -> VyaparHaptics.voiceComplete(view)
+                            VoicePreviewMode.MIC_ERROR,
+                            VoicePreviewMode.RETRY,
+                            VoicePreviewMode.MIC_PERMISSION -> VyaparHaptics.voiceReject(view)
+                            else -> VyaparHaptics.tap(view)
+                        }
                         previewMode = mode
                         when (mode) {
                             VoicePreviewMode.EDITABLE_DRAFT -> {
@@ -857,11 +868,12 @@ fun VoiceHomeScreen(
                         engineBadge = effectiveJarvisState.engineBadge,
                         isPreviewFixture = isPreviewActive,
                         saving = effectiveProcessing,
-                        onConfirm = { editedName, editedPrice, editedQty ->
-                            VyaparHaptics.confirm(view)
+                        onConfirm = { editedName, editedRegional, editedPrice, editedQty ->
                             if (isPreviewActive) {
+                                VyaparHaptics.voiceComplete(view)
                                 previewDraft = activeDraft.copy(
                                     productName = editedName,
+                                    nameRegional = editedRegional,
                                     priceInr = editedPrice,
                                     stockQty = editedQty,
                                     quantity = editedQty
@@ -873,20 +885,21 @@ fun VoiceHomeScreen(
                                 )
                                 previewMode = VoicePreviewMode.SAVED
                             } else {
-                                onConfirmEditableDraft(editedName, editedPrice, editedQty)
+                                VyaparHaptics.tap(view)
+                                onConfirmEditableDraft(editedName, editedRegional, editedPrice, editedQty)
                             }
                         },
                         onRespeak = {
-                            VyaparHaptics.tap(view)
                             if (isPreviewActive) {
+                                VyaparHaptics.voiceStart(view)
                                 previewMode = VoicePreviewMode.LISTENING
                             } else {
-                                onCancelJarvisSession()
+                                // Keep draft active so spoken corrections ("price 800 kar do", "stock 25", or "Haan") apply directly!
                                 handleMicClick()
                             }
                         },
                         onDiscard = {
-                            VyaparHaptics.tap(view)
+                            VyaparHaptics.voicePause(view)
                             if (isPreviewActive) {
                                 previewMode = VoicePreviewMode.LIVE
                             } else {
@@ -901,11 +914,11 @@ fun VoiceHomeScreen(
                         state = effectiveJarvisState,
                         listening = effectiveSpeechState.listening,
                         onConfirm = {
-                            VyaparHaptics.confirm(view)
+                            VyaparHaptics.voiceComplete(view)
                             onConfirmJarvisAction()
                         },
                         onCancel = {
-                            VyaparHaptics.tap(view)
+                            VyaparHaptics.voicePause(view)
                             onCancelJarvisSession()
                         },
                         onSpeakReply = handleMicClick

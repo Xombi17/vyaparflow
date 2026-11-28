@@ -241,7 +241,9 @@ class VyaparRepository(
         return try {
             val uid = requireUserId(userId)
             val validDialect = VoiceDialect.fromLocaleTag(preferredDialect).localeTag
-            val payload = mutableMapOf<String, Any>(
+            val docRef = db.collection("users").document(uid)
+            val existing = runCatching { docRef.get().await() }.getOrNull()
+            val updatePayload = mutableMapOf<String, Any>(
                 "shopName" to shopName.trim().ifBlank { "My Vyapar Store" }.take(80),
                 "ownerName" to ownerName.trim().ifBlank { "Merchant" }.take(80),
                 "city" to city.trim().ifBlank { "India" }.take(60),
@@ -254,7 +256,14 @@ class VyaparRepository(
                 "onboardingCompleted" to true,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            db.collection("users").document(uid).update(payload).await()
+            if (existing != null && existing.exists()) {
+                docRef.update(updatePayload).await()
+            } else {
+                updatePayload["userId"] = uid
+                updatePayload["walkthroughCompleted"] = false
+                updatePayload["createdAt"] = FieldValue.serverTimestamp()
+                docRef.set(updatePayload).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -307,18 +316,26 @@ class VyaparRepository(
         draft: CatalogDraft,
         ondcPublished: Boolean,
         whatsappPublished: Boolean,
-        photoThumbnailBase64: String?
+        photoThumbnailBase64: String?,
+        documentId: String?
     ): Result<String> {
         var docPath = "users/$userId/products"
         return try {
             val uid = requireUserId(userId)
-            val docRef = db.collection("users").document(uid).collection("products").document()
+            val collection = db.collection("users").document(uid).collection("products")
+            val sanitizedId = documentId?.trim()
+                ?.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+                ?.take(128)
+                ?.takeIf { it.isNotEmpty() }
+            val docRef = if (sanitizedId != null) collection.document(sanitizedId) else collection.document()
             docPath = docRef.path
 
             val cleanNameEn = draft.nameEnglish.trim().ifBlank { "Untitled Product" }.take(120)
             val cleanNameReg = draft.nameRegional.trim().ifBlank { cleanNameEn }.take(120)
             val prefix = cleanNameEn.uppercase().filter { it.isLetter() }.take(3).ifBlank { "SKU" }
-            val skuCode = "VF-$prefix-${Random.nextInt(100, 999)}".take(40)
+            val skuSuffix = docRef.id.filter { it.isLetterOrDigit() }.takeLast(4).uppercase()
+                .ifBlank { Random.nextInt(100, 999).toString() }
+            val skuCode = "VF-$prefix-$skuSuffix".take(40)
             val normalizedGst = GstCalculator.normalizeGstRate(draft.gstRatePercent)
             val cleanVariants = draft.variants
                 .map { it.trim().take(40) }
@@ -326,15 +343,15 @@ class VyaparRepository(
                 .take(12)
             val cleanHsn = draft.hsnCode.trim().filter { it.isDigit() }.ifBlank { "6205" }.take(12)
             val safeHsn = if (cleanHsn.length < 2) "6205" else cleanHsn
+            val safeLowStockThreshold = draft.lowStockThreshold.coerceIn(0, 100_000).toLong()
 
-            val rawMap = mutableMapOf<String, Any?>(
-                "userId" to uid,
-                "skuCode" to skuCode,
+            val mutableFields = mutableMapOf<String, Any?>(
                 "nameEnglish" to cleanNameEn,
                 "nameRegional" to cleanNameReg,
                 "category" to draft.category.trim().ifBlank { "General" }.take(50),
                 "priceInr" to GstCalculator.round2(draft.priceInr.coerceIn(0.0, 10_000_000.0)),
                 "stockQty" to draft.stockQty.coerceIn(0, 1_000_000).toLong(),
+                "lowStockThreshold" to safeLowStockThreshold,
                 "unit" to draft.unit.trim().ifBlank { "piece" }.take(24),
                 "variants" to cleanVariants,
                 "hsnCode" to safeHsn,
@@ -344,12 +361,27 @@ class VyaparRepository(
                 "ondcPublished" to ondcPublished,
                 "whatsappPublished" to whatsappPublished,
                 "photoThumbnailBase64" to photoThumbnailBase64?.takeIf { it.isNotBlank() && it.length <= 120_000 },
-                "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            @Suppress("UNCHECKED_CAST")
-            val payload = rawMap.filterValues { it != null } as Map<String, Any>
-            docRef.set(payload).await()
+
+            // Idempotency guard: if a retried write targets an already-synced deterministic ID, update mutable fields
+            // cleanly instead of overwriting immutable createdAt/skuCode or creating a duplicate record.
+            val existingSnap = if (sanitizedId != null) runCatching { docRef.get().await() }.getOrNull() else null
+            if (existingSnap != null && existingSnap.exists()) {
+                @Suppress("UNCHECKED_CAST")
+                val updatePayload = mutableFields.filterValues { it != null } as Map<String, Any>
+                docRef.update(updatePayload).await()
+            } else {
+                val createMap = mutableMapOf<String, Any?>(
+                    "userId" to uid,
+                    "skuCode" to skuCode,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+                createMap.putAll(mutableFields)
+                @Suppress("UNCHECKED_CAST")
+                val createPayload = createMap.filterValues { it != null } as Map<String, Any>
+                docRef.set(createPayload).await()
+            }
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e

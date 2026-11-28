@@ -107,7 +107,59 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
+enum class VoiceHapticEvent {
+    START,
+    PAUSE,
+    COMPLETE,
+    REJECT
+}
+
 object VyaparHaptics {
+    /**
+     * Maps semantic voice lifecycle events to crisp Android [HapticFeedbackConstants]
+     * with clean API-level fallbacks so mid-range devices (ERM & LRA motors) deliver
+     * distinct tactile confirmation without requiring raw Vibrator permissions.
+     */
+    fun resolveVoiceHapticConstant(
+        event: VoiceHapticEvent,
+        sdkInt: Int = Build.VERSION.SDK_INT
+    ): Int = when (event) {
+        VoiceHapticEvent.START -> when {
+            sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> HapticFeedbackConstants.TOGGLE_ON
+            sdkInt >= Build.VERSION_CODES.R -> HapticFeedbackConstants.GESTURE_START
+            else -> HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        VoiceHapticEvent.PAUSE -> when {
+            sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> HapticFeedbackConstants.TOGGLE_OFF
+            sdkInt >= Build.VERSION_CODES.R -> HapticFeedbackConstants.GESTURE_END
+            else -> HapticFeedbackConstants.CLOCK_TICK
+        }
+        VoiceHapticEvent.COMPLETE -> when {
+            sdkInt >= Build.VERSION_CODES.R -> HapticFeedbackConstants.CONFIRM
+            else -> HapticFeedbackConstants.CONTEXT_CLICK
+        }
+        VoiceHapticEvent.REJECT -> when {
+            sdkInt >= Build.VERSION_CODES.R -> HapticFeedbackConstants.REJECT
+            else -> HapticFeedbackConstants.LONG_PRESS
+        }
+    }
+
+    fun voiceStart(view: View) {
+        view.performHapticFeedback(resolveVoiceHapticConstant(VoiceHapticEvent.START))
+    }
+
+    fun voicePause(view: View) {
+        view.performHapticFeedback(resolveVoiceHapticConstant(VoiceHapticEvent.PAUSE))
+    }
+
+    fun voiceComplete(view: View) {
+        view.performHapticFeedback(resolveVoiceHapticConstant(VoiceHapticEvent.COMPLETE))
+    }
+
+    fun voiceReject(view: View) {
+        view.performHapticFeedback(resolveVoiceHapticConstant(VoiceHapticEvent.REJECT))
+    }
+
     fun tap(view: View) {
         val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             HapticFeedbackConstants.TEXT_HANDLE_MOVE
@@ -118,12 +170,7 @@ object VyaparHaptics {
     }
 
     fun confirm(view: View) {
-        val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            HapticFeedbackConstants.CONFIRM
-        } else {
-            HapticFeedbackConstants.CONTEXT_CLICK
-        }
-        view.performHapticFeedback(flag)
+        view.performHapticFeedback(resolveVoiceHapticConstant(VoiceHapticEvent.COMPLETE))
     }
 
     fun heavy(view: View) {

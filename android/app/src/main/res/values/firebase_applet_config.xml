@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <resources>
-    <string name="firestore_database_id" translatable="false">vyaparflow-demo</string>
-    <string name="recaptcha_site_key" translatable="false"></string>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-vyaparfl-78216382-6c7a-45c2-aeaa-cec33e548d4e</string>
+    <string name="recaptcha_site_key" translatable="false">6LcTUTAuAAAAACtlTHpJTjG7LCtSHBDKX4vYmHoc</string>
 </resources>

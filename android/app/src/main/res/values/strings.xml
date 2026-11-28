@@ -65,7 +65,9 @@
     <string name="voice_stage_retry">SAVE FAILED • RETRY</string>
     <string name="voice_draft_header">VOICE DRAFT • REVIEW &amp; EDIT</string>
     <string name="voice_draft_edited_badge">EDITED</string>
-    <string name="voice_draft_item_name_label">Item Name</string>
+    <string name="voice_draft_item_name_label">Item Name (English)</string>
+    <string name="voice_draft_regional_name_label">Vernacular / Regional Name</string>
+    <string name="voice_draft_voice_edit_hint">Tip: Tap the mic to correct by voice (e.g. “price 800 kar do” or “stock 25”) or edit fields above.</string>
     <string name="voice_draft_price_label">Price Each</string>
     <string name="voice_draft_quantity_label">Quantity</string>
     <string name="voice_draft_error_item_name">Enter an item name</string>
@@ -75,7 +77,8 @@
     <string name="voice_draft_discard">Discard</string>
     <string name="cd_decrease_quantity">Decrease quantity by 1</string>
     <string name="cd_increase_quantity">Increase quantity by 1</string>
-    <string name="cd_respeak_draft">Re-speak command to replace draft</string>
+    <string name="cd_respeak_draft">Speak a voice correction for this draft</string>
+    <string name="cd_low_stock_warning">Low stock warning alert</string>
     <string name="voice_status_badge_saved">SAVED</string>
     <string name="voice_status_title_saved">Added to Your Store Catalog</string>
     <string name="voice_status_badge_waiting_sync">WAITING TO SYNC</string>
@@ -83,7 +86,7 @@
     <string name="voice_status_badge_retry">RETRY NEEDED</string>
     <string name="voice_status_title_retry">Could Not Sync Draft</string>
     <string name="mic_permission_title">Microphone Access Needed</string>
-    <string name="mic_permission_rationale_body">Allow microphone access so you can add stock like “Add 20 cotton kurtas at ₹800 each” hands-free.</string>
+    <string name="mic_permission_rationale_body">Allow microphone access so you can add stock like “Lal Sambalpuri saree aath sau pachas rupaye bees piece” hands-free.</string>
     <string name="mic_permission_settings_body">Microphone permission is turned off in Android Settings. Open Settings to enable it, or use System Mic / Type below.</string>
     <string name="mic_permission_allow_cta">Allow Mic</string>
     <string name="mic_permission_open_settings">Open Settings</string>

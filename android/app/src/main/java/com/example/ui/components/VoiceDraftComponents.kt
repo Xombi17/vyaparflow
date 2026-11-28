@@ -193,18 +193,22 @@ fun VoiceEditableDraftCard(
     engineBadge: String,
     isPreviewFixture: Boolean = false,
     saving: Boolean = false,
-    onConfirm: (itemName: String, priceInr: Double, quantity: Int) -> Unit,
+    onConfirm: (itemName: String, regionalName: String, priceInr: Double, quantity: Int) -> Unit,
     onRespeak: () -> Unit,
     onDiscard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val glass = LocalVyaparGlass.current
     val initialName = draft.productName.ifBlank { draft.partyName }
+    val initialRegional = draft.nameRegional.ifBlank { initialName }
     val initialPrice = draft.priceInr ?: draft.amountInr ?: 0.0
     val initialQty = (draft.stockQty ?: draft.quantity).coerceAtLeast(1)
 
     var itemNameText by remember(draft.productName, draft.partyName) {
         mutableStateOf(initialName)
+    }
+    var regionalNameText by remember(draft.nameRegional, draft.productName) {
+        mutableStateOf(initialRegional)
     }
     var priceText by remember(draft.priceInr, draft.amountInr) {
         mutableStateOf(
@@ -225,9 +229,10 @@ fun VoiceEditableDraftCard(
     val isValid = !nameError && !priceError && !qtyError
 
     val isNameEdited = itemNameText.trim() != initialName.trim()
+    val isRegionalEdited = regionalNameText.trim() != initialRegional.trim()
     val isPriceEdited = parsedPrice != null && parsedPrice != initialPrice
     val isQtyEdited = parsedQty != null && parsedQty != initialQty
-    val anyEdited = isNameEdited || isPriceEdited || isQtyEdited
+    val anyEdited = isNameEdited || isRegionalEdited || isPriceEdited || isQtyEdited
 
     val totalValue = (parsedPrice ?: 0.0) * (parsedQty ?: 0)
     val hsn = draft.hsnCode.ifBlank { "6205" }
@@ -316,12 +321,12 @@ fun VoiceEditableDraftCard(
                 }
             }
 
-            // 1. Editable Item Name
+            // 1. Editable Item Name (English / Display)
             OutlinedTextField(
                 value = itemNameText,
                 onValueChange = { itemNameText = it },
                 label = { Text(stringResource(R.string.voice_draft_item_name_label)) },
-                placeholder = { Text("e.g. Cotton Kurtas") },
+                placeholder = { Text("e.g. Lal Sambalpuri Saree") },
                 singleLine = true,
                 isError = nameError,
                 supportingText = if (nameError) {
@@ -335,6 +340,23 @@ fun VoiceEditableDraftCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("draft_item_name_input")
+            )
+
+            // 1b. Editable Vernacular / Regional Name
+            OutlinedTextField(
+                value = regionalNameText,
+                onValueChange = { regionalNameText = it },
+                label = { Text(stringResource(R.string.voice_draft_regional_name_label)) },
+                placeholder = { Text("e.g. लाल संबलपुरी साड़ी") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("draft_regional_name_input")
             )
 
             // 2. Editable Unit Price (₹) + Editable Quantity with tactile steppers
@@ -500,7 +522,13 @@ fun VoiceEditableDraftCard(
                 }
             }
 
-            // Primary Confirm & Save + Re-speak / Discard Actions
+            Text(
+                text = stringResource(R.string.voice_draft_voice_edit_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // Primary Confirm & Save + Voice Correct / Discard Actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -509,7 +537,12 @@ fun VoiceEditableDraftCard(
                 Button(
                     onClick = {
                         if (isValid && parsedPrice != null && parsedQty != null) {
-                            onConfirm(itemNameText.trim(), parsedPrice, parsedQty)
+                            onConfirm(
+                                itemNameText.trim(),
+                                regionalNameText.trim().ifBlank { itemNameText.trim() },
+                                parsedPrice,
+                                parsedQty
+                            )
                         }
                     },
                     enabled = isValid && !saving,

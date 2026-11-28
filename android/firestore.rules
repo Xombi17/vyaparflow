@@ -60,6 +60,7 @@ service cloud.firestore {
              data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
              data.priceInr is number && data.priceInr >= 0 && data.priceInr <= 10000000 &&
              data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 1000000 &&
+             (!('lowStockThreshold' in data) || (data.lowStockThreshold is int && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000)) &&
              data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24 &&
              data.variants is list && data.variants.size() <= 12 &&
                (data.variants.size() == 0 || (data.variants[0] is string && data.variants[0].size() <= 40)) &&
@@ -165,7 +166,7 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'userId', 'skuCode', 'nameEnglish', 'nameRegional', 'category',
-                           'priceInr', 'stockQty', 'unit', 'variants', 'hsnCode', 'gstRatePercent',
+                           'priceInr', 'stockQty', 'lowStockThreshold', 'unit', 'variants', 'hsnCode', 'gstRatePercent',
                            'seoDescriptionEn', 'seoDescriptionRegional',
                            'ondcPublished', 'whatsappPublished', 'photoThumbnailBase64',
                            'createdAt', 'updatedAt'
@@ -179,14 +180,14 @@ service cloud.firestore {
                          incoming().skuCode == existing().skuCode &&
                          incoming().createdAt == existing().createdAt &&
                          (
-                           // Action: Adjust stock or channel publishing status
+                           // Action: Adjust stock, low-stock threshold, or channel publishing status
                            incoming().diff(existing()).affectedKeys().hasOnly([
-                             'stockQty', 'ondcPublished', 'whatsappPublished', 'updatedAt'
+                             'stockQty', 'lowStockThreshold', 'ondcPublished', 'whatsappPublished', 'updatedAt'
                            ]) ||
                            // Action: Edit full product catalog details
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'nameEnglish', 'nameRegional', 'category', 'priceInr', 'stockQty',
-                             'unit', 'variants', 'hsnCode', 'gstRatePercent',
+                             'lowStockThreshold', 'unit', 'variants', 'hsnCode', 'gstRatePercent',
                              'seoDescriptionEn', 'seoDescriptionRegional',
                              'ondcPublished', 'whatsappPublished', 'photoThumbnailBase64', 'updatedAt'
                            ])

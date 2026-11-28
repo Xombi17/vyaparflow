@@ -76,7 +76,11 @@ data class SpeechState(
     val activePersona: VoicePersona = VoicePersona.DIYA,
     val wakeWordEnabled: Boolean = false,
     val wakeWordStandby: Boolean = false,
-    val wakeWordTriggeredAt: Long = 0L
+    val wakeWordTriggeredAt: Long = 0L,
+    val captureStartSeq: Long = 0L,
+    val capturePauseSeq: Long = 0L,
+    val captureFinishSeq: Long = 0L,
+    val captureErrorSeq: Long = 0L
 )
 
 class VoiceSpeechController(private val appContext: Context) {
@@ -109,6 +113,7 @@ class VoiceSpeechController(private val appContext: Context) {
     private var lastNonBlankPartial: String = ""
     private var currentSessionHeardSpeech: Boolean = false
     private var currentSessionSubmitted: Boolean = false
+    private var currentSessionPausedNotified: Boolean = false
     private var sessionStartElapsedMs: Long = 0L
     private var maxRmsInSession: Float = 0f
     private var lastRmsEmitMs: Long = 0L
@@ -595,6 +600,7 @@ class VoiceSpeechController(private val appContext: Context) {
         lastNonBlankPartial = ""
         currentSessionHeardSpeech = false
         currentSessionSubmitted = false
+        currentSessionPausedNotified = false
         maxRmsInSession = 0f
         resetRms()
 
@@ -602,7 +608,8 @@ class VoiceSpeechController(private val appContext: Context) {
             listening = true,
             speaking = false,
             partialText = "",
-            errorMessage = null
+            errorMessage = null,
+            captureStartSeq = _state.value.captureStartSeq + 1L
         )
 
         val audioHandoffDelayMs = if (hadWakeActive || hadActiveRecognizer || wasSpeaking) 180L else 0L
@@ -679,9 +686,15 @@ class VoiceSpeechController(private val appContext: Context) {
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
 
                 override fun onEndOfSpeech() {
-                    if (sessionId != activeCaptureSessionId) return
+                    if (sessionId != activeCaptureSessionId || currentSessionSubmitted) return
                     resetRms()
-                    // Keep visual listening subtle until onResults/onError completes
+                    // Tactile pause confirmation when speaker finishes talking and recognizer transitions to transcription
+                    if (currentSessionHeardSpeech && !currentSessionPausedNotified) {
+                        currentSessionPausedNotified = true
+                        _state.value = _state.value.copy(
+                            capturePauseSeq = _state.value.capturePauseSeq + 1L
+                        )
+                    }
                 }
 
                 override fun onError(error: Int) {
@@ -790,7 +803,11 @@ class VoiceSpeechController(private val appContext: Context) {
                     }
                     Log.w(TAG, "SpeechRecognizer final error code=$error (elapsed=${elapsedMs}ms, maxRms=$maxRmsInSession)")
                     destroyActiveCaptureRecognizer()
-                    _state.value = _state.value.copy(listening = false, errorMessage = message)
+                    _state.value = _state.value.copy(
+                        listening = false,
+                        errorMessage = message,
+                        captureErrorSeq = _state.value.captureErrorSeq + 1L
+                    )
                     scheduleWakeStandbyIfEligible(delayMs = 700L)
                 }
 
@@ -809,7 +826,8 @@ class VoiceSpeechController(private val appContext: Context) {
                         destroyActiveCaptureRecognizer()
                         _state.value = _state.value.copy(
                             listening = false,
-                            errorMessage = "Could not catch that clearly. Speak again, try System Mic, or type below."
+                            errorMessage = "Could not catch that clearly. Speak again, try System Mic, or type below.",
+                            captureErrorSeq = _state.value.captureErrorSeq + 1L
                         )
                         scheduleWakeStandbyIfEligible(delayMs = 600L)
                     }
@@ -841,7 +859,8 @@ class VoiceSpeechController(private val appContext: Context) {
             resetRms()
             _state.value = _state.value.copy(
                 listening = false,
-                errorMessage = "Could not start microphone: ${e.localizedMessage ?: "unknown error"}"
+                errorMessage = "Could not start microphone: ${e.localizedMessage ?: "unknown error"}",
+                captureErrorSeq = _state.value.captureErrorSeq + 1L
             )
             scheduleWakeStandbyIfEligible(delayMs = 700L)
         }
@@ -857,7 +876,8 @@ class VoiceSpeechController(private val appContext: Context) {
         _state.value = _state.value.copy(
             listening = false,
             partialText = transcript,
-            errorMessage = null
+            errorMessage = null,
+            captureFinishSeq = _state.value.captureFinishSeq + 1L
         )
         val callback = onFinalTranscriptCallback
         onFinalTranscriptCallback = null
@@ -868,21 +888,27 @@ class VoiceSpeechController(private val appContext: Context) {
         pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingStartRunnable = null
 
+        val wasListening = _state.value.listening
         val rescuedPartial = lastNonBlankPartial.trim()
-        val shouldRescue = _state.value.listening && !currentSessionSubmitted && rescuedPartial.length >= 2 && resumeWake
+        val shouldRescue = wasListening && !currentSessionSubmitted && rescuedPartial.length >= 2 && resumeWake
         if (shouldRescue) {
             deliverTranscript(activeCaptureSessionId, rescuedPartial)
             return
         }
 
+        val emitPauseHaptic = wasListening && !currentSessionSubmitted && !currentSessionPausedNotified && resumeWake
         activeCaptureSessionId++
         lastNonBlankPartial = ""
         currentSessionSubmitted = false
+        currentSessionPausedNotified = false
         onFinalTranscriptCallback = null
         onFallbackDialogCallback = null
         destroyActiveCaptureRecognizer()
         resetRms()
-        _state.value = _state.value.copy(listening = false)
+        _state.value = _state.value.copy(
+            listening = false,
+            capturePauseSeq = if (emitPauseHaptic) _state.value.capturePauseSeq + 1L else _state.value.capturePauseSeq
+        )
         if (resumeWake) {
             scheduleWakeStandbyIfEligible(delayMs = 550L)
         }

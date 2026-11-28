@@ -391,6 +391,7 @@ private fun VyaparSessionApp(
                 ?.firstOrNull { !it.isNullOrBlank() }
                 ?.trim()
             if (!spoken.isNullOrBlank()) {
+                VyaparHaptics.voiceComplete(view)
                 speechController.clearError()
                 viewModel.clearVoiceError()
                 if (systemVoiceForStudio) {
@@ -398,7 +399,11 @@ private fun VyaparSessionApp(
                 } else {
                     viewModel.executeVoiceCommand(spoken)
                 }
+            } else {
+                VyaparHaptics.voicePause(view)
             }
+        } else {
+            VyaparHaptics.voicePause(view)
         }
     }
     val launchSystemVoiceDialog: (Boolean) -> Unit = { forStudio ->
@@ -415,8 +420,10 @@ private fun VyaparSessionApp(
             prompt = prompt
         )
         try {
+            VyaparHaptics.voiceStart(view)
             systemVoiceDialogLauncher.launch(intent)
         } catch (_: ActivityNotFoundException) {
+            VyaparHaptics.voiceReject(view)
             scope.launch {
                 snackbarHostState.showSnackbar("System voice input is not installed on this device. Use the Type bar or quick chips.")
             }
@@ -433,6 +440,46 @@ private fun VyaparSessionApp(
     // Keep "Hey Vyapar" wake-word recognizer synced with the merchant's selected dialect
     LaunchedEffect(selectedDialect) {
         speechController.updateWakeWordDialect(selectedDialect)
+    }
+
+    // Tactile HapticFeedbackConstants patterns for voice command start, pause, finish, and error across all screens
+    LaunchedEffect(speechState.captureStartSeq) {
+        if (speechState.captureStartSeq > 0L) {
+            VyaparHaptics.voiceStart(view)
+        }
+    }
+    LaunchedEffect(speechState.capturePauseSeq) {
+        if (speechState.capturePauseSeq > 0L) {
+            VyaparHaptics.voicePause(view)
+        }
+    }
+    LaunchedEffect(speechState.captureFinishSeq) {
+        if (speechState.captureFinishSeq > 0L) {
+            VyaparHaptics.voiceComplete(view)
+        }
+    }
+    LaunchedEffect(speechState.captureErrorSeq) {
+        if (speechState.captureErrorSeq > 0L) {
+            VyaparHaptics.voiceReject(view)
+        }
+    }
+    LaunchedEffect(speechState.wakeWordTriggeredAt) {
+        if (speechState.wakeWordTriggeredAt > 0L) {
+            VyaparHaptics.voiceStart(view)
+        }
+    }
+    LaunchedEffect(voiceSaveState?.id, voiceSaveState?.status) {
+        when (voiceSaveState?.status) {
+            VoiceDraftSyncStatus.SAVED,
+            VoiceDraftSyncStatus.WAITING_TO_SYNC -> VyaparHaptics.voiceComplete(view)
+            VoiceDraftSyncStatus.RETRY -> VyaparHaptics.voiceReject(view)
+            null -> Unit
+        }
+    }
+    LaunchedEffect(voiceError) {
+        if (!voiceError.isNullOrBlank()) {
+            VyaparHaptics.voiceReject(view)
+        }
     }
 
     // Real-time Android network connectivity monitor for Offline Sync Queue
@@ -819,9 +866,10 @@ private fun VyaparSessionApp(
                                             onOpenEodBriefing = { showEodBriefingSheet = true },
                                             onOpenOcenSimulator = { showOcenSimulatorSheet = true },
                                             onConfirmJarvisAction = { viewModel.confirmJarvisPendingAction() },
-                                            onConfirmEditableDraft = { name, price, qty ->
+                                            onConfirmEditableDraft = { name, regionalName, price, qty ->
                                                 viewModel.confirmEditableVoiceDraft(
                                                     itemName = name,
+                                                    regionalName = regionalName,
                                                     priceInr = price,
                                                     quantity = qty
                                                 )
