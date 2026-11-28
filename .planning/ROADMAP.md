@@ -22,6 +22,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 - [x] **Phase 4: Prove the cross-device workflow**
 - [x] **Phase 4.1: Repair and verify Android voice**
 - [ ] **Phase 5: Polish and rehearse**
+- [ ] **Phase 5.1: Cloud deployment & Vercel serverless integration**
 - [ ] **Phase 6: Freeze and submit**
 - [ ] **Phase 7: Final-year pilot**
 - [ ] **Phase 8: Production and partner integrations**

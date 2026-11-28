@@ -1,9 +1,9 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 05
-current_phase_name: Polish and rehearse
-status: in_progress
-stopped_at: Phase 4.1 complete; Phase 5 stage rehearsal plan generated
+current_phase: "05.1"
+current_phase_name: Cloud deployment & Vercel serverless integration
+status: ready
+stopped_at: Phase 5.1 EGM & GSD plan formulated for user review
 last_updated: "2026-11-28T18:05:00.000Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 4.1 verified and closed; Phase 5 rehearsal plan ready

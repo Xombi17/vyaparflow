@@ -30,3 +30,9 @@ coverage/
 .venv/
 __pycache__/
 .pytest_cache/
+.vercel
+.env*
+
+# Vercel
+.vercel
+*.egg-info
