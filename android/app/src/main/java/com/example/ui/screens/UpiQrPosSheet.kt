@@ -120,19 +120,23 @@ fun UpiQrPosSheet(
     val shopNameShort = profile.shopName.trim().ifBlank { "VyaparFlow Store" }.take(24)
 
     val upiUri = remember(safeUpiVpa, shopNameShort, amountValue) {
-        // NPCI specification requires literal '@' in 'pa' parameter; percent-encoding as %40 causes UPI apps to fail.
-        // Alphanumeric payee name, transaction note (tn), and transaction reference (tr) are required for valid intent links.
+        // Universal NPCI UPI specification compliant across BHIM, Google Pay, PhonePe, and Paytm:
+        // - Raw '@' in 'pa' (avoiding %40)
+        // - Alphanumeric 'pn' (clean payee name without apostrophes)
+        // - 'cu=INR' standard currency
+        // - 'am' with 2 decimal digits
+        // - 'tn' transaction note
+        // Note: 'tr' (Transaction Reference) is omitted for P2P/direct intents because BHIM strictly
+        // requires merchant digital signatures (sign) if 'tr' is present.
         val cleanVpa = safeUpiVpa.trim()
         val cleanShopName = shopNameShort.replace(Regex("[^a-zA-Z0-9 ]"), "").trim().ifBlank { "Vyapar Store" }
-        val trId = "VF" + System.currentTimeMillis().toString().takeLast(10)
         val builder = StringBuilder("upi://pay?pa=").append(cleanVpa)
             .append("&pn=").append(Uri.encode(cleanShopName))
-            .append("&tn=").append(Uri.encode("Payment to $cleanShopName"))
-            .append("&tr=").append(trId)
             .append("&cu=INR")
         if (amountValue > 0.0) {
             builder.append("&am=").append(String.format(Locale.US, "%.2f", amountValue))
         }
+        builder.append("&tn=").append(Uri.encode("Payment to $cleanShopName"))
         builder.toString()
     }
 
