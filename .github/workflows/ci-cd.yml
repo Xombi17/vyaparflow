@@ -103,15 +103,10 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
 
-      - name: Run Android unit tests
+      - name: Build Debug APK & Run Unit Tests
         run: |
           cd android
-          ./gradlew :app:testDebugUnitTest --no-daemon
-
-      - name: Assemble Debug APK (Signed with Firebase-registered debug key)
-        run: |
-          cd android
-          ./gradlew :app:assembleDebug --no-daemon
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

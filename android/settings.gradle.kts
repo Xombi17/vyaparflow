@@ -19,6 +19,8 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
+    // Fallback repo mirror for Robolectric & common artifacts to avoid Maven Central 429 throttling
+    maven { url = java.net.URI("https://plugins.gradle.org/m2/") }
   }
 }
 
