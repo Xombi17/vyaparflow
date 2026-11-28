@@ -72,6 +72,12 @@ Update the assignment table whenever the next action, owner, dependency, or stat
 - **29 November 2026 IST** · Updated the iOS branch against `main` at `a929f54` and imported the mobile low-stock changes from Shreyesh's `5c0f174`. Catalog and voice use the Android threshold contract, with a default of five.
 - **29 November 2026 IST** · Imported Shreyesh's iOS UI refresh from `0a6c3e3` into draft PR #5. Typecheck and iOS export pass with the web palette and Inter Tight. Shreyesh's env handoff at `bb16a3b` reports a populated local env. Firebase CLI confirmed the existing `com.vyaparflow.app` registration and its OAuth client match the integration environment. Expo configuration checks passed for the callback and shared database. Next owner is Varad for Apple signing, then Shreyesh for iPhone visual QA, Google sign-in, and a Firestore round trip.
 - **29 November 2026 IST** · Integrated `shreysh` at `bb16a3b` in PR #5, including the Lenis scrolling and short-viewport hero changes from `7225b49`. The Next.js production build passed, and Obscura confirmed the Features anchor scrolls at 1280×720. Shreyesh owns follow-up visual QA at higher display scaling.
+- **29 November 2026 IST** · Completed iOS Firebase integration & configuration alignment for `com.vyaparflow.app`:
+  1. Confirmed Firebase iOS App ID `1:857497162339:ios:9f2ce949e7c1c2626e9e56` in project `gen-lang-client-0893130868`.
+  2. Confirmed dedicated iOS OAuth Client `857497162339-h6uubkh9j9t513os001ch6dj45utroh5.apps.googleusercontent.com` and reversed scheme `com.googleusercontent.apps.857497162339-h6uubkh9j9t513os001ch6dj45utroh5`.
+  3. Extracted `mobile/GoogleService-Info.plist` via Firebase CLI SDK config and linked it in `mobile/app.json` (`ios.googleServicesFile`).
+  4. Corrected `mobile/.env` and `mobile/.env.example` where the Web App ID had mistakenly been used instead of the iOS App ID.
+  5. Verified clean Expo iOS bundle export (`npx expo export --platform ios`) with 0 errors across 1141 modules. Next step: EAS / Xcode native archive build for TestFlight device QA.
 
 ## WEB-01 frontend → backend findings (from Shreyesh)
 
