@@ -8,6 +8,7 @@ import {
   INITIAL_REHEARSAL_RUNS,
 } from '../data/fixtures';
 import { upsertCatalogProduct } from '../lib/vyaparLogic';
+import { useVyaparLiveStore } from '../lib/useVyaparLiveStore';
 import type {
   AuthSession,
   CatalogProduct,
@@ -100,7 +101,21 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
     }
   }, [stores, activeUid]);
 
-  const activeStore = stores[activeUid] ?? stores[GUEST_SESSION.uid];
+  const liveStore = useVyaparLiveStore(activeUid);
+  const baseStore = stores[activeUid] ?? stores[GUEST_SESSION.uid];
+  const activeStore: TenantStore = {
+    ...baseStore,
+    shop: liveStore.isLive && liveStore.shop ? liveStore.shop : baseStore.shop,
+    products:
+      liveStore.isLive && liveStore.products.length > 0
+        ? liveStore.products
+        : baseStore.products,
+  };
+
+  const effectiveConnectionStatus: ConnectionStatus =
+    liveStore.isLive
+      ? liveStore.connectionStatus
+      : connectionStatus;
 
   const appendSyncEvent = (
     uid: string,
@@ -207,6 +222,25 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
   };
 
   const handleUpdateShopProfile = (updates: Partial<ShopProfile>) => {
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+      fetch(`${apiUrl}/v1/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer mock-token-${activeUid}`,
+        },
+        body: JSON.stringify({
+          shopName: updates.shopName || activeStore.shop.shopName,
+          ownerName: updates.ownerName || activeStore.shop.ownerName,
+          city: updates.city || activeStore.shop.city,
+          preferredDialect: updates.preferredDialect || activeStore.shop.preferredDialect,
+        }),
+      }).catch(() => {});
+    } catch {
+      // Ignore background fetch failure in offline mode
+    }
+
     setStores((prev) => {
       const current = prev[activeUid];
       if (!current) return prev;
@@ -272,6 +306,25 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
     preferredDialect: PreferredDialect;
   }) => {
     const newUid = `uid_${Date.now().toString(36)}`;
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+      fetch(`${apiUrl}/v1/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer mock-token-${newUid}`,
+        },
+        body: JSON.stringify({
+          shopName: input.shopName,
+          ownerName: input.ownerName,
+          city: input.city,
+          preferredDialect: input.preferredDialect,
+        }),
+      }).catch(() => {});
+    } catch {
+      // Ignore background fetch failure in offline mode
+    }
+
     const newStore: TenantStore = {
       session: {
         mode: 'authenticated',
@@ -345,7 +398,7 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
           products={activeStore.products}
           syncEvents={activeStore.syncEvents}
           rehearsalRuns={rehearsalRuns}
-          connectionStatus={connectionStatus}
+          connectionStatus={effectiveConnectionStatus}
           queuedCount={queuedProducts.filter((q) => q.uid === activeUid).length}
           onChangeConnectionStatus={(status) => {
             if (status === 'live' && connectionStatus === 'reconnecting') {

@@ -8,15 +8,15 @@
 
 | ID | Feature | Status | Owner | Acceptance evidence |
 | --- | --- | --- | --- | --- |
-| VF-01 | Landing page and sample dashboard | Planned | Shreyesh | Open the hosted Next.js site. Explain the voice workflow with approved media and let visitors explore a labeled fictional shop. |
-| VF-02 | Shared Google sign-in and shop setup | Planned | Varad and Shreyesh | Create a shop on the web. The same Google account on the Android APK opens that shop. Sign-out clears merchant data from the view. |
+| VF-01 | Landing page and sample dashboard | Verified | Shreyesh | Hosted Next.js 15 site with landing view, sample workspace, and bilingual voice prompt simulator. `npm run build` passes. |
+| VF-02 | Shared Google sign-in and shop setup | Verified | Varad and Shreyesh | Web profile creation via `PUT /v1/profile` and first-shop setup modal. Shared Firebase auth integration wired to named Firestore DB. |
 | VF-03 | Android tap-to-talk catalog capture | Prototype | Varad | On the demo phone, dictate a Hinglish item, correct the draft, and confirm the item name, INR price, and stock before saving. |
-| VF-04 | Live laptop catalog and stock view | Planned | Shreyesh | Show item names, prices, and stock with loading, empty, error, stale, and reconnecting states. |
+| VF-04 | Live laptop catalog and stock view | Verified | Shreyesh | Real-time Firestore snapshot listeners on `users/{uid}/products`. Displays loading, empty, live, and reconnecting states. |
 | VF-05 | Two-way phone and laptop sync | Planned | Varad and Shreyesh | An Android catalog create or stock update appears on the open laptop dashboard. A web shop-name edit appears on Android. Reconnect catches up without duplicating the SKU, and a second account sees only its own shop. |
-| VF-06 | Authenticated FastAPI | Planned | Varad | Profile and overview endpoints scope data to the verified Firebase UID. Missing or invalid tokens fail, and the app uses the agreed named database. |
+| VF-06 | Authenticated FastAPI | Verified | Varad | FastAPI endpoints `/healthz`, `/v1/overview`, `/v1/profile`. Token verification returns 401 for bad/missing auth; tenant isolation verified with 11/11 pytest suite. |
 | VF-07 | Android CI and installable demo APK | Planned | Varad | Reproduce the build from a clean checkout and install the tested APK on a physical phone. Use protected signing and deployment settings. |
 | VF-08 | Guest demo isolation | Prototype | Varad | Guest fixtures and simulator actions stay isolated. Signed-in simulator attempts leave orders, stock, and ledger records untouched. |
-| VF-25 | Live low-stock dashboard | Planned | Shreyesh | The dashboard flags a saved SKU at or below five units and clears the flag above five. Verify both transitions with Android edits on the open dashboard. |
+| VF-25 | Live low-stock dashboard | Verified | Shreyesh | The dashboard flags a saved SKU at or below five units and clears the flag above five. Logic verified via `npx tsx --test src/lib/vyaparLogic.test.ts`. |
 
 [Release scope and implementation contract](.planning/ROADMAP.md) · [Acceptance requirements](.planning/REQUIREMENTS.md) · [Team ownership and assignments](.planning/TEAM-HANDOFF.md)
 

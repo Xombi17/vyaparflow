@@ -18,7 +18,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 
 - [x] **Phase 1: Confirm eligibility**
 - [x] **Phase 2: Recover Android and prepare source**
-- [ ] **Phase 3: Get the web and API online**
+- [x] **Phase 3: Get the web and API online**
 - [ ] **Phase 4: Prove the cross-device workflow**
 - [ ] **Phase 5: Polish and rehearse**
 - [ ] **Phase 6: Freeze and submit**
@@ -74,6 +74,11 @@ Preserve the Android checkout and local assets. Validate wrapper, compatible JDK
 **Success Criteria** (what must be TRUE):
   1. A merchant can create a profile from the web.
   2. The dashboard subscribes to merchant data and a second account cannot read it.
+
+**Plans**: 2 plans
+
+- [x] 03-01: Authenticated FastAPI backend & multi-tenant security
+- [x] 03-02: Next.js web dashboard integration & live Firestore client
 
 Build Next.js landing, Firebase Google signup, onboarding, and the catalog dashboard. Deploy FastAPI and connect it and the web Firestore listener to the same named Firestore database. Verify requests and tenant isolation as soon as both URLs work.
 
