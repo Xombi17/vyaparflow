@@ -35,11 +35,13 @@ vyaparflow/
   backend/
 ```
 
-The [public monorepo](https://github.com/Xombi17/vyaparflow) hosts the website, backend, planning, and self-contained submission branch. Public `main` contains Android source imported in baseline commit `d8cb888` from the [private Android repository](https://github.com/Xombi17/vyapar-flow-android) at `9f64270`.
+The [public monorepo](https://github.com/Xombi17/vyaparflow) hosts the website, backend, planning, and self-contained submission branch.
 
-The Android repository is the primary source for Android development. Import reviewed Android commits into the self-contained monorepo and record the source revision in the handoff. Port Android fixes made in the monorepo back to the Android repository. This is a coordinated Git workflow.
-
-The local `codex/android-submodule` integration branch has the private repository checked out at `android/`. Its local Android `main` tracks the Android GitHub remote. A pull inside `android/` updates the working copy. A separate monorepo commit records the updated Android revision. Teammates and CI need private repository access to initialize that branch. Sync reviewed changes back into the self-contained public snapshot for submission.
+### Android Development Workflow (Google AI Studio)
+- All Android application feature development, UI screens, and voice interaction flows are handed to and developed in **Google AI Studio**.
+- Google AI Studio iterates on the Android app and produces exportable code/ZIP updates.
+- Varad reviews exported diffs outside the repository, imports the application changes into `android/`, verifies compilation using the local Gradle toolchain (`./gradlew assembleDebug testDebugUnitTest`), handles Firebase provisioning/keys, and validates physical phone behavior.
+- Real Firebase secrets, private credentials, and signing keys are never placed into AI Studio prompts or exported code.
 
 ## Product expansion
 
