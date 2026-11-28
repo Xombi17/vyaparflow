@@ -2,5 +2,19 @@
   "firestore": {
     "database": "ai-studio-android-vyaparfl-78216382-6c7a-45c2-aeaa-cec33e548d4e",
     "rules": "firestore.rules"
+  },
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "VyaparFlow",
+        "supportEmail": "varadaj47@gmail.com",
+        "authorizedRedirectUris": [
+          "https://gen-lang-client-0893130868.firebaseapp.com/__/auth/handler",
+          "http://localhost"
+        ]
+      }
+    }
   }
 }
+
+
