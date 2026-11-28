@@ -104,6 +104,9 @@ jobs:
         run: chmod +x android/gradlew
 
       - name: Build Debug APK & Run Unit Tests
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: "1.0.${{ github.run_number }}"
         run: |
           cd android
           ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon --stacktrace
