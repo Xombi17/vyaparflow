@@ -139,14 +139,15 @@ class OnDeviceVyaparAgent {
     )
 
     private val hindiSpeechWords = mapOf(
-        "जोड़ो" to "add", "जोड़ें" to "add", "डालो" to "add",
+        "जोड़ो" to "add", "जोड़ें" to "add", "डालो" to "add", "एड" to "add",
         "उधार" to "udhaar", "उधारी" to "udhaar",
         "बेचा" to "becha", "बेची" to "bechi", "बिक्री" to "sale", "सेल" to "sale",
         "प्रोडक्ट" to "product", "कैटलॉग" to "catalog", "खोलो" to "kholo",
         "क्यूआर" to "qr", "कोड" to "code",
         "दाम" to "daam", "कीमत" to "keemat", "स्टॉक" to "stock",
         "रुपये" to "rupaye", "रुपए" to "rupaye", "रुपया" to "rupaya",
-        "पीस" to "piece", "नग" to "piece",
+        "पीस" to "piece", "नग" to "piece", "एट" to "at", "रीच" to "each", "ईच" to "each",
+        "कॉटन" to "cotton", "कुर्तस" to "kurta", "कुर्ता" to "kurta", "कुर्ते" to "kurta",
         "एक" to "ek", "दो" to "two", "तीन" to "teen", "चार" to "chaar",
         "पाँच" to "paanch", "पांच" to "paanch", "छह" to "chhe", "सात" to "saat",
         "आठ" to "aath", "नौ" to "nau", "दस" to "das", "पंद्रह" to "pandrah",
