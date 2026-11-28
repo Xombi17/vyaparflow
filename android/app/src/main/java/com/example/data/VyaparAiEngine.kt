@@ -524,6 +524,7 @@ class VyaparAiEngine(
                 appendLine("For a question about a customer's payment, use PAYMENT_STATUS and extract the customer name and any explicit rupee amount. The app must read Khata to answer.")
                 appendLine("For Udhaar or credit status questions, answer ONLY regarding pending Udhaar and debtor counts. Do NOT mention sales, profit, or inventory unless specifically asked.")
                 appendLine("For a recognized action, keep its action type even when details are missing. Omit unknown fields. For ADD_PRODUCT use quantity for stock and priceInr for the per-item price, even if speech recognition repeats a word before the price.")
+                appendLine("If the user asks to generate, create, open, or show a QR code or payment code (e.g., 'QR banao', 'QR code', 'ki or gud', or collecting payment for Udhaar via QR), ALWAYS return actionType 'OPEN_UPI_QR' with the extracted partyName and amountInr. NEVER return ADD_UDHAAR for QR code requests.")
                 appendLine("For UPDATE_STOCK use either absoluteStock or stockDelta. For an order mutation include the actual order number and requested status. Keep replies under two short sentences.")
                 if (orders.isNotEmpty()) appendLine("Order references: ${orders.take(12).joinToString { it.orderNumber }}")
             }

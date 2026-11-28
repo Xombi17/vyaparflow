@@ -63,6 +63,7 @@ object VyaparSemanticNormalizer {
         "रुपये" to "rupaye", "रुपए" to "rupaye", "रुपया" to "rupaye", "रू" to "rupaye", "रु" to "rupaye", "rs" to "rupaye", "rupees" to "rupaye", "rupee" to "rupaye",
         // Tools & Services
         "क्यूआर" to "qr", "क्युआर" to "qr", "qr" to "qr", "कोड" to "code", "code" to "code",
+        "गुड़" to "code", "गॉड" to "code",
         // Ledger & Finance
         "उधार" to "udhaar", "उधारी" to "udhaar", "udhar" to "udhaar", "udhaar" to "udhaar",
         "जमा" to "settled", "चुक्ता" to "settled", "दे दिए" to "settled",
@@ -118,6 +119,19 @@ object VyaparSemanticNormalizer {
             digitConverted.append(devanagariNumerals[c] ?: c)
         }
         text = digitConverted.toString()
+
+        // 1b. Pre-normalize common phonetic misrecognitions of "QR code" and spoken numbers
+        text = text
+            // "ki ओर गुड़", "की ओर गुड़", "ki or gud", "key or good", "ki or code", "की ओर कोड", "की और कोड"
+            .replace(Regex("""(?i)\b(?:ki|key|की|कि)\s+(?:or|ore|ओर|और)\s*(?:gud|good|गुड़|गॉड|कोड|code)?\b"""), "qr code")
+            // "क्युआर्", "क्यु आर", "क्यू आर", "कीआर", "किआर"
+            .replace(Regex("""(?i)\b(?:क्युआर्|क्यु\s*आर|क्यू\s*आर|कीआर|किआर)\s*(?:कोड|code|गुड़)?\b"""), "qr code")
+            // Spoken English compound hundreds: "eight fifty" -> 850, "seven fifty" -> 750, etc.
+            .replace(Regex("""(?i)\b(one|two|three|four|five|six|seven|eight|nine)\s+(fifty|twenty|thirty|forty|sixty|seventy|eighty|ninety)\b""")) { mr ->
+                val hundreds = spokenUnits[mr.groupValues[1].lowercase(Locale.ROOT)] ?: 0
+                val tens = spokenUnits[mr.groupValues[2].lowercase(Locale.ROOT)] ?: 0
+                (hundreds * 100 + tens).toString()
+            }
 
         // 2. Expand known spoken Hindi words / transliterated loanwords
         val tokens = text.split(Regex("\\s+"))
@@ -182,6 +196,8 @@ object VyaparSemanticNormalizer {
     fun extractPartyName(rawText: String): String {
         val clean = rawText.trim()
         val patterns = listOf(
+            // "Sharma ji ke udhaar ka QR", "शर्मा जी के उधार का क्यूआर"
+            Regex("""\b([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,2}(?:\s+ji|\s+jee|\s+जी)?)\s+(?:ke\s+udhaar|के\s+उधार|ka\s+udhaar|का\s+उधार)\s+(?:ka|ki|के|का|की)?\s*(?:qr|क्यूआर|code|कोड)?""", RegexOption.IGNORE_CASE),
             // "Sharma ji ke naam ka...", "शर्मा जी के नाम का..."
             Regex("""\b([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,2}(?:\s+ji|\s+jee|\s+जी)?)\s+(?:ke\s+naam(?:\s+ka)?|के\s+नाम(?:\s+का)?|chya\s+navavar|ka|ki|ke\s+liye|के\s+लिए|sathi)\b""", RegexOption.IGNORE_CASE),
             // "QR code for Sharma ji", "QR for Verma"
@@ -226,13 +242,15 @@ object VyaparSemanticNormalizer {
      */
     fun isQrIntent(normalized: String): Boolean {
         val lower = normalized.lowercase(Locale.ROOT)
-        val hasQrWord = lower.contains("qr") || lower.contains("upi") || lower.contains("क्यूआर") || lower.contains("क्युआर") || lower.contains("scanner")
+        val hasQrWord = lower.contains("qr") || lower.contains("upi") || lower.contains("क्यूआर") ||
+            lower.contains("क्युआर") || lower.contains("scanner") || lower.contains("ki or") ||
+            lower.contains("की ओर") || lower.contains("की और") || lower.contains("गुड़")
         if (!hasQrWord) return false
 
         val actionMarkers = listOf(
             "banao", "banayein", "banaiye", "bana", "generate", "create", "make",
             "kholo", "open", "show", "dikhao", "display", "ka qr", "ke naam", "ke liye", "sathi",
-            "rupaye", "rupees", "rs", "counter", "pos", "code"
+            "rupaye", "rupees", "rs", "counter", "pos", "code", "udhaar", "udhar", "hisab", "payment"
         )
         return actionMarkers.any { lower.contains(it) } || lower.trim().matches(Regex("""^(?:show\s+)?(?:upi\s+)?qr(?:\s+code)?$"""))
     }

@@ -2,8 +2,14 @@ package com.example.ui.screens
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -295,6 +301,47 @@ fun UpiQrPosSheet(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             )
+
+                            // Quick Bank Handle Suffix Chips
+                            val bankSuffixes = listOf("@okhdfcbank", "@okaxis", "@oksbi", "@okicici", "@ybl", "@paytm", "@ibl")
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Tap to apply your bank suffix:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    bankSuffixes.forEach { suffix ->
+                                        FilterChip(
+                                            selected = upiInputText.endsWith(suffix),
+                                            onClick = {
+                                                val prefix = if (upiInputText.contains("@")) {
+                                                    upiInputText.substringBefore("@")
+                                                } else {
+                                                    upiInputText.ifBlank { "9082158583" }
+                                                }
+                                                upiInputText = "$prefix$suffix"
+                                            },
+                                            label = { Text(suffix, style = MaterialTheme.typography.labelSmall) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (upiInputText.endsWith("@upi")) {
+                                Text(
+                                    text = "⚠️ Note: '@upi' only works if specifically registered in NPCI BHIM app. For Google Pay use @okhdfcbank / @okaxis, for PhonePe use @ybl, for Paytm use @paytm.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFFFB300),
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End,
@@ -411,7 +458,7 @@ fun UpiQrPosSheet(
                 OutlinedButton(
                     onClick = {
                         VyaparHaptics.tap(view)
-                        shareUpiLink(context, shopNameShort, safeUpiVpa, amountValue, upiUri)
+                        shareUpiQrCard(context, shopNameShort, safeUpiVpa, amountValue, upiUri, qrMatrix)
                     },
                     enabled = amountValue > 0.0,
                     shape = RoundedCornerShape(14.dp),
@@ -422,7 +469,7 @@ fun UpiQrPosSheet(
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Share")
+                    Text("Share QR")
                 }
 
                 Button(
@@ -455,28 +502,129 @@ fun UpiQrPosSheet(
     }
 }
 
-private fun shareUpiLink(
+/**
+ * Generates an exportable high-contrast QR code image with clean white quiet zones,
+ * shop branding, amount in INR, and UPI ID.
+ */
+private fun generateQrBitmap(
+    qrMatrix: Array<BooleanArray>,
+    shopName: String,
+    amountInr: Double,
+    upiVpa: String
+): Bitmap {
+    val qrDim = qrMatrix.size
+    val moduleSize = 16
+    val quietZone = 40
+    val qrPixelSize = qrDim * moduleSize
+    val totalWidth = qrPixelSize + quietZone * 2
+    val headerHeight = 110
+    val footerHeight = 150
+    val totalHeight = qrPixelSize + quietZone * 2 + headerHeight + footerHeight
+
+    val bitmap = Bitmap.createBitmap(totalWidth, totalHeight, Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(bitmap)
+    canvas.drawColor(android.graphics.Color.WHITE)
+
+    val paint = Paint().apply { isAntiAlias = true }
+
+    // Header: Shop Name
+    paint.color = android.graphics.Color.parseColor("#0E221D")
+    paint.textSize = 28f
+    paint.isFakeBoldText = true
+    paint.textAlign = Paint.Align.CENTER
+    canvas.drawText(shopName.take(24).uppercase(Locale.ROOT), totalWidth / 2f, 55f, paint)
+
+    // Subheader
+    paint.color = android.graphics.Color.parseColor("#1B5E20")
+    paint.textSize = 17f
+    paint.isFakeBoldText = false
+    canvas.drawText("SCAN & PAY VIA ANY UPI APP", totalWidth / 2f, 85f, paint)
+
+    // QR Modules
+    val qrTop = headerHeight + quietZone.toFloat()
+    val qrLeft = quietZone.toFloat()
+    paint.color = android.graphics.Color.parseColor("#0E221D")
+    for (r in 0 until qrDim) {
+        for (c in 0 until qrDim) {
+            if (qrMatrix[r][c]) {
+                canvas.drawRect(
+                    qrLeft + c * moduleSize,
+                    qrTop + r * moduleSize,
+                    qrLeft + (c + 1) * moduleSize,
+                    qrTop + (r + 1) * moduleSize,
+                    paint
+                )
+            }
+        }
+    }
+
+    // Footer: Amount
+    val footerTop = qrTop + qrPixelSize + quietZone
+    if (amountInr > 0.0) {
+        paint.color = android.graphics.Color.parseColor("#0E221D")
+        paint.textSize = 38f
+        paint.isFakeBoldText = true
+        canvas.drawText(GstInvoicePdfGenerator.formatInr(amountInr), totalWidth / 2f, footerTop + 45f, paint)
+    }
+
+    // UPI ID
+    paint.color = android.graphics.Color.parseColor("#333333")
+    paint.textSize = 20f
+    paint.isFakeBoldText = false
+    canvas.drawText("UPI ID: $upiVpa", totalWidth / 2f, footerTop + 85f, paint)
+
+    // Branding / Verified
+    paint.color = android.graphics.Color.parseColor("#777777")
+    paint.textSize = 15f
+    canvas.drawText("VyaparFlow Voice OS • Instant Bank Settlement", totalWidth / 2f, footerTop + 120f, paint)
+
+    return bitmap
+}
+
+private fun shareUpiQrCard(
     context: Context,
     shopName: String,
     upiVpa: String,
     amountInr: Double,
-    upiUri: String
+    upiUri: String,
+    qrMatrix: Array<BooleanArray>
 ) {
     val msg = buildString {
         append("Namaste! Please pay ")
-        append(GstInvoicePdfGenerator.formatInr(amountInr))
-        append(" to ")
-        append(shopName)
-        append(".\nUPI ID: ")
-        append(upiVpa)
-        append("\nTap to pay: ")
-        append(upiUri)
+        if (amountInr > 0.0) append(GstInvoicePdfGenerator.formatInr(amountInr)).append(" ")
+        append("to ").append(shopName)
+        append(".\nUPI ID: ").append(upiVpa)
+        append("\nTap to pay: ").append(upiUri)
     }
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, msg)
+
+    try {
+        val qrDir = File(context.cacheDir, "qr").apply { mkdirs() }
+        val qrFile = File(qrDir, "upi_qr_${System.currentTimeMillis()}.png")
+        val bitmap = generateQrBitmap(qrMatrix, shopName, amountInr, upiVpa)
+        FileOutputStream(qrFile).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", qrFile)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, msg)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share UPI QR Code").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
+    } catch (e: Exception) {
+        val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, msg)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(fallbackIntent, "Share UPI Payment Link").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
     }
-    context.startActivity(Intent.createChooser(intent, "Share UPI Payment Link"))
 }
 
 /**

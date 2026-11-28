@@ -321,6 +321,73 @@ class OnDeviceVyaparAgent {
             )
         }
 
+        // 4b2. UPI QR POS Launcher & Code Generator (High Priority: intercepts before Add Udhaar/Sale)
+        val semanticQr = com.example.voice.VyaparSemanticNormalizer.interpret(raw, dialect, JarvisConversationState(), emptyList(), emptyList(), ledger)
+        if (semanticQr != null && semanticQr.actionType == VoiceActionType.OPEN_UPI_QR || isQrCodeIntent(lower)) {
+            val extractedAmt = semanticQr?.amountInr?.takeIf { it > 0 } ?: extractPriceInr(lower) ?: extractFirstNumber(lower)
+            val party = semanticQr?.partyName?.takeIf { it.isNotBlank() } ?: extractPartyNameForQr(raw)
+            val pendingFromParty = if (extractedAmt == null && party.isNotBlank()) {
+                ledger.firstOrNull {
+                    it.entryType == "UDHAAR_GIVEN" && !it.settled &&
+                        com.example.voice.VyaparSemanticNormalizer.matchesPartyName(party, it.partyName)
+                }?.amountInr
+            } else null
+            val amount = extractedAmt ?: pendingFromParty ?: 0.0
+            val ms = elapsedMs(startedNs)
+            val reply = when {
+                party.isNotBlank() && amount > 0 -> localized(
+                    dialect,
+                    hi = "$party ke naam ${amount.toInt()} rupaye ka UPI QR code bana diya hai. Customer ko scan karne bolein.",
+                    mr = "$party sathi ${amount.toInt()} rupayancha UPI QR code tayar aahe.",
+                    ta = "$party ku ${amount.toInt()} roobai UPI QR code thayaar.",
+                    en = "Generated ₹${amount.toInt()} UPI QR code for $party. Ready for them to scan."
+                )
+                party.isNotBlank() -> localized(
+                    dialect,
+                    hi = "$party ke naam ka UPI QR code bana diya hai. Scan karke payment lene ke liye ready hai.",
+                    mr = "$party chya navacha UPI QR code tayar aahe.",
+                    ta = "$party peyaril UPI QR code thayaar.",
+                    en = "Generated UPI QR code for $party. Ready to receive payment."
+                )
+                amount > 0 -> localized(
+                    dialect,
+                    hi = "${amount.toInt()} rupaye ka UPI QR code bana diya hai. Customer ko scan karne bolein.",
+                    mr = "${amount.toInt()} rupayancha UPI QR code ughadat aahe.",
+                    ta = "${amount.toInt()} roobai UPI QR code thiraikiren.",
+                    en = "Opening UPI QR code for ₹${amount.toInt()}. Ask customer to scan and pay."
+                )
+                else -> localized(
+                    dialect,
+                    hi = "UPI QR Counter POS khol raha hoon. Customer ko scan karne bolein.",
+                    mr = "UPI QR Counter POS ughadat aahe.",
+                    ta = "UPI QR Counter POS thiraikiren.",
+                    en = "Opening your live Bharat UPI QR Counter POS."
+                )
+            }
+            return EdgeTurnOutcome(
+                handled = true,
+                result = VoiceCommandResult(
+                    actionType = VoiceActionType.OPEN_UPI_QR,
+                    spokenReply = reply,
+                    summaryTitle = if (party.isNotBlank()) "UPI QR for $party" else "Opened UPI QR POS",
+                    summaryDetail = if (amount > 0 && party.isNotBlank()) {
+                        "Pre-filled QR for ${GstInvoicePdfGenerator.formatInr(amount)} ($party)"
+                    } else if (amount > 0) {
+                        "Pre-filled QR for ${GstInvoicePdfGenerator.formatInr(amount)}"
+                    } else if (party.isNotBlank()) {
+                        "UPI QR generated for $party"
+                    } else {
+                        "Ready to accept counter UPI payment"
+                    },
+                    amountInr = amount,
+                    partyName = party,
+                    engineBadge = "ON-DEVICE",
+                    latencyMs = ms,
+                    targetTabIndex = 0
+                )
+            )
+        }
+
         // 4c. Add Product to Catalog (Full Jarvis Multi-Turn & Vernacular/Hinglish single-shot!)
         if (isAddProductIntent(lower)) {
             val draft = extractProductDraftFromUtterance(raw, lower, dialect)
@@ -1262,72 +1329,6 @@ class OnDeviceVyaparAgent {
             )
         }
 
-        // UPI QR POS Launcher & Code Generator
-        val semanticQr = com.example.voice.VyaparSemanticNormalizer.interpret(raw, dialect, JarvisConversationState(), emptyList(), emptyList(), ledger)
-        if (semanticQr != null && semanticQr.actionType == VoiceActionType.OPEN_UPI_QR || isQrCodeIntent(lower)) {
-            val extractedAmt = semanticQr?.amountInr?.takeIf { it > 0 } ?: extractPriceInr(lower) ?: extractFirstNumber(lower)
-            val party = semanticQr?.partyName?.takeIf { it.isNotBlank() } ?: extractPartyNameForQr(raw)
-            val pendingFromParty = if (extractedAmt == null && party.isNotBlank()) {
-                ledger.firstOrNull {
-                    it.entryType == "UDHAAR_GIVEN" && !it.settled &&
-                        com.example.voice.VyaparSemanticNormalizer.matchesPartyName(party, it.partyName)
-                }?.amountInr
-            } else null
-            val amount = extractedAmt ?: pendingFromParty ?: 0.0
-            val ms = elapsedMs(startedNs)
-            val reply = when {
-                party.isNotBlank() && amount > 0 -> localized(
-                    dialect,
-                    hi = "$party ke naam ${amount.toInt()} rupaye ka UPI QR code bana diya hai. Customer ko scan karne bolein.",
-                    mr = "$party sathi ${amount.toInt()} rupayancha UPI QR code tayar aahe.",
-                    ta = "$party ku ${amount.toInt()} roobai UPI QR code thayaar.",
-                    en = "Generated ₹${amount.toInt()} UPI QR code for $party. Ready for them to scan."
-                )
-                party.isNotBlank() -> localized(
-                    dialect,
-                    hi = "$party ke naam ka UPI QR code bana diya hai. Scan karke payment lene ke liye ready hai.",
-                    mr = "$party chya navacha UPI QR code tayar aahe.",
-                    ta = "$party peyaril UPI QR code thayaar.",
-                    en = "Generated UPI QR code for $party. Ready to receive payment."
-                )
-                amount > 0 -> localized(
-                    dialect,
-                    hi = "${amount.toInt()} rupaye ka UPI QR code bana diya hai. Customer ko scan karne bolein.",
-                    mr = "${amount.toInt()} rupayancha UPI QR code ughadat aahe.",
-                    ta = "${amount.toInt()} roobai UPI QR code thiraikiren.",
-                    en = "Opening UPI QR code for ₹${amount.toInt()}. Ask customer to scan and pay."
-                )
-                else -> localized(
-                    dialect,
-                    hi = "UPI QR Counter POS khol raha hoon. Customer ko scan karne bolein.",
-                    mr = "UPI QR Counter POS ughadat aahe.",
-                    ta = "UPI QR Counter POS thiraikiren.",
-                    en = "Opening your live Bharat UPI QR Counter POS."
-                )
-            }
-            return EdgeTurnOutcome(
-                handled = true,
-                result = VoiceCommandResult(
-                    actionType = VoiceActionType.OPEN_UPI_QR,
-                    spokenReply = reply,
-                    summaryTitle = if (party.isNotBlank()) "UPI QR for $party" else "Opened UPI QR POS",
-                    summaryDetail = if (amount > 0 && party.isNotBlank()) {
-                        "Pre-filled QR for ${GstInvoicePdfGenerator.formatInr(amount)} ($party)"
-                    } else if (amount > 0) {
-                        "Pre-filled QR for ${GstInvoicePdfGenerator.formatInr(amount)}"
-                    } else if (party.isNotBlank()) {
-                        "UPI QR generated for $party"
-                    } else {
-                        "Ready to accept counter UPI payment"
-                    },
-                    amountInr = amount,
-                    partyName = party,
-                    engineBadge = "ON-DEVICE",
-                    latencyMs = ms
-                )
-            )
-        }
-
         // Direct Tab Navigation ("open catalog", "khata kholo", "orders dikhao")
         val wantsOpen = containsAny(lower, listOf("open ", "go to ", "show ", "kholo", "dikhao", "chalo", "ughada", "thira"))
         if (wantsOpen && !isAddProductIntent(lower)) {
@@ -1365,12 +1366,15 @@ class OnDeviceVyaparAgent {
 
     internal fun isQrCodeIntent(lower: String): Boolean {
         if (com.example.voice.VyaparSemanticNormalizer.isQrIntent(lower)) return true
-        val hasQr = containsAny(lower, listOf("qr", "upi qr", "qr code", "counter qr", "payment qr", "scanner"))
+        val hasQr = containsAny(lower, listOf(
+            "qr", "upi qr", "qr code", "counter qr", "payment qr", "scanner",
+            "ki or", "ki ओर", "की ओर", "की और", "गुड़", "क्युआर्", "क्युआर", "कीआर", "किआर"
+        ))
         if (!hasQr) return false
         val qrActionWords = listOf(
             "banao", "banayein", "banaiye", "bana do", "bana", "generate", "create", "make",
             "kholo", "open", "show", "dikhao", "display", "ka qr", "ke naam", "ke liye", "sathi",
-            "peyaril", "receive", "payment", "rupaye", "rupees", "rs", "₹", "counter", "pos", "code"
+            "peyaril", "receive", "payment", "rupaye", "rupees", "rs", "₹", "counter", "pos", "code", "udhaar", "udhar"
         )
         return containsAny(lower, qrActionWords) || lower.trim().matches(Regex("""^(?:show\s+)?(?:upi\s+)?qr(?:\s+code)?$"""))
     }
@@ -1441,7 +1445,7 @@ class OnDeviceVyaparAgent {
     }
 
     private fun isAddUdhaarIntent(lower: String): Boolean {
-        if (isPaymentStatusQuestion(lower) || isSettleUdhaarIntent(lower) || isUdhaarStatusQuery(lower)) {
+        if (isQrCodeIntent(lower) || isPaymentStatusQuestion(lower) || isSettleUdhaarIntent(lower) || isUdhaarStatusQuery(lower)) {
             return false
         }
         val hasUdhaarWord = containsAny(lower, listOf("udhaar", "udhar", "kadan", "on credit", "credit note", "baaki likh", "baki likh"))

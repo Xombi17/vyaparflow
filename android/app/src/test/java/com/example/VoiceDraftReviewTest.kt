@@ -551,4 +551,44 @@ class VoiceDraftReviewTest {
         // In JVM unit test sandbox without ARM64 JNI
         assertFalse(bridge.hasTextModel())
     }
+
+    @Test
+    fun phoneticMisrecognizedQrIntentDispatchesOpenQr() {
+        val ledger = listOf(
+            LedgerEntry(
+                id = "sharma_udhaar",
+                partyName = "Sharma Ji",
+                entryType = "UDHAAR_GIVEN",
+                amountInr = 850.0,
+                settled = false
+            )
+        )
+        // User's exact spoken transcript from Android Speech-to-Text:
+        val outcome = agent.processTurn(
+            transcript = "eight fifty rupees ke sharma ji ke naam ka ki ओर गुड़ बनाओ",
+            dialect = VoiceDialect.HINDI,
+            currentState = JarvisConversationState(),
+            products = emptyList(),
+            orders = emptyList(),
+            ledger = ledger
+        )
+        val cmd = requireNotNull(outcome.result)
+        assertEquals(VoiceActionType.OPEN_UPI_QR, cmd.actionType)
+        assertEquals(850.0, cmd.amountInr, 0.0)
+        assertTrue(cmd.partyName.contains("Sharma", ignoreCase = true))
+
+        // Also test: "Sharma ji ke udhaar ka QR code banao"
+        val udhaarQrOutcome = agent.processTurn(
+            transcript = "Sharma ji ke udhaar ka QR code banao",
+            dialect = VoiceDialect.HINDI,
+            currentState = JarvisConversationState(),
+            products = emptyList(),
+            orders = emptyList(),
+            ledger = ledger
+        )
+        val udhaarCmd = requireNotNull(udhaarQrOutcome.result)
+        assertEquals(VoiceActionType.OPEN_UPI_QR, udhaarCmd.actionType)
+        assertEquals(850.0, udhaarCmd.amountInr, 0.0)
+        assertTrue(udhaarCmd.partyName.contains("Sharma", ignoreCase = true))
+    }
 }
