@@ -6,6 +6,7 @@ import { Button, Card, Pill, SectionTitle, tap } from '../components/ui';
 import { colors, radius } from '../theme';
 import { useStore } from '../state/store';
 import { formatInr } from '../data/gst';
+import { isLowStock } from '../data/stock';
 import { describeDraft } from '../data/agent';
 import { useVoice } from '../util/voice';
 import { useSheets } from '../state/sheets';
@@ -44,7 +45,7 @@ export function VoiceHomeScreen() {
 
   const sales = ledger.filter((l) => l.entryType === 'SALE').reduce((s, l) => s + l.amountInr, 0);
   const owed = ledger.filter((l) => l.entryType === 'UDHAAR_GIVEN' && !l.settled).reduce((s, l) => s + l.amountInr, 0);
-  const lowStock = products.filter((p) => p.stockQty <= 4).length;
+  const lowStock = products.filter(isLowStock).length;
   const newOrders = orders.filter((o) => o.status === 'NEW').length;
 
   const [wakeOn, setWakeOn] = useState(false);

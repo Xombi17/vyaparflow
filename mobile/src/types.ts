@@ -29,6 +29,7 @@ export interface Product {
   seoDescriptionEn: string;
   seoDescriptionRegional: string;
   photoThumbnailBase64?: string | null;
+  lowStockThreshold?: number;
   ondcPublished: boolean;
   whatsappPublished: boolean;
 }

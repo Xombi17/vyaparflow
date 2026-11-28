@@ -46,7 +46,7 @@ const toProduct = (s: QueryDocumentSnapshot): Product => {
   const d = s.data();
   return {
     id: s.id, skuCode: d.skuCode ?? '', nameEnglish: d.nameEnglish ?? '', nameRegional: d.nameRegional ?? d.nameEnglish ?? '',
-    category: d.category ?? 'General', priceInr: Number(d.priceInr ?? 0), stockQty: Number(d.stockQty ?? 0), unit: d.unit ?? 'piece',
+    category: d.category ?? 'General', priceInr: Number(d.priceInr ?? 0), stockQty: Number(d.stockQty ?? 0), lowStockThreshold: d.lowStockThreshold != null ? Number(d.lowStockThreshold) : undefined, unit: d.unit ?? 'piece',
     variants: d.variants ?? [], hsnCode: d.hsnCode ?? '9999', gstRatePercent: Number(d.gstRatePercent ?? 5),
     seoDescriptionEn: d.seoDescriptionEn ?? '', seoDescriptionRegional: d.seoDescriptionRegional ?? '',
     photoThumbnailBase64: d.photoThumbnailBase64 ?? null, ondcPublished: Boolean(d.ondcPublished), whatsappPublished: Boolean(d.whatsappPublished),

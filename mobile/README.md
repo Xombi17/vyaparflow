@@ -46,7 +46,7 @@ npm run lint          # tsc --noEmit
 npx expo export --platform ios   # verifies the iOS bundle compiles
 ```
 
-For an internal iPhone build, run `eas build --platform ios --profile beta` with Apple signing and a registered test device. The `development` profile targets the iOS simulator. Supply the client configuration through the EAS build environment for cloud builds.
+For an internal iPhone build, link `mobile/` to the team's Expo project with `eas init`. Run `eas env:push preview --path .env`, register the test iPhone with `eas device:create`, then run `eas build --platform ios --profile beta` with Apple signing. The `development` profile targets the iOS simulator.
 
 ## Ship an iOS beta (TestFlight)
 
@@ -54,11 +54,11 @@ This needs credentials only Varad or Shreyesh hold. Do not commit them.
 
 1. Enrol in the Apple Developer Program and create an app in App Store Connect with bundle ID `com.vyaparflow.app` (change `ios.bundleIdentifier` in `app.json` first if the brand ID differs).
 2. `npm i -g eas-cli`, then `eas login` and `eas init` in `mobile/`.
-3. `eas build --platform ios --profile production` (EAS manages signing).
+3. Run `eas env:push production --path .env`, then `eas build --platform ios --profile production` with Apple signing.
 4. `eas submit --platform ios`, then add testers in App Store Connect > TestFlight. Testers install through the TestFlight app via a public link or email invite.
 5. Without a paid Apple account, use `eas build --profile development` for the simulator, or Expo Go for quick demos.
 
-Record the build number and the tester link in `.planning/TEAM-HANDOFF.md`, not in this repo's code.
+Record the build number and QA results in `.planning/TEAM-HANDOFF.md`. Share the tester link through the team's private channel.
 
 ## Status
 
