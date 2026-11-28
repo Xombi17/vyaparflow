@@ -18,6 +18,20 @@ export function useVyaparLiveStore(uid: string | null): LiveStoreState {
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('live');
   const [error, setError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    setIsOnline(navigator.onLine);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (!uid || !isFirebaseConfigured || !db) {
@@ -27,14 +41,31 @@ export function useVyaparLiveStore(uid: string | null): LiveStoreState {
       return;
     }
 
-    setConnectionStatus('loading');
+    if (!isOnline) {
+      setConnectionStatus('reconnecting');
+    } else {
+      setConnectionStatus('loading');
+    }
     setError(null);
+
+    let profileFromCache = false;
+    let productsFromCache = false;
+
+    const updateStatus = (profCached: boolean, prodCached: boolean) => {
+      if (!isOnline || profCached || prodCached) {
+        setConnectionStatus('reconnecting');
+      } else {
+        setConnectionStatus('live');
+      }
+    };
 
     // 1. Listen to Profile changes: /users/{uid}
     const profileRef = doc(db, 'users', uid);
     const unsubProfile = onSnapshot(
       profileRef,
+      { includeMetadataChanges: true },
       (snapshot) => {
+        profileFromCache = snapshot.metadata.fromCache;
         if (snapshot.exists()) {
           const data = snapshot.data();
           setShop({
@@ -49,7 +80,7 @@ export function useVyaparLiveStore(uid: string | null): LiveStoreState {
         } else {
           setShop(null);
         }
-        setConnectionStatus('live');
+        updateStatus(profileFromCache, productsFromCache);
       },
       (err) => {
         console.warn('[useVyaparLiveStore] Profile snapshot error:', err);
@@ -63,7 +94,9 @@ export function useVyaparLiveStore(uid: string | null): LiveStoreState {
     const productsQuery = query(productsRef, orderBy('createdAt', 'desc'));
     const unsubProducts = onSnapshot(
       productsQuery,
+      { includeMetadataChanges: true },
       (snapshot) => {
+        productsFromCache = snapshot.metadata.fromCache;
         const loaded: CatalogProduct[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
           return {
@@ -79,7 +112,7 @@ export function useVyaparLiveStore(uid: string | null): LiveStoreState {
           };
         });
         setProducts(loaded);
-        setConnectionStatus('live');
+        updateStatus(profileFromCache, productsFromCache);
       },
       (err) => {
         console.warn('[useVyaparLiveStore] Catalog snapshot error:', err);
@@ -92,7 +125,7 @@ export function useVyaparLiveStore(uid: string | null): LiveStoreState {
       unsubProfile();
       unsubProducts();
     };
-  }, [uid]);
+  }, [uid, isOnline]);
 
   return {
     shop,

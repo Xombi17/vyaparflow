@@ -2,7 +2,13 @@ import os
 from typing import Dict, Any, Optional
 from fastapi import Header, HTTPException, status
 
-FIREBASE_AUTH_MOCK = os.getenv("FIREBASE_AUTH_MOCK", "false").lower() in ("true", "1", "yes")
+def _is_mock_auth_enabled() -> bool:
+    val = os.getenv("FIREBASE_AUTH_MOCK", "")
+    if val:
+        return val.lower() in ("true", "1", "yes")
+    return bool(globals().get("FIREBASE_AUTH_MOCK", False))
+
+FIREBASE_AUTH_MOCK = _is_mock_auth_enabled()
 
 async def verify_firebase_token(
     authorization: Optional[str] = Header(None, description="Firebase Bearer token")
@@ -36,21 +42,27 @@ async def verify_firebase_token(
         )
 
     # Test / Mock Token Protocol
-    # Tokens matching 'mock-token-<uid>' or 'test-token-<uid>' are accepted when mock is allowed or in testing
-    if token.startswith("mock-token-") or token.startswith("test-token-") or FIREBASE_AUTH_MOCK:
-        uid = token.replace("mock-token-", "").replace("test-token-", "")
-        if not uid or uid in ("invalid", "expired"):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid test token identifier",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        return {"uid": uid, "sub": uid, "email": f"{uid}@example.com", "auth_time": 1732788000}
+    # Tokens matching 'mock-token-<uid>' or 'test-token-<uid>' are accepted ONLY when mock is allowed or in testing
+    if _is_mock_auth_enabled():
+        if token.startswith("mock-token-") or token.startswith("test-token-"):
+            uid = token.replace("mock-token-", "").replace("test-token-", "")
+            if not uid or uid in ("invalid", "expired"):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid test token identifier",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            return {"uid": uid, "sub": uid, "email": f"{uid}@example.com", "auth_time": 1732788000}
 
     # Production Firebase Admin Verification
     try:
         import firebase_admin
         from firebase_admin import auth
+        if not firebase_admin._apps:
+            try:
+                firebase_admin.initialize_app()
+            except Exception:
+                pass
         decoded_token = auth.verify_id_token(token)
         return decoded_token
     except ImportError:

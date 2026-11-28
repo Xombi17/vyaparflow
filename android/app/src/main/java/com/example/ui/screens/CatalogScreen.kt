@@ -600,11 +600,26 @@ private fun ProductSkuCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (isJustAdded || lowStock) {
+            if (isJustAdded || lowStock || product.hasPendingWrites) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (product.hasPendingWrites) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("catalog_pending_sync_badge_${product.id}")
+                        ) {
+                            Text(
+                                text = "Pending Sync",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                     if (isJustAdded) {
                         Surface(color = EmeraldVerified, shape = CircleShape) {
                             Text(

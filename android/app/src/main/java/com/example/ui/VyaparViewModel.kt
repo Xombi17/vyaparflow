@@ -150,8 +150,13 @@ class VyaparViewModel(
     private val repository: VyaparDataSource,
     private val aiEngine: VyaparAiEngine,
     private val currentUserId: String,
-    private val defaultOwnerName: String
+    private val defaultOwnerName: String,
+    val isGuestDemo: Boolean = repository is com.example.data.GuestDemoRepository
 ) : ViewModel() {
+
+    companion object {
+        const val GUEST_ONLY_SIMULATOR_NOTICE = "Demo Lab and simulated order/payment actions are disabled in signed-in merchant mode. Switch to Guest mode to run stage simulations."
+    }
 
     val profileState: StateFlow<UiState<MerchantProfile>> = repository.observeProfile(currentUserId)
         .map<MerchantProfile?, UiState<MerchantProfile>> { profile ->
@@ -1107,7 +1112,13 @@ class VyaparViewModel(
     }
 
     fun confirmJarvisPendingAction() {
-        val draft = _jarvisState.value.pendingDraft ?: return
+        if (_processingVoice.value) return
+        _processingVoice.value = true
+        val draft = _jarvisState.value.pendingDraft
+        if (draft == null) {
+            _processingVoice.value = false
+            return
+        }
         executeConfirmedDraft(draft)
     }
 
@@ -1216,6 +1227,10 @@ class VyaparViewModel(
     fun cancelJarvisSession() {
         _jarvisState.value = JarvisConversationState()
         _statusBanner.value = "Cancelled active voice conversation"
+    }
+
+    internal fun setJarvisStateForTesting(state: JarvisConversationState) {
+        _jarvisState.value = state
     }
 
     fun executeVoiceCommand(transcript: String) {
@@ -1847,6 +1862,18 @@ class VyaparViewModel(
         partyRaw: String,
         amountRaw: Double?
     ) {
+        if (!isGuestDemo) {
+            _statusBanner.value = GUEST_ONLY_SIMULATOR_NOTICE
+            deliverSmartEvent(
+                title = "Guest Mode Required",
+                subtitle = GUEST_ONLY_SIMULATOR_NOTICE,
+                bannerCategory = AlertBannerCategory.PAYMENT,
+                notifCategory = NotificationCategory.SYSTEM,
+                sourceLabel = "External Webhook",
+                voiceScript = GUEST_ONLY_SIMULATOR_NOTICE
+            )
+            return
+        }
         val type = when (typeRaw.lowercase()) {
             "udhaar", "udhaar_clear", "clear_udhaar" -> RemoteSimulationType.UDHAAR_CLEARANCE
             "order", "ondc" -> RemoteSimulationType.ONDC_ORDER
@@ -1944,6 +1971,18 @@ class VyaparViewModel(
     // --- HACKATHON LIVE STAGE SIMULATOR ACTIONS ---
 
     fun simulateStageOrder(channel: String = "ONDC", respectBusyState: Boolean = true) {
+        if (!isGuestDemo) {
+            _statusBanner.value = GUEST_ONLY_SIMULATOR_NOTICE
+            deliverSmartEvent(
+                title = "Guest Mode Required",
+                subtitle = GUEST_ONLY_SIMULATOR_NOTICE,
+                bannerCategory = AlertBannerCategory.ORDER,
+                notifCategory = NotificationCategory.SYSTEM,
+                sourceLabel = "Demo Lab",
+                voiceScript = GUEST_ONLY_SIMULATOR_NOTICE
+            )
+            return
+        }
         val products = (productsState.value as? UiState.Success)?.data.orEmpty()
         val buyers = listOf(
             Triple("Vikram Kulkarni", "Pune", 2),
@@ -2022,6 +2061,18 @@ class VyaparViewModel(
     }
 
     fun simulateStageUpiUdhaarReceived() {
+        if (!isGuestDemo) {
+            _statusBanner.value = GUEST_ONLY_SIMULATOR_NOTICE
+            deliverSmartEvent(
+                title = "Guest Mode Required",
+                subtitle = GUEST_ONLY_SIMULATOR_NOTICE,
+                bannerCategory = AlertBannerCategory.PAYMENT,
+                notifCategory = NotificationCategory.SYSTEM,
+                sourceLabel = "UPI Simulator",
+                voiceScript = GUEST_ONLY_SIMULATOR_NOTICE
+            )
+            return
+        }
         fireExternalEventNow(
             type = RemoteSimulationType.UDHAAR_CLEARANCE,
             customParty = "",

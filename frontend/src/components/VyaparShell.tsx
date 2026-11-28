@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
   DEMO_ACCOUNTS,
   GUEST_SESSION,
@@ -59,7 +61,7 @@ function buildInitialStores(): Record<string, TenantStore> {
   return stores;
 }
 
-export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspace' }) {
+export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspace' | 'login' }) {
   const router = useRouter();
   const [stores, setStores] = useState<Record<string, TenantStore>>(() => buildInitialStores());
   const [activeUid, setActiveUid] = useState<string>(GUEST_SESSION.uid);
@@ -69,7 +71,7 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
   >([]);
   const [rehearsalRuns, setRehearsalRuns] = useState<RehearsalRun[]>(INITIAL_REHEARSAL_RUNS);
 
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(initialView === 'login');
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<CatalogProduct | null>(null);
   const [sharingProduct, setSharingProduct] = useState<CatalogProduct | null>(null);
@@ -93,6 +95,42 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
   }, []);
 
   useEffect(() => {
+    if (!isFirebaseConfigured || !auth) return;
+    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser) {
+        const liveSession: AuthSession = {
+          mode: 'authenticated',
+          uid: firebaseUser.uid,
+          email: firebaseUser.email || '',
+          displayName: firebaseUser.displayName || 'Merchant',
+        };
+        setActiveUid(firebaseUser.uid);
+        setStores((prev) => {
+          const existing = prev[firebaseUser.uid];
+          return {
+            ...prev,
+            [firebaseUser.uid]: existing || {
+              session: liveSession,
+              shop: {
+                uid: firebaseUser.uid,
+                shopName: 'My Handloom Shop',
+                ownerName: firebaseUser.displayName || 'Merchant',
+                city: 'Pune',
+                preferredDialect: 'Hinglish (hi-IN / en-IN)',
+                onboardingCompleted: false,
+                updatedAt: new Date().toISOString(),
+              },
+              products: [],
+              syncEvents: [],
+            },
+          };
+        });
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
     try {
       window.localStorage.setItem('vyaparflow_stores_v1', JSON.stringify(stores));
       window.localStorage.setItem('vyaparflow_active_uid_v1', activeUid);
@@ -101,13 +139,14 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
     }
   }, [stores, activeUid]);
 
-  const liveStore = useVyaparLiveStore(activeUid);
+  const isLiveSignedIn = isFirebaseConfigured && activeUid !== GUEST_SESSION.uid;
+  const liveStore = useVyaparLiveStore(isLiveSignedIn ? activeUid : null);
   const baseStore = stores[activeUid] ?? stores[GUEST_SESSION.uid];
   const activeStore: TenantStore = {
     ...baseStore,
     shop: liveStore.isLive && liveStore.shop ? liveStore.shop : baseStore.shop,
     products:
-      liveStore.isLive && liveStore.products.length > 0
+      liveStore.isLive && isLiveSignedIn
         ? liveStore.products
         : baseStore.products,
   };
@@ -221,14 +260,18 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
     });
   };
 
-  const handleUpdateShopProfile = (updates: Partial<ShopProfile>) => {
+  const handleUpdateShopProfile = async (updates: Partial<ShopProfile>) => {
     try {
+      let token = `mock-token-${activeUid}`;
+      if (isFirebaseConfigured && auth?.currentUser) {
+        token = await auth.currentUser.getIdToken();
+      }
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
       fetch(`${apiUrl}/v1/profile`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer mock-token-${activeUid}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           shopName: updates.shopName || activeStore.shop.shopName,
@@ -236,7 +279,7 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
           city: updates.city || activeStore.shop.city,
           preferredDialect: updates.preferredDialect || activeStore.shop.preferredDialect,
         }),
-      }).catch(() => {});
+      }).catch((err) => console.warn('[handleUpdateShopProfile] API error:', err));
     } catch {
       // Ignore background fetch failure in offline mode
     }
@@ -298,21 +341,26 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
     router.push('/dashboard');
   };
 
-  const handleCreateCustomShop = (input: {
+  const handleCreateCustomShop = async (input: {
     email: string;
     ownerName: string;
     shopName: string;
     city: string;
     preferredDialect: PreferredDialect;
   }) => {
-    const newUid = `uid_${Date.now().toString(36)}`;
+    const isLive = isFirebaseConfigured && Boolean(auth?.currentUser);
+    const newUid = isLive && auth?.currentUser ? auth.currentUser.uid : `uid_${Date.now().toString(36)}`;
     try {
+      let token = `mock-token-${newUid}`;
+      if (isLive && auth?.currentUser) {
+        token = await auth.currentUser.getIdToken();
+      }
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
       fetch(`${apiUrl}/v1/profile`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer mock-token-${newUid}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           shopName: input.shopName,
@@ -320,7 +368,7 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
           city: input.city,
           preferredDialect: input.preferredDialect,
         }),
-      }).catch(() => {});
+      }).catch((err) => console.warn('[handleCreateCustomShop] API error:', err));
     } catch {
       // Ignore background fetch failure in offline mode
     }
@@ -350,7 +398,17 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
     router.push('/dashboard');
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    if (isFirebaseConfigured && auth) {
+      try {
+        await signOut(auth);
+      } catch (err) {
+        console.warn('[VyaparShell] SignOut error:', err);
+      }
+    }
+    try {
+      window.localStorage.removeItem('vyaparflow_active_uid_v1');
+    } catch {}
     setActiveUid(GUEST_SESSION.uid);
     setConnectionStatus('live');
     router.push('/');
@@ -385,13 +443,7 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
 
   return (
     <>
-      {initialView === 'landing' ? (
-        <LandingView
-          onOpenSampleWorkspace={() => router.push('/dashboard')}
-          onOpenAuthModal={() => setAuthModalOpen(true)}
-          onCommitLandingDraftToSample={handleCommitLandingDraft}
-        />
-      ) : (
+      {initialView === 'workspace' ? (
         <WorkspaceView
           session={activeStore.session}
           shop={activeStore.shop}
@@ -426,12 +478,23 @@ export function VyaparShell({ initialView }: { initialView: 'landing' | 'workspa
           onOpenShareModal={(product) => setSharingProduct(product)}
           onAddRehearsalRun={(run) => setRehearsalRuns((prev) => [run, ...prev])}
         />
+      ) : (
+        <LandingView
+          onOpenSampleWorkspace={() => router.push('/dashboard')}
+          onOpenAuthModal={() => setAuthModalOpen(true)}
+          onCommitLandingDraftToSample={handleCommitLandingDraft}
+        />
       )}
 
       <AuthAndShopModal
         open={authModalOpen}
         currentSession={activeStore.session}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          if (initialView === 'login') {
+            router.push('/');
+          }
+        }}
         onSelectDemoAccount={handleSelectDemoAccount}
         onCreateCustomShop={handleCreateCustomShop}
         onSwitchToGuest={() => {

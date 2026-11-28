@@ -11,6 +11,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -74,12 +75,16 @@ class VyaparRepository(
         val path = "users/$uid/products"
         emitAll(
             db.collection("users").document(uid).collection("products")
-                .snapshots()
+                .snapshots(MetadataChanges.INCLUDE)
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        Product::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
+                    snapshot.documents.mapNotNull { doc ->
+                        doc.toObject(
+                            Product::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )?.copy(
+                            hasPendingWrites = doc.metadata.hasPendingWrites()
+                        )
+                    }.sortedByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }

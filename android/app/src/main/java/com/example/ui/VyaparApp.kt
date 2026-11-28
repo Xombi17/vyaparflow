@@ -281,7 +281,8 @@ private fun VyaparSessionApp(
                     repository = dataSource,
                     aiEngine = VyaparAiEngine(),
                     currentUserId = currentUserId,
-                    defaultOwnerName = userDisplayName
+                    defaultOwnerName = userDisplayName,
+                    isGuestDemo = isGuestDemo
                 )
             }
         }
@@ -749,8 +750,10 @@ private fun VyaparSessionApp(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     TextButton(
                                         onClick = {
-                                            VyaparHaptics.tap(view)
-                                            showAdminLabSheet = true
+                                            if (isGuestDemo) {
+                                                VyaparHaptics.tap(view)
+                                                showAdminLabSheet = true
+                                            }
                                         },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                         modifier = Modifier.testTag("demo_banner_lab_button")
@@ -888,7 +891,7 @@ private fun VyaparSessionApp(
                                             onOpenLanguagePicker = { showLanguagePickerSheet = true },
                                             onOpenVoiceGuide = { showVoiceGuideSheet = true },
                                             onOpenHelpMenu = { showHelpMenuSheet = true },
-                                            onOpenAdminLab = { showAdminLabSheet = true },
+                                            onOpenAdminLab = { if (isGuestDemo) showAdminLabSheet = true },
                                             onToggleSoundbox = { speechController.toggleSoundbox(it) },
                                             onToggleWakeWord = { enabled ->
                                                 speechController.setWakeWordEnabled(
@@ -1142,13 +1145,13 @@ private fun VyaparSessionApp(
                 walkthroughStep = 0
                 showWalkthrough = true
             },
-            onOpenAdminLab = { showAdminLabSheet = true },
+            onOpenAdminLab = { if (isGuestDemo) showAdminLabSheet = true },
             onWatchDemoReel = onWatchDemoReel,
             onResetDemoData = { viewModel.resetDemoData() }
         )
     }
 
-    if (showAdminLabSheet) {
+    if (showAdminLabSheet && isGuestDemo) {
         HackathonAdminSheet(
             isGuestDemo = isGuestDemo,
             notificationsEnabled = notificationsGranted,

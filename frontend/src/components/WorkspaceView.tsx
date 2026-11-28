@@ -552,7 +552,7 @@ export function WorkspaceView({
                 <span>
                   Connection:{' '}
                   <strong className="font-medium text-neutral-950 capitalize">
-                    {connectionStatus}
+                    {connectionStatus === 'reconnecting' ? 'Reconnecting / Cached (stale)' : connectionStatus}
                   </strong>
                 </span>
                 {queuedCount > 0 && (

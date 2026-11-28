@@ -154,6 +154,7 @@ data class Product(
     val ondcPublished: Boolean = true,
     val whatsappPublished: Boolean = true,
     val photoThumbnailBase64: String? = null,
+    val hasPendingWrites: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

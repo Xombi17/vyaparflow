@@ -1,3 +1,6 @@
+import os
+os.environ["FIREBASE_AUTH_MOCK"] = "true"
+
 import pytest
 import httpx
 from app.main import app
