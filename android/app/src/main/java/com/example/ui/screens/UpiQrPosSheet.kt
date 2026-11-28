@@ -245,7 +245,7 @@ fun UpiQrPosSheet(
                                     for (c in 0 until dim) {
                                         if (qrMatrix[r][c]) {
                                             drawRect(
-                                                color = Color(0xFF0E221D),
+                                                color = Color(0xFF2B0F11),
                                                 topLeft = Offset(c * cellSize, r * cellSize),
                                                 size = Size(cellSize + 0.5f, cellSize + 0.5f)
                                             )
@@ -348,7 +348,7 @@ fun UpiQrPosSheet(
                                 Text(
                                     text = "⚠️ Note: '@upi' only works if specifically registered in NPCI BHIM app. For Google Pay use @okhdfcbank / @okaxis, for PhonePe use @ybl, for Paytm use @paytm.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFFFB300),
+                                    color = Color(0xFFE0B25A),
                                     modifier = Modifier.padding(horizontal = 4.dp)
                                 )
                             }

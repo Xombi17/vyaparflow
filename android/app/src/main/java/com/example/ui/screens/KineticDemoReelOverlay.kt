@@ -121,7 +121,7 @@ fun KineticDemoReelOverlay(
 
     val activeChapter = chapters[currentChapterIndex.coerceIn(0, chapters.lastIndex)]
     val isLight = reelTheme == ReelVisualTheme.STUDIO_IVORY
-    val chromeInk = if (isLight) Color(0xFF0E1B18) else Color.White
+    val chromeInk = if (isLight) Color(0xFF2B0F11) else Color.White
 
     DisposableEffect(audioEngine, narrator) {
         audioEngine.start()
@@ -201,7 +201,7 @@ fun KineticDemoReelOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (isLight) Color(0xFFF6F4EE) else Color(0xFF071412))
+            .background(if (isLight) Color(0xFFF3F0E7) else Color(0xFF2B0F11))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -216,7 +216,7 @@ fun KineticDemoReelOverlay(
             val w = size.width
             val h = size.height
             drawRect(
-                color = if (isLight) Color(0xFFF6F5F0) else Color(0xFF05070B)
+                color = if (isLight) Color(0xFFF3F0E7) else Color(0xFF05070B)
             )
             // Soft moody studio glow behind phone (shifts subtly with scene & beat)
             val glowX = when (currentChapterIndex) {
@@ -417,7 +417,7 @@ fun KineticDemoReelOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (isLight) Color(0xFF0E1B18).copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.48f))
+                    .background(if (isLight) Color(0xFF2B0F11).copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.48f))
                     .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {

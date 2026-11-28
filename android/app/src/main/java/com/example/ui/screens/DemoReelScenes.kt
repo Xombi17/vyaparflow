@@ -189,7 +189,7 @@ fun DemoReelSceneStage(
     onExploreApp: () -> Unit
 ) {
     val isLight = reelTheme == ReelVisualTheme.STUDIO_IVORY
-    val titleColor = if (isLight) Color(0xFF0A1412) else Color.White
+    val titleColor = if (isLight) Color(0xFF2B0F11) else Color.White
 
     when (chapterIndex) {
         0 -> Shot1TriplePhoneCarousel(progress, beatPulse, titleColor)
@@ -636,7 +636,7 @@ private fun Shot3GetTheAlertDrop(
                         alpha = bannerDrop.coerceIn(0f, 1f)
                     }
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF15362C), Color(0xFF0E231D))))
+                    .background(Brush.linearGradient(listOf(Color(0xFF4B1D21), Color(0xFF2B0F11))))
                     .border(1.4.dp, EmeraldVerified.copy(alpha = 0.85f), RoundedCornerShape(18.dp))
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
@@ -655,7 +655,7 @@ private fun Shot3GetTheAlertDrop(
                     }
                     Column {
                         Text("UPI Payment Cleared • ₹1,850", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("Suresh Textiles • Soundbox spoke ✓", color = Color(0xFF9DF0C8), fontSize = 10.sp)
+                        Text("Suresh Textiles • Soundbox spoke ✓", color = Color(0xFF9CD3B1), fontSize = 10.sp)
                     }
                 }
             }
@@ -706,7 +706,7 @@ private fun Shot4FollowTheMoneyRadar(
                     scaleY = s
                 }
                 .clip(CircleShape)
-                .background(Color(0xFF102A23))
+                .background(Color(0xFF3A1517))
                 .border(1.6.dp, EmeraldVerified, CircleShape),
             contentAlignment = Alignment.Center
         ) {
@@ -726,7 +726,7 @@ private fun Shot4FollowTheMoneyRadar(
                     scaleY = s
                 }
                 .clip(CircleShape)
-                .background(Color(0xFF281C0E))
+                .background(Color(0xFF2B0F11))
                 .border(1.6.dp, MarigoldGold, CircleShape),
             contentAlignment = Alignment.Center
         ) {
@@ -915,7 +915,7 @@ private fun Shot5MakeTheCallFingerTap(
                                 ) {
                                     Text(
                                         text = if (tapped) "Live ✓" else "Yes",
-                                        color = if (tapped) Color(0xFF061612) else EmeraldVerified,
+                                        color = if (tapped) Color(0xFF241013) else EmeraldVerified,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Black
                                     )
@@ -979,8 +979,8 @@ private fun Shot5MakeTheCallFingerTap(
                         style = Stroke(width = 2.6.dp.toPx())
                     )
                 }
-                val skin = Color(0xFFF3C69F)
-                val outline = Color(0xFF2B1B10)
+                val skin = Color(0xFFE2B4AE)
+                val outline = Color(0xFF2B0F11)
                 // Index finger pointing straight up
                 drawRoundRect(
                     color = skin,
