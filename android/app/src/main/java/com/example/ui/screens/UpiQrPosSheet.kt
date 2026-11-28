@@ -120,11 +120,13 @@ fun UpiQrPosSheet(
     val shopNameShort = profile.shopName.trim().ifBlank { "VyaparFlow Store" }.take(24)
 
     val upiUri = remember(safeUpiVpa, shopNameShort, amountValue) {
-        val builder = StringBuilder("upi://pay?pa=").append(Uri.encode(safeUpiVpa))
+        // NPCI specification requires literal '@' in 'pa' parameter; percent-encoding as %40 causes UPI apps to fail
+        val cleanVpa = safeUpiVpa.trim()
+        val builder = StringBuilder("upi://pay?pa=").append(cleanVpa)
             .append("&pn=").append(Uri.encode(shopNameShort))
             .append("&cu=INR")
         if (amountValue > 0.0) {
-            builder.append("&am=").append(String.format("%.2f", amountValue))
+            builder.append("&am=").append(String.format(Locale.US, "%.2f", amountValue))
         }
         builder.toString()
     }
