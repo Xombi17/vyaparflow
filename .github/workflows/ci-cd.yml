@@ -1,4 +1,4 @@
-name: CI/CD Pipeline & Release APK
+name: CI/CD Pipeline & Multi-Cloud Deployment
 
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
         run: |
           cd backend
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest httpx
+          pip install -r requirements.txt pytest pytest-asyncio httpx
 
       - name: Run Pytest test suite
         run: |
@@ -68,10 +68,93 @@ jobs:
           NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
           NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
           NEXT_PUBLIC_FIREBASE_DATABASE_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_DATABASE_ID }}
-          NEXT_PUBLIC_API_URL: http://localhost:8000
+          NEXT_PUBLIC_FIRESTORE_DATABASE_ID: ${{ secrets.NEXT_PUBLIC_FIRESTORE_DATABASE_ID }}
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL || 'https://vyaparflow-api.vercel.app' }}
+          NEXT_PUBLIC_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL || 'https://vyaparflow-api.vercel.app' }}
         run: |
           cd frontend
           npm run build
+
+  deploy-backend-vercel:
+    name: Deploy FastAPI Backend (Vercel Serverless)
+    runs-on: ubuntu-latest
+    needs: [backend-test]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Deploy FastAPI Backend to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID_API }}
+        run: |
+          cd backend
+          npx --yes vercel --prod --token "$VERCEL_TOKEN" --yes
+
+      - name: Smoke Test Deployed Serverless API
+        run: |
+          sleep 5
+          STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" https://vyaparflow-api.vercel.app/healthz)
+          echo "Health check HTTP status: $STATUS_CODE"
+          if [ "$STATUS_CODE" != "200" ]; then
+            echo "Health check failed"
+            exit 1
+          fi
+
+  deploy-frontend-vercel:
+    name: Deploy Next.js Frontend (Vercel)
+    runs-on: ubuntu-latest
+    needs: [frontend-test-build, deploy-backend-vercel]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Generate Production Environment
+        run: |
+          cat << 'EOF' > frontend/.env.production
+          NEXT_PUBLIC_FIREBASE_API_KEY=${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID=${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=${{ secrets.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+          NEXT_PUBLIC_FIREBASE_APP_ID=${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
+          NEXT_PUBLIC_FIREBASE_DATABASE_ID=${{ secrets.NEXT_PUBLIC_FIREBASE_DATABASE_ID }}
+          NEXT_PUBLIC_FIRESTORE_DATABASE_ID=${{ secrets.NEXT_PUBLIC_FIRESTORE_DATABASE_ID }}
+          NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_API_BASE_URL=${{ secrets.NEXT_PUBLIC_API_BASE_URL }}
+          EOF
+
+      - name: Deploy Next.js Frontend to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID_FRONTEND }}
+        run: |
+          cd frontend
+          npx --yes vercel --prod --token "$VERCEL_TOKEN" --yes
+
+      - name: Smoke Test Deployed Frontend Web
+        run: |
+          sleep 5
+          STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" https://vyaparflow-frontend.vercel.app)
+          echo "Frontend HTTP status: $STATUS_CODE"
+          if [ "$STATUS_CODE" != "200" ]; then
+            echo "Frontend check failed"
+            exit 1
+          fi
 
   android-build-release:
     name: Android Build, Test & Release APK
@@ -133,6 +216,9 @@ jobs:
             - **Google Sign-In & Auth:** Enabled with live Firebase project configuration.
             - **Named Cloud Firestore:** Connected to `ai-studio-android-vyaparfl-78216382-6c7a-45c2-aeaa-cec33e548d4e`.
             - **Voice OS & Catalog:** Offline-first caching, live reactive sync, and spoken draft confirmations.
+            - **Cloud Deployments:**
+              - Backend Serverless API: https://vyaparflow-api.vercel.app
+              - Frontend Web Dashboard: https://vyaparflow-frontend.vercel.app
             
             **Installation Instructions:**
             1. Download `app-debug.apk` below to your Android device (Android 7.0+ / API 24+).
