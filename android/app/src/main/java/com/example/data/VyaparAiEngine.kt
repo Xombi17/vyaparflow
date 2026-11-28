@@ -10,7 +10,9 @@ import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.util.Collections
@@ -421,18 +423,20 @@ class VyaparAiEngine(
         orders: List<Order>,
         ledger: List<LedgerEntry>
     ): Result<JarvisEngineResponse> {
-        // Tier 1: Ultra-Fast On-Device Edge AI Layer (<10ms, zero external network!)
+        // Tier 1: Ultra-Fast On-Device Edge AI Layer (<10ms, zero external network, off Main Thread!)
         val shouldTryEdgeFirst = aiMode != AiExecutionMode.CLOUD_GEMINI || conversationState.isActive
         if (shouldTryEdgeFirst) {
-            val edgeOutcome = edgeAgent.processTurn(
-                transcript = transcript,
-                dialect = dialect,
-                currentState = conversationState,
-                products = products,
-                orders = orders,
-                ledger = ledger,
-                strictOffline = (aiMode == AiExecutionMode.OFFLINE_ONLY)
-            )
+            val edgeOutcome = withContext(Dispatchers.Default) {
+                edgeAgent.processTurn(
+                    transcript = transcript,
+                    dialect = dialect,
+                    currentState = conversationState,
+                    products = products,
+                    orders = orders,
+                    ledger = ledger,
+                    strictOffline = (aiMode == AiExecutionMode.OFFLINE_ONLY)
+                )
+            }
             if (edgeOutcome.handled && edgeOutcome.result != null) {
                 return Result.success(
                     JarvisEngineResponse(
