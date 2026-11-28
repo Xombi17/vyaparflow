@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">VyaparFlow</string>
-    <string name="default_web_client_id" translatable="false">409252773941-mockclientidforbuildtest.apps.googleusercontent.com</string>
     <string name="tagline_bharat">Voice-First Commerce &amp; GST OS for Bharat</string>
     <string name="sign_in_with_google">Continue with Google</string>
     <string name="try_guest_demo">Launch Demo User (Pre-Seeded Store)</string>
