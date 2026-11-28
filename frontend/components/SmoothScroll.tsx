@@ -35,7 +35,8 @@ export default function SmoothScroll() {
       const target = document.querySelector<HTMLElement>(id);
       if (!target) return;
       e.preventDefault();
-      scrollToTarget(target);
+      // Leave room for the sticky nav so the section heading is not hidden under it.
+      scrollToTarget(target, id === "#top" ? 0 : -76);
       history.replaceState(null, "", id);
     };
     document.addEventListener("click", onClick);

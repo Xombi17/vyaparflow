@@ -4,9 +4,11 @@ import { useRef } from "react";
 import { DICTS, LANGS, useI18n } from "@/lib/i18n";
 import { gsap, useGSAP, MOTION_OK } from "@/lib/gsap";
 import { scrollToTarget } from "@/lib/scroll";
+import { SITE } from "@/lib/dict/site";
 
 export default function Languages() {
-  const { t, lang, setLang } = useI18n();
+  const { lang, setLang } = useI18n();
+  const L = SITE[lang].langs;
   const root = useRef<HTMLElement>(null);
 
   useGSAP(
@@ -35,11 +37,9 @@ export default function Languages() {
     <section className="langs card card-dark on-dark" id="languages" ref={root}>
       <div className="wrap">
         <div className="sec-head">
-          <span className="tag"><i /> {t.langs.tag}</span>
-          <h2 className="h-display h-section">
-            {t.langs.a} <span className="muted">{t.langs.b}</span>
-          </h2>
-          <p>{t.langs.sub}</p>
+          <span className="tag"><i /> {L.tag}</span>
+          <h2 className="h-display h-section">{L.title}</h2>
+          <p>{L.sub}</p>
         </div>
         <div className="lang-grid">
           {LANGS.map((l) => (
@@ -50,6 +50,7 @@ export default function Languages() {
             </button>
           ))}
         </div>
+        <p className="langs-note">{L.note}</p>
       </div>
     </section>
   );

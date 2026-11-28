@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, increment, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { useAuth } from "./auth";
 import { api, type Locale, type ProfileInput } from "./api";
 import { getFirebase } from "./firebase";
+import { DEFAULT_LOW_STOCK_AT } from "./inventory";
+import type { LedgerRow } from "./khaata";
+import { SAMPLE_LEDGER, SAMPLE_PRODUCTS, SAMPLE_PROFILE } from "./sample";
 
 export type Product = {
   id: string;
@@ -14,29 +17,24 @@ export type Product = {
   stockQty: number;
   unit: string;
   category: string;
+  /** Localised or colloquial names used by search and the voice demo (sample data only; not stored in Firestore). */
+  aliases?: string[];
+  /** Per-product low-stock threshold (Android Product.lowStockThreshold). Defaults to 5. */
+  lowStockThreshold?: number;
   /** Only the sample shop knows where a row came from; Firestore products do not carry this. */
   source?: "voice" | "web" | "sample";
 };
 export type Profile = { shopName: string; ownerName: string; city: string; preferredDialect: Locale; onboardingCompleted: boolean };
-export type ProductDraft = Pick<Product, "nameEnglish" | "nameRegional" | "priceInr" | "stockQty" | "unit" | "category">;
+export type ProductDraft = Pick<Product, "nameEnglish" | "nameRegional" | "priceInr" | "stockQty" | "unit" | "category"> & { lowStockThreshold?: number };
 
 /** loading: first server snapshot not yet received · synced · pending: local writes awaiting server · stale: cached data while offline · error */
-export type SyncStatus = "loading" | "synced" | "pending" | "stale" | "error" | "sample";
+export type SyncStatus = "loading" | "synced" | "pending" | "stale" | "offline" | "error" | "sample";
 
 export const CATALOG_LIMIT = 50;
-export const LOW_STOCK_AT = 5;
+export const LOW_STOCK_AT = DEFAULT_LOW_STOCK_AT;
 
-const SAMPLE_PROFILE: Profile = { shopName: "Kaveri Handloom House (Sample)", ownerName: "Meera Iyer", city: "Varanasi, Uttar Pradesh", preferredDialect: "hi-IN", onboardingCompleted: true };
-
-export const SAMPLE_PRODUCTS: Product[] = [
-  { id: "i1", nameEnglish: "Banarasi Katan Silk Saree — Crimson Zari", nameRegional: "बनारसी कतान सिल्क साड़ी — लाल ज़री", priceInr: 4850, stockQty: 14, unit: "piece", category: "Sarees", source: "voice" },
-  { id: "i2", nameEnglish: "Chanderi Cotton-Silk Dupatta — Ivory Border", nameRegional: "चंदेरी कॉटन सिल्क दुपट्टा — सफ़ेद ज़री", priceInr: 1650, stockQty: 3, unit: "piece", category: "Dupattas", source: "voice" },
-  { id: "i3", nameEnglish: "Pochampally Ikat Cotton Yardage — Charcoal Loom", nameRegional: "पोचमपल्ली इकत कॉटन थान — चारकोल", priceInr: 680, stockQty: 26, unit: "meter", category: "Yardage", source: "web" },
-  { id: "i4", nameEnglish: "Bhagalpuri Tussar Silk Stole — Natural Unbleached", nameRegional: "भागलपुरी तसर सिल्क स्टोल — नेचुरल", priceInr: 1350, stockQty: 4, unit: "piece", category: "Stoles", source: "voice" },
-  { id: "i5", nameEnglish: "Maheshwari Handloom Saree — Slate Temple Border", nameRegional: "माहेश्वरी हैंडलूम साड़ी — स्लेट बॉर्डर", priceInr: 2950, stockQty: 2, unit: "piece", category: "Sarees", source: "sample" },
-  { id: "i6", nameEnglish: "Handspun Muslin Khadi Dupatta — Woven Selvedge", nameRegional: "खादी मलमल दुपट्टा — बुना किनारा", priceInr: 1150, stockQty: 11, unit: "piece", category: "Dupattas", source: "sample" },
-];
-
+/** Firestore rejects `undefined` field values; drop them before writing. */
+const clean = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
 
@@ -51,17 +49,32 @@ export function useMerchant() {
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined); // undefined = not yet received
   const [items, setItems] = useState<Product[]>([]);
   const [meta, setMeta] = useState({ profileServer: false, productsServer: false, pending: false, error: false });
-  const sample = useRef({ profile: SAMPLE_PROFILE, items: SAMPLE_PRODUCTS });
+  const sample = useRef({ profile: SAMPLE_PROFILE, items: SAMPLE_PRODUCTS, ledger: SAMPLE_LEDGER });
+  const [ledger, setLedger] = useState<LedgerRow[]>([]);
+  const [online, setOnline] = useState(true);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    setOnline(navigator.onLine);
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+  }, []);
 
   useEffect(() => {
     // Account switch or sign-out: drop everything from the previous merchant before subscribing.
     setItems([]);
+    setLedger([]);
+    setLastSyncedAt(null);
     setProfile(undefined);
     setMeta({ profileServer: false, productsServer: false, pending: false, error: false });
 
     if (mode === "sample") {
       setProfile(sample.current.profile);
       setItems(sample.current.items);
+      setLedger(sample.current.ledger);
       return;
     }
     if (!uid) return;
@@ -102,26 +115,43 @@ export function useMerchant() {
               stockQty: num(d.stockQty),
               unit: str(d.unit, "piece"),
               category: str(d.category, "General"),
+              lowStockThreshold: typeof d.lowStockThreshold === "number" ? d.lowStockThreshold : undefined,
             };
           }),
         );
         setMeta((m) => ({ ...m, productsServer: !snap.metadata.fromCache, pending: snap.metadata.hasPendingWrites, error: false }));
+        if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) setLastSyncedAt(Date.now());
       },
+      () => setMeta((m) => ({ ...m, error: true })),
+    );
+    // Read-only khaata feed. Entries are created on the phone; the web never writes the ledger.
+    const unsubLedger = onSnapshot(
+      query(collection(db, "users", uid, "ledger"), orderBy("createdAt", "desc"), limit(200)),
+      (snap) =>
+        setLedger(
+          snap.docs.map((s) => {
+            const d = s.data();
+            const ts = d.createdAt as { toMillis?: () => number } | undefined;
+            return { id: s.id, entryType: str(d.entryType), partyName: str(d.partyName), description: str(d.description), amountInr: num(d.amountInr), settled: d.settled === true, createdAtMs: ts?.toMillis?.() };
+          }),
+        ),
       () => setMeta((m) => ({ ...m, error: true })),
     );
     return () => {
       unsubProfile();
       unsubProducts();
+      unsubLedger();
     };
   }, [mode, uid]);
 
   const status: SyncStatus = useMemo(() => {
     if (mode === "sample") return "sample";
     if (meta.error) return "error";
+    if (!online) return "offline";
     if (!meta.productsServer && profile === undefined) return "loading";
     if (!meta.productsServer || !meta.profileServer) return "stale";
     return meta.pending ? "pending" : "synced";
-  }, [mode, meta, profile]);
+  }, [mode, meta, profile, online]);
 
   const productRef = useCallback((id: string) => doc(getFirebase().db, "users", uid!, "products", id), [uid]);
 
@@ -133,9 +163,19 @@ export function useMerchant() {
         // Rules allow a stock-only update: affected keys are stockQty + updatedAt.
         await updateDoc(productRef(id), { stockQty: q, updatedAt: serverTimestamp() });
       },
+      /**
+       * Relative stock change. Uses an atomic server-side increment, so a phone sale and a web click that happen
+       * together both count instead of the later write overwriting the earlier one with a stale absolute number.
+       */
+      async adjustStock(id: string, delta: number) {
+        const step = Math.trunc(delta);
+        if (!step) return;
+        if (mode === "sample") return setItems((xs) => xs.map((x) => (x.id === id ? { ...x, stockQty: Math.max(0, x.stockQty + step), source: "web" } : x)));
+        await updateDoc(productRef(id), { stockQty: increment(step), updatedAt: serverTimestamp() });
+      },
       async updateProduct(id: string, d: ProductDraft) {
         if (mode === "sample") return setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...d, source: "web" } : x)));
-        await updateDoc(productRef(id), { ...d, nameRegional: d.nameRegional || d.nameEnglish, updatedAt: serverTimestamp() });
+        await updateDoc(productRef(id), { ...clean(d), nameRegional: d.nameRegional || d.nameEnglish, updatedAt: serverTimestamp() });
       },
       async createProduct(d: ProductDraft) {
         if (mode === "sample") return setItems((xs) => [{ id: "n" + Date.now(), ...d, source: "web" }, ...xs]);
@@ -144,7 +184,7 @@ export function useMerchant() {
         await setDoc(ref, {
           userId: uid,
           skuCode: "WEB-" + ref.id.slice(0, 8).toUpperCase(),
-          ...d,
+          ...clean(d),
           nameRegional: d.nameRegional || d.nameEnglish,
           variants: [],
           hsnCode: "9999",
@@ -174,5 +214,5 @@ export function useMerchant() {
     [mode, uid, productRef],
   );
 
-  return { mode, user, status, profile, items, actions, live: mode === "user" };
+  return { mode, user, status, profile, items, ledger, lastSyncedAt, actions, live: mode === "user" };
 }

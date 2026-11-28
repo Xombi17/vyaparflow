@@ -2,19 +2,12 @@
 
 import { useRef } from "react";
 import { useI18n } from "@/lib/i18n";
+import { SITE } from "@/lib/dict/site";
+import { formatInr } from "@/lib/inventory";
+import { khaataBalances, totalOutstanding } from "@/lib/khaata";
+import { SAMPLE_LEDGER, SAMPLE_PRODUCTS } from "@/lib/sample";
 import { gsap, useGSAP, ScrollTrigger, MOTION_OK } from "@/lib/gsap";
 import PhoneMock from "./PhoneMock";
-
-function Donut({ pct }: { pct: number }) {
-  const r = 14;
-  const c = 2 * Math.PI * r;
-  return (
-    <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden>
-      <circle cx="19" cy="19" r={r} fill="none" stroke="rgba(255,255,255,.15)" strokeWidth="5" />
-      <circle className="donut-arc" cx="19" cy="19" r={r} fill="none" stroke="#e6a3a0" strokeWidth="5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct)} transform="rotate(-90 19 19)" />
-    </svg>
-  );
-}
 
 const words = (s: string) =>
   s.split(" ").map((w, i, a) => (
@@ -25,6 +18,9 @@ const words = (s: string) =>
 
 export default function Hero() {
   const { t, lang } = useI18n();
+  const h = SITE[lang].hero;
+  const dl = SITE[lang].demo.dash;
+  const owed = totalOutstanding(khaataBalances(SAMPLE_LEDGER));
   const root = useRef<HTMLElement>(null);
   const tilt = useRef<HTMLDivElement>(null);
 
@@ -41,7 +37,7 @@ export default function Hero() {
           .from(".hero-glow", { scale: 0.6, opacity: 0, duration: 1.6 }, "<")
           .from(".hero-side", { y: 24, opacity: 0, duration: 0.9 }, "-=0.8")
           .from(".widget", { y: 40, opacity: 0, duration: 0.9, stagger: 0.12 }, "<0.1")
-          .from(".donut-arc", { strokeDashoffset: 88, duration: 1.4, ease: "power2.out" }, "<0.2");
+          ;
         // Scroll parallax: hand drifts up, text drifts slower
         gsap.to(".hero-stage-wrap", { yPercent: -10, ease: "none", scrollTrigger: { trigger: root.current, start: "top top", end: "bottom top", scrub: true } });
         gsap.to(".hero-top", { yPercent: 14, opacity: 0.4, ease: "none", scrollTrigger: { trigger: root.current, start: "top top", end: "bottom top", scrub: true } });
@@ -85,21 +81,22 @@ export default function Hero() {
           <b aria-hidden>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6H22l-6.2 4.5 2.4 7.6L12 17.2 5.8 21.7l2.4-7.6L2 9.6h7.6z" /></svg>
           </b>
-          {t.hero.badge}
+          {h.badge}
         </p>
         <h1 className="h-display hero-h1" key={lang}>
-          {words(t.hero.a)}
+          {words(h.a)}
           <br />
-          <span className="muted" style={{ display: "contents" }}>{words(t.hero.b)}</span>
+          <span className="muted" style={{ display: "contents" }}>{words(h.b)}</span>
         </h1>
-        <p className="hero-sub">{t.hero.sub}</p>
+        <p className="hero-sub">{h.sub}</p>
         <div className="hero-cta">
-          <a className="btn btn-primary" href="/dashboard?demo=1" data-magnetic>{t.hero.cta1}</a>
-          <a className="btn btn-light" href="#features" data-magnetic>{t.hero.cta2}</a>
+          <a className="btn btn-primary" href="#demo" data-magnetic>{h.cta1}</a>
+          <a className="btn btn-light" href="#how" data-magnetic>{h.cta2}</a>
         </div>
+        <p className="hero-note">{h.note}</p>
         <p className="hero-side">
           <small>/ VyaparFlow</small>
-          {t.hero.side}
+          {h.status}
         </p>
       </div>
 
@@ -107,19 +104,15 @@ export default function Hero() {
         <div className="hero-stage-tilt" ref={tilt}>
           <PhoneMock />
         </div>
-      <div className="hero-widgets">
+      <div className="hero-widgets" aria-hidden>
         <div className="widget">
-          <small>{t.widgets.w1}</small>
-          <strong>₹1,240</strong>
-          <Donut pct={0.62} />
-          <em>{t.widgets.w1s}</em>
+          <small>{dl.owed}</small>
+          <strong className="num">{formatInr(owed)}</strong>
           <span className="sample">{t.widgets.sample}</span>
         </div>
         <div className="widget">
-          <small>{t.widgets.w2}</small>
-          <strong>128</strong>
-          <Donut pct={0.88} />
-          <em>{t.widgets.w2s}</em>
+          <small>{dl.items}</small>
+          <strong className="num">{SAMPLE_PRODUCTS.length}</strong>
           <span className="sample">{t.widgets.sample}</span>
         </div>
       </div>
