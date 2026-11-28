@@ -355,6 +355,7 @@ private fun VyaparSessionApp(
     var showOcenSimulatorSheet by remember { mutableStateOf(false) }
     var showEodBriefingSheet by remember { mutableStateOf(false) }
     var upiQrInitialAmount by remember { mutableDoubleStateOf(850.0) }
+    var upiQrInitialCustomer by remember { mutableStateOf("") }
     var showFpsHud by rememberSaveable { mutableStateOf(false) }
 
     // Preserved warm LazyListState per tab so switching tabs never drops scroll position!
@@ -542,6 +543,7 @@ private fun VyaparSessionApp(
     LaunchedEffect(upiQrLaunchRequest?.first) {
         val req = upiQrLaunchRequest ?: return@LaunchedEffect
         upiQrInitialAmount = req.second
+        upiQrInitialCustomer = req.third
         showUpiQrPosSheet = true
         viewModel.consumeUpiQrLaunchRequest()
     }
@@ -1208,10 +1210,14 @@ private fun VyaparSessionApp(
         UpiQrPosSheet(
             profile = profile,
             initialAmount = upiQrInitialAmount,
+            initialCustomerName = upiQrInitialCustomer,
             onConfirmPaymentReceived = { amount, customer, gstRate, note ->
                 viewModel.recordUpiQrCounterPayment(amount, customer, gstRate, note)
             },
-            onDismiss = { showUpiQrPosSheet = false }
+            onDismiss = {
+                showUpiQrPosSheet = false
+                upiQrInitialCustomer = ""
+            }
         )
     }
 

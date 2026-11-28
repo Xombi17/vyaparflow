@@ -292,7 +292,7 @@ class OnDeviceVyaparAgent {
         // 4. Fresh command classification on-device!
 
         // 4a. Navigation & Tool Launchers (Instant execution, no confirmation needed)
-        detectDirectNavigationOrTool(raw, lower, dialect, startedNs)?.let { return it }
+        detectDirectNavigationOrTool(raw, lower, dialect, ledger, startedNs)?.let { return it }
 
         // 4b. Open Photo + Vision Studio explicitly
         if (containsAny(lower, listOf("photo se", "camera se", "open studio", "catalog studio", "scan product", "photo catalog", "photo khich"))) {
@@ -1165,6 +1165,7 @@ class OnDeviceVyaparAgent {
         raw: String,
         lower: String,
         dialect: VoiceDialect,
+        ledger: List<LedgerEntry> = emptyList(),
         startedNs: Long
     ): EdgeTurnOutcome? {
         // End-of-Day "Dukaan Close" Briefing ("close shop", "aaj ka hisaab band karo", "eod briefing")
@@ -1259,26 +1260,66 @@ class OnDeviceVyaparAgent {
             )
         }
 
-        // UPI QR POS Launcher
-        if (containsAny(lower, listOf("upi qr", "qr code", "show qr", "qr dikhao", "qr kholo", "counter qr", "receive payment", "payment qr"))) {
-            val amount = extractPriceInr(lower) ?: extractFirstNumber(lower) ?: 0.0
+        // UPI QR POS Launcher & Code Generator
+        if (isQrCodeIntent(lower)) {
+            val extractedAmt = extractPriceInr(lower) ?: extractFirstNumber(lower)
+            val party = extractPartyNameForQr(raw)
+            val pendingFromParty = if (extractedAmt == null && party.isNotBlank()) {
+                val pTokens = partyWords(party)
+                ledger.firstOrNull {
+                    it.entryType == "UDHAAR_GIVEN" && !it.settled &&
+                        partyWords(it.partyName).contains(pTokens)
+                }?.amountInr
+            } else null
+            val amount = extractedAmt ?: pendingFromParty ?: 0.0
             val ms = elapsedMs(startedNs)
-            val amtText = if (amount > 0) " for ${GstInvoicePdfGenerator.formatInr(amount)}" else ""
-            val reply = localized(
-                dialect,
-                hi = "UPI QR Counter POS khol raha hoon${if (amount > 0) " ${amount.toInt()} rupaye ke liye" else ""}. Customer ko scan karne bolein.",
-                mr = "UPI QR Counter POS ughadat aahe.",
-                ta = "UPI QR Counter POS thiraikiren.",
-                en = "Opening your live Bharat UPI QR Counter POS$amtText."
-            )
+            val reply = when {
+                party.isNotBlank() && amount > 0 -> localized(
+                    dialect,
+                    hi = "$party ke naam ${amount.toInt()} rupaye ka UPI QR code bana diya hai. Customer ko scan karne bolein.",
+                    mr = "$party sathi ${amount.toInt()} rupayancha UPI QR code tayar aahe.",
+                    ta = "$party ku ${amount.toInt()} roobai UPI QR code thayaar.",
+                    en = "Generated ₹${amount.toInt()} UPI QR code for $party. Ready for them to scan."
+                )
+                party.isNotBlank() -> localized(
+                    dialect,
+                    hi = "$party ke naam ka UPI QR code bana diya hai. Scan karke payment lene ke liye ready hai.",
+                    mr = "$party chya navacha UPI QR code tayar aahe.",
+                    ta = "$party peyaril UPI QR code thayaar.",
+                    en = "Generated UPI QR code for $party. Ready to receive payment."
+                )
+                amount > 0 -> localized(
+                    dialect,
+                    hi = "${amount.toInt()} rupaye ka UPI QR code bana diya hai. Customer ko scan karne bolein.",
+                    mr = "${amount.toInt()} rupayancha UPI QR code ughadat aahe.",
+                    ta = "${amount.toInt()} roobai UPI QR code thiraikiren.",
+                    en = "Opening UPI QR code for ₹${amount.toInt()}. Ask customer to scan and pay."
+                )
+                else -> localized(
+                    dialect,
+                    hi = "UPI QR Counter POS khol raha hoon. Customer ko scan karne bolein.",
+                    mr = "UPI QR Counter POS ughadat aahe.",
+                    ta = "UPI QR Counter POS thiraikiren.",
+                    en = "Opening your live Bharat UPI QR Counter POS."
+                )
+            }
             return EdgeTurnOutcome(
                 handled = true,
                 result = VoiceCommandResult(
                     actionType = VoiceActionType.OPEN_UPI_QR,
                     spokenReply = reply,
-                    summaryTitle = "Opened UPI QR POS",
-                    summaryDetail = if (amount > 0) "Pre-filled QR for ${GstInvoicePdfGenerator.formatInr(amount)}" else "Ready to accept counter UPI payment",
+                    summaryTitle = if (party.isNotBlank()) "UPI QR for $party" else "Opened UPI QR POS",
+                    summaryDetail = if (amount > 0 && party.isNotBlank()) {
+                        "Pre-filled QR for ${GstInvoicePdfGenerator.formatInr(amount)} ($party)"
+                    } else if (amount > 0) {
+                        "Pre-filled QR for ${GstInvoicePdfGenerator.formatInr(amount)}"
+                    } else if (party.isNotBlank()) {
+                        "UPI QR generated for $party"
+                    } else {
+                        "Ready to accept counter UPI payment"
+                    },
                     amountInr = amount,
+                    partyName = party,
                     engineBadge = "ON-DEVICE",
                     latencyMs = ms
                 )
@@ -1318,6 +1359,37 @@ class OnDeviceVyaparAgent {
             }
         }
         return null
+    }
+
+    internal fun isQrCodeIntent(lower: String): Boolean {
+        val hasQr = containsAny(lower, listOf("qr", "upi qr", "qr code", "counter qr", "payment qr", "scanner"))
+        if (!hasQr) return false
+        val qrActionWords = listOf(
+            "banao", "banayein", "banaiye", "bana do", "bana", "generate", "create", "make",
+            "kholo", "open", "show", "dikhao", "display", "ka qr", "ke naam", "ke liye", "sathi",
+            "peyaril", "receive", "payment", "rupaye", "rupees", "rs", "₹", "counter", "pos", "code"
+        )
+        return containsAny(lower, qrActionWords) || lower.trim().matches(Regex("""^(?:show\s+)?(?:upi\s+)?qr(?:\s+code)?$"""))
+    }
+
+    internal fun extractPartyNameForQr(raw: String): String {
+        val patterns = listOf(
+            Regex("""\b([A-Za-z]+(?:\s+[A-Za-z]+)?(?:\s+ji|\s+jee)?)\s+(?:ke\s+naam(?:\s+ka)?|ka|ki|ke\s+liye|sathi|chya\s+navavar|peyaril)\b""", RegexOption.IGNORE_CASE),
+            Regex("""\b(?:(?:upi\s+)?qr(?:\s+code)?)\s+(?:for|to|sathi|peyaril)\s+([A-Za-z]+(?:\s+[A-Za-z]+)?(?:\s+ji|\s+jee)?)\b""", RegexOption.IGNORE_CASE),
+            Regex("""^([A-Za-z]+(?:\s+[A-Za-z]+)?(?:\s+ji|\s+jee)?)\s+(?:ko|ke\s+naam|ka|ki|la|ku)\b""", RegexOption.IGNORE_CASE)
+        )
+        val stopWords = setOf("banao", "banayein", "banaiye", "kholo", "dikhao", "show", "open", "qr", "code", "upi", "rupaye", "rupees", "rs", "payment", "counter", "pos", "ek", "do", "teen", "four", "five", "new", "naya", "nayi", "amount", "total")
+        for (p in patterns) {
+            val match = p.find(raw)
+            val candidate = match?.groupValues?.getOrNull(1)?.trim()
+            if (!candidate.isNullOrBlank()) {
+                val words = candidate.split(" ").filterNot { stopWords.contains(it.lowercase(Locale.US)) }
+                if (words.isNotEmpty() && words.none { it.matches(Regex("""\d+""")) }) {
+                    return words.joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } }.take(40)
+                }
+            }
+        }
+        return ""
     }
 
     private fun isAddProductIntent(lower: String): Boolean {

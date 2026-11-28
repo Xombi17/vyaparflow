@@ -133,13 +133,60 @@ class VoiceDraftReviewTest {
 
     @Test
     fun spokenQrOpensWithRequestedAmount() {
-        for (transcript in listOf("open five hundred rupees q r code", "पाँच सौ रुपये का क्यू आर कोड खोलो")) {
+        for (transcript in listOf(
+            "open five hundred rupees q r code",
+            "पाँच सौ रुपये का क्यू आर कोड खोलो",
+            "500 rupaye ka QR code banayein",
+            "500 rupaye ka QR banayein"
+        )) {
             val command = requireNotNull(
                 agent.processTurn(transcript, VoiceDialect.HINDI, JarvisConversationState(), emptyList(), emptyList(), emptyList()).result
             )
             assertEquals(VoiceActionType.OPEN_UPI_QR, command.actionType)
             assertEquals(500.0, command.amountInr, 0.0)
         }
+    }
+
+    @Test
+    fun spokenQrExtractsPartyAndPendingUdhaar() {
+        val ledger = listOf(
+            com.example.data.LedgerEntry(
+                id = "sharma_udhaar_1",
+                partyName = "Sharma Ji",
+                entryType = "UDHAAR_GIVEN",
+                amountInr = 350.0,
+                settled = false
+            )
+        )
+        // Case 1: Sharma ji ke naam ka QR code banayein (resolves pending udhaar of 350)
+        val cmd1 = requireNotNull(
+            agent.processTurn(
+                "Sharma ji ke naam ka QR code banayein",
+                VoiceDialect.HINDI,
+                JarvisConversationState(),
+                emptyList(),
+                emptyList(),
+                ledger
+            ).result
+        )
+        assertEquals(VoiceActionType.OPEN_UPI_QR, cmd1.actionType)
+        assertEquals("Sharma Ji", cmd1.partyName)
+        assertEquals(350.0, cmd1.amountInr, 0.0)
+
+        // Case 2: Sharma ji ke naam ka 500 rupaye ka QR code banayein (explicit amount overrides)
+        val cmd2 = requireNotNull(
+            agent.processTurn(
+                "Sharma ji ke naam ka 500 rupaye ka QR code banayein",
+                VoiceDialect.HINDI,
+                JarvisConversationState(),
+                emptyList(),
+                emptyList(),
+                ledger
+            ).result
+        )
+        assertEquals(VoiceActionType.OPEN_UPI_QR, cmd2.actionType)
+        assertEquals("Sharma Ji", cmd2.partyName)
+        assertEquals(500.0, cmd2.amountInr, 0.0)
     }
 
     @Test

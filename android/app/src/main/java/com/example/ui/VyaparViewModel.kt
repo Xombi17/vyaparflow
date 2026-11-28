@@ -293,8 +293,8 @@ class VyaparViewModel(
     private val _navigationRequest = MutableStateFlow<Pair<Long, Int>?>(null)
     val navigationRequest: StateFlow<Pair<Long, Int>?> = _navigationRequest.asStateFlow()
 
-    private val _upiQrLaunchRequest = MutableStateFlow<Pair<Long, Double>?>(null)
-    val upiQrLaunchRequest: StateFlow<Pair<Long, Double>?> = _upiQrLaunchRequest.asStateFlow()
+    private val _upiQrLaunchRequest = MutableStateFlow<Triple<Long, Double, String>?>(null)
+    val upiQrLaunchRequest: StateFlow<Triple<Long, Double, String>?> = _upiQrLaunchRequest.asStateFlow()
 
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
@@ -1654,9 +1654,10 @@ class VyaparViewModel(
             }
 
             VoiceActionType.OPEN_UPI_QR -> {
-                val amt = cmd.amountInr.takeIf { it > 0.0 } ?: 850.0
-                _upiQrLaunchRequest.value = System.nanoTime() to amt
-                "Opened UPI QR POS"
+                val amt = cmd.amountInr.takeIf { it > 0.0 } ?: 0.0
+                val party = cmd.partyName.orEmpty()
+                _upiQrLaunchRequest.value = Triple(System.nanoTime(), amt, party)
+                if (party.isNotBlank()) "UPI QR for $party" else "Opened UPI QR POS"
             }
 
             VoiceActionType.OPEN_BILL_SCANNER -> {

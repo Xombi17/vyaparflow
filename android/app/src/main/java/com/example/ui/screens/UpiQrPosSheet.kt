@@ -84,6 +84,7 @@ import com.example.util.GstInvoicePdfGenerator
 fun UpiQrPosSheet(
     profile: MerchantProfile,
     initialAmount: Double = 850.0,
+    initialCustomerName: String = "",
     onConfirmPaymentReceived: (amountInr: Double, customerName: String, gstRatePercent: Int, note: String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -93,8 +94,8 @@ fun UpiQrPosSheet(
     val view = LocalView.current
     val glass = LocalVyaparGlass.current
 
-    var amountText by remember { mutableStateOf(initialAmount.toInt().toString()) }
-    var customerName by remember { mutableStateOf("") }
+    var amountText by remember { mutableStateOf(if (initialAmount > 0) initialAmount.toInt().toString() else "") }
+    var customerName by remember { mutableStateOf(initialCustomerName) }
     var gstRate by remember { mutableIntStateOf(5) }
 
     val amountValue = amountText.toDoubleOrNull()?.coerceIn(1.0, 100000.0) ?: 0.0
