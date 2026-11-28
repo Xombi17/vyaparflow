@@ -1,0 +1,6 @@
+{
+  "name": "VyaparFlow",
+  "description": "Spoken inventory capture on Android synced live to a minimalist web catalog workspace for artisans and small retailers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
