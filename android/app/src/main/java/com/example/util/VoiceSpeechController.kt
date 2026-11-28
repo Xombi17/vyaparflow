@@ -15,9 +15,19 @@ import android.speech.tts.Voice
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import com.example.data.VoiceDialect
+import com.example.voice.BoundedPcmRecorder
+import com.example.voice.ShrutiModelManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -69,8 +79,10 @@ enum class VoicePersona(
 @Immutable
 data class SpeechState(
     val listening: Boolean = false,
+    val transcribing: Boolean = false,
     val partialText: String = "",
     val errorMessage: String? = null,
+    val readbackError: String? = null,
     val soundboxEnabled: Boolean = true,
     val speaking: Boolean = false,
     val activePersona: VoicePersona = VoicePersona.DIYA,
@@ -99,6 +111,13 @@ class VoiceSpeechController(private val appContext: Context) {
     private var onFinalTranscriptCallback: ((String) -> Unit)? = null
     private var onFallbackDialogCallback: (() -> Unit)? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val voiceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val shruti by lazy { ShrutiModelManager(appContext, voiceScope) }
+    val offlineSpeechSetup get() = shruti.state
+    private var offlineCapture: Job? = null
+    private var offlineRecorder: BoundedPcmRecorder? = null
+
+    fun prepareOfflineSpeech(allowDownload: Boolean = false) = shruti.prepare(allowDownload)
 
     // Background executor for heavy TTS voice-list Binder IPC so it never stalls the Main Thread
     private val ttsWorker = Executors.newSingleThreadExecutor()
@@ -149,39 +168,19 @@ class VoiceSpeechController(private val appContext: Context) {
                 if (status == TextToSpeech.SUCCESS) {
                     ttsReady = true
                     textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {
-                            _state.value = _state.value.copy(speaking = true)
-                            mainHandler.post { pauseWakeStandbyInternal() }
-                        }
+                        override fun onStart(utteranceId: String?) = Unit
 
                         override fun onDone(utteranceId: String?) {
-                            _state.value = _state.value.copy(speaking = false)
-                            if (utteranceId != null && utteranceId == pendingUtteranceId) {
-                                val cb = onSpeechCompleteCallback
-                                pendingUtteranceId = null
-                                onSpeechCompleteCallback = null
-                                if (cb != null) {
-                                    // 320ms lets Soundbox speaker echo decay before opening mic
-                                    mainHandler.postDelayed({ cb() }, 320L)
-                                    return
-                                }
-                            }
-                            scheduleWakeStandbyIfEligible(delayMs = 550L)
+                            mainHandler.post { finishReadback(utteranceId, failed = false) }
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
-                            _state.value = _state.value.copy(speaking = false)
-                            pendingUtteranceId = null
-                            onSpeechCompleteCallback = null
-                            scheduleWakeStandbyIfEligible(delayMs = 550L)
+                            mainHandler.post { finishReadback(utteranceId, failed = true) }
                         }
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
-                            _state.value = _state.value.copy(speaking = false)
-                            pendingUtteranceId = null
-                            onSpeechCompleteCallback = null
-                            scheduleWakeStandbyIfEligible(delayMs = 550L)
+                            mainHandler.post { finishReadback(utteranceId, failed = true) }
                         }
                     })
 
@@ -207,54 +206,44 @@ class VoiceSpeechController(private val appContext: Context) {
         }
     }
 
-    private fun applyVoiceSettings(dialect: VoiceDialect, persona: VoicePersona) {
-        val tts = textToSpeech ?: return
-        if (lastAppliedDialect == dialect && lastAppliedPersona == persona) {
-            return
+    private fun finishReadback(utteranceId: String?, failed: Boolean) {
+        if (utteranceId == null || utteranceId != pendingUtteranceId) return
+        val callback = onSpeechCompleteCallback
+        pendingUtteranceId = null
+        onSpeechCompleteCallback = null
+        _state.value = _state.value.copy(speaking = false)
+        if (failed) {
+            _state.value = _state.value.copy(readbackError = "Soundbox could not play the readback.")
         }
-        val locale = Locale.forLanguageTag(dialect.localeTag)
-        val result = tts.setLanguage(locale)
-        val effectiveLocale = if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-            val fallback = Locale.forLanguageTag("en-IN")
-            tts.setLanguage(fallback)
-            fallback
+        if (callback != null) {
+            val sessionId = activeCaptureSessionId
+            mainHandler.postDelayed({
+                if (isAppInForeground && activeCaptureSessionId == sessionId && pendingUtteranceId == null) callback()
+            }, 320L)
         } else {
-            locale
+            scheduleWakeStandbyIfEligible(delayMs = 550L)
         }
+    }
 
-        try {
-            val voices = cachedTtsVoices
-            if (voices.isNotEmpty()) {
-                val localeVoices = voices.filter { v ->
-                    v.locale?.language.equals(effectiveLocale.language, ignoreCase = true) && !v.isNetworkConnectionRequired
-                }.ifEmpty {
-                    voices.filter { v -> v.locale?.language.equals(effectiveLocale.language, ignoreCase = true) }
-                }
+    private fun applyVoiceSettings(dialect: VoiceDialect, persona: VoicePersona): Boolean {
+        val tts = textToSpeech ?: return false
+        if (lastAppliedDialect == dialect && lastAppliedPersona == persona) return true
 
-                if (localeVoices.isNotEmpty()) {
-                    val genderTokens = if (persona.preferMale) {
-                        listOf("male", "-m-", "cfd", "inm", "hid", "hie", "end", "ene")
-                    } else {
-                        listOf("female", "-f-", "hia", "hib", "hic", "ena", "enb", "enc")
-                    }
-                    val matched = localeVoices.firstOrNull { v ->
-                        val nameLower = v.name.lowercase(Locale.US)
-                        genderTokens.any { token -> nameLower.contains(token) }
-                    } ?: localeVoices.getOrNull(persona.ordinal % localeVoices.size)
-
-                    if (matched != null) {
-                        tts.voice = matched
-                    }
-                }
+        val locale = Locale.forLanguageTag(dialect.localeTag)
+        val localeVoices = cachedTtsVoices
+            .filter { voice ->
+                voice.locale.language == locale.language && !voice.isNetworkConnectionRequired &&
+                    !voice.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Voice lookup fallback to pitch/rate", e)
-        }
-
+            .sortedByDescending { it.locale.country == locale.country }
+        val matched = localeVoices.getOrNull(persona.ordinal % localeVoices.size.coerceAtLeast(1))
+            ?: return false
+        if (tts.setVoice(matched) != TextToSpeech.SUCCESS) return false
         tts.setPitch(persona.pitch)
         tts.setSpeechRate(persona.speechRate)
         lastAppliedDialect = dialect
         lastAppliedPersona = persona
+        return true
     }
 
     fun selectPersona(persona: VoicePersona) {
@@ -297,34 +286,27 @@ class VoiceSpeechController(private val appContext: Context) {
         forceSpeak: Boolean = false,
         onComplete: (() -> Unit)? = null
     ) {
-        if ((!_state.value.soundboxEnabled && !forceSpeak) || text.isBlank() || !ttsReady) {
-            if (onComplete != null) {
-                mainHandler.postDelayed({ onComplete() }, 200L)
-            } else {
-                scheduleWakeStandbyIfEligible(delayMs = 450L)
-            }
+        if (!isAppInForeground || _state.value.listening || _state.value.transcribing) return
+        if ((!_state.value.soundboxEnabled && !forceSpeak) || text.isBlank()) {
+            if (onComplete != null) onComplete() else scheduleWakeStandbyIfEligible(delayMs = 450L)
             return
         }
-        try {
-            pauseWakeStandbyInternal()
-            applyVoiceSettings(dialect, _state.value.activePersona)
-            val utteranceId = "vf_tts_${System.currentTimeMillis()}"
-            pendingUtteranceId = if (onComplete != null) utteranceId else null
-            onSpeechCompleteCallback = onComplete
-            val speakResult = textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            if (speakResult == TextToSpeech.ERROR) {
-                pendingUtteranceId = null
-                onSpeechCompleteCallback = null
-                _state.value = _state.value.copy(speaking = false)
-                scheduleWakeStandbyIfEligible(delayMs = 500L)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "TTS speak failed", e)
-            pendingUtteranceId = null
-            onSpeechCompleteCallback = null
-            _state.value = _state.value.copy(speaking = false)
-            scheduleWakeStandbyIfEligible(delayMs = 500L)
+        if (!ttsReady || !applyVoiceSettings(dialect, _state.value.activePersona)) {
+            _state.value = _state.value.copy(
+                readbackError = "Soundbox needs an installed offline ${dialect.displayName} voice in Android settings."
+            )
+            if (onComplete != null) onComplete() else scheduleWakeStandbyIfEligible(delayMs = 450L)
+            return
         }
+        pauseWakeStandbyInternal()
+        val utteranceId = java.util.UUID.randomUUID().toString()
+        pendingUtteranceId = utteranceId
+        onSpeechCompleteCallback = onComplete
+        _state.value = _state.value.copy(speaking = true, readbackError = null)
+        val result = runCatching {
+            textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        }.getOrNull()
+        if (result != TextToSpeech.SUCCESS) finishReadback(utteranceId, failed = true)
     }
 
     // --- "HEY VYAPAR" HANDS-FREE WAKE-WORD ENGINE ---
@@ -371,6 +353,8 @@ class VoiceSpeechController(private val appContext: Context) {
         isAppInForeground = inForeground
         if (!inForeground) {
             pauseWakeStandbyInternal()
+            stopListening(resumeWake = false)
+            stopSpeaking()
         } else if (_state.value.wakeWordEnabled) {
             scheduleWakeStandbyIfEligible(delayMs = 450L)
         }
@@ -379,11 +363,15 @@ class VoiceSpeechController(private val appContext: Context) {
     private fun scheduleWakeStandbyIfEligible(delayMs: Long) {
         wakeRestartRunnable?.let { mainHandler.removeCallbacks(it) }
         wakeRestartRunnable = null
-        if (!_state.value.wakeWordEnabled || !isAppInForeground || _state.value.listening || _state.value.speaking) {
+        if (!_state.value.wakeWordEnabled || !isAppInForeground || _state.value.listening ||
+            _state.value.transcribing || _state.value.speaking
+        ) {
             return
         }
         val r = Runnable {
-            if (_state.value.wakeWordEnabled && isAppInForeground && !_state.value.listening && !_state.value.speaking) {
+            if (_state.value.wakeWordEnabled && isAppInForeground && !_state.value.listening &&
+                !_state.value.transcribing && !_state.value.speaking
+            ) {
                 startWakeStandbyInternal()
             }
         }
@@ -564,7 +552,10 @@ class VoiceSpeechController(private val appContext: Context) {
         onFallbackToSystemDialog: (() -> Unit)? = null,
         onFinalTranscript: (String) -> Unit
     ) {
-        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+        if (!isAppInForeground || offlineCapture != null) return
+        val useShruti = (dialect == VoiceDialect.HINDI || dialect == VoiceDialect.ENGLISH_IN) &&
+            offlineSpeechSetup.value.ready
+        if (!useShruti && !SpeechRecognizer.isRecognitionAvailable(appContext)) {
             if (onFallbackToSystemDialog != null) {
                 onFallbackToSystemDialog()
             } else {
@@ -612,8 +603,52 @@ class VoiceSpeechController(private val appContext: Context) {
             captureStartSeq = _state.value.captureStartSeq + 1L
         )
 
-        val audioHandoffDelayMs = if (hadWakeActive || hadActiveRecognizer || wasSpeaking) 180L else 0L
-        if (audioHandoffDelayMs > 0L) {
+        val audioHandoffDelayMs = when {
+            wasSpeaking -> 320L
+            hadWakeActive || hadActiveRecognizer -> 180L
+            else -> 0L
+        }
+        if (useShruti) {
+            val recorder = BoundedPcmRecorder()
+            offlineRecorder = recorder
+            offlineCapture = voiceScope.launch {
+                try {
+                    if (audioHandoffDelayMs > 0L) kotlinx.coroutines.delay(audioHandoffDelayMs)
+                    val pcm = withContext(Dispatchers.IO) { recorder.record { _rmsDb.value = it } }
+                    resetRms()
+                    _state.value = _state.value.copy(listening = false, transcribing = true)
+                    val transcript = withContext(Dispatchers.Default) {
+                        val language = if (dialect == VoiceDialect.ENGLISH_IN) "en" else null
+                        shruti.engine.transcribePcm16(pcm, language = language, keywords = null).getOrThrow()
+                    }
+                    _state.value = _state.value.copy(transcribing = false)
+                    deliverTranscript(mySessionId, transcript)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (mySessionId == activeCaptureSessionId) {
+                        _state.value = _state.value.copy(
+                            errorMessage = if (e is IllegalArgumentException && e.message?.startsWith("No speech detected.") == true) {
+                                e.message
+                            } else {
+                                "Offline speech could not transcribe this recording. Try again or type your command."
+                            },
+                            captureErrorSeq = _state.value.captureErrorSeq + 1L
+                        )
+                    }
+                } finally {
+                    resetRms()
+                    offlineRecorder = null
+                    offlineCapture = null
+                    if (mySessionId == activeCaptureSessionId) {
+                        _state.value = _state.value.copy(listening = false, transcribing = false)
+                        onFinalTranscriptCallback = null
+                        onFallbackDialogCallback = null
+                        scheduleWakeStandbyIfEligible(delayMs = 550L)
+                    }
+                }
+            }
+        } else if (audioHandoffDelayMs > 0L) {
             val startTask = Runnable {
                 if (mySessionId == activeCaptureSessionId) {
                     launchRecognizerSession(
@@ -710,7 +745,7 @@ class VoiceSpeechController(private val appContext: Context) {
                             error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
                             error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT)
                     ) {
-                        Log.i(TAG, "Rescued partial transcript on speech error=$error: \"$rescuedPartial\"")
+                        Log.i(TAG, "Rescued partial transcript on speech error=$error")
                         deliverTranscript(sessionId, rescuedPartial)
                         return
                     }
@@ -885,6 +920,13 @@ class VoiceSpeechController(private val appContext: Context) {
     }
 
     fun stopListening(resumeWake: Boolean = true) {
+        offlineRecorder?.let {
+            if (resumeWake) {
+                it.stopRequested = true
+                return
+            }
+            offlineCapture?.cancel()
+        }
         pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingStartRunnable = null
 
@@ -907,6 +949,7 @@ class VoiceSpeechController(private val appContext: Context) {
         resetRms()
         _state.value = _state.value.copy(
             listening = false,
+            transcribing = false,
             capturePauseSeq = if (emitPauseHaptic) _state.value.capturePauseSeq + 1L else _state.value.capturePauseSeq
         )
         if (resumeWake) {
@@ -936,12 +979,14 @@ class VoiceSpeechController(private val appContext: Context) {
     }
 
     fun release() {
+        isAppInForeground = false
         pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingStartRunnable = null
         pauseWakeStandbyInternal()
         stopListening(resumeWake = false)
+        voiceScope.cancel()
+        stopSpeaking()
         try {
-            textToSpeech?.stop()
             textToSpeech?.shutdown()
         } catch (_: Exception) {
         } finally {

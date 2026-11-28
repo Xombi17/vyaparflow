@@ -291,6 +291,8 @@ private fun VyaparSessionApp(
     val speechController = remember(context.applicationContext) {
         VoiceSpeechController(context.applicationContext)
     }
+    val offlineSpeechSetup by speechController.offlineSpeechSetup.collectAsStateWithLifecycle()
+    LaunchedEffect(speechController) { speechController.prepareOfflineSpeech() }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, speechController) {
         val observer = LifecycleEventObserver { _, event ->
@@ -398,7 +400,7 @@ private fun VyaparSessionApp(
                 if (systemVoiceForStudio) {
                     viewModel.updateStudioTranscript(spoken)
                 } else {
-                    viewModel.executeVoiceCommand(spoken)
+                    viewModel.executeVoiceCommand(spoken, fromMic = true)
                 }
             } else {
                 VyaparHaptics.voicePause(view)
@@ -410,6 +412,7 @@ private fun VyaparSessionApp(
     val launchSystemVoiceDialog: (Boolean) -> Unit = { forStudio ->
         systemVoiceForStudio = forStudio
         speechController.stopListening(resumeWake = false)
+        speechController.stopSpeaking()
         speechController.clearError()
         val prompt = if (forStudio) {
             "Describe your product, price & stock…"
@@ -654,28 +657,26 @@ private fun VyaparSessionApp(
         }
     }
 
-    // Jarvis Voice Output + Auto-Mic Continuation when follow-up or confirmation is awaited
     LaunchedEffect(spokenEvent?.id) {
         val event = spokenEvent ?: return@LaunchedEffect
-        val shouldAutoListen = event.autoListenAfter
+        val promptedDraft = viewModel.jarvisState.value
+        viewModel.consumeSpokenEvent(event.id)
         speechController.speak(
             text = event.text,
             dialect = selectedDialect,
-            onComplete = if (shouldAutoListen) {
+            onComplete = if (event.listenAfter) {
                 {
-                    val hasMic = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (hasMic) {
-                        speechController.startListening(selectedDialect) { reply ->
-                            viewModel.executeVoiceCommand(reply)
-                        }
+                    if (promptedDraft.isActive && viewModel.jarvisState.value == promptedDraft &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        speechController.startListening(
+                            dialect = selectedDialect,
+                            onFallbackToSystemDialog = { launchSystemVoiceDialog(false) }
+                        ) { reply -> viewModel.executeVoiceCommand(reply, fromMic = true) }
                     }
                 }
-            } else {
-                null
-            }
+            } else null
         )
     }
 
@@ -846,13 +847,16 @@ private fun VyaparSessionApp(
                                             profile = profile,
                                             metrics = metrics,
                                             selectedDialect = selectedDialect,
-                                            aiMode = aiMode,
+                                            aiMode = viewModel.voiceCommandMode,
+                                            isGuestDemo = isGuestDemo,
                                             jarvisState = jarvisState,
                                             unreadNotificationsCount = unreadNotificationCount,
                                             scheduledRemoteEvent = scheduledRemoteEvent,
                                             isEffectivelyOffline = isEffectivelyOffline,
                                             offlineQueueCount = offlineQueue.size,
                                             speechState = speechState,
+                                            offlineSpeechSetup = offlineSpeechSetup,
+                                            onSetupOfflineSpeech = { speechController.prepareOfflineSpeech(allowDownload = true) },
                                             rmsDbFlow = speechController.rmsDbFlow,
                                             processingVoice = processingVoice,
                                             voiceError = voiceError,
@@ -868,8 +872,12 @@ private fun VyaparSessionApp(
                                             onOpenGrowthCampaign = { showGrowthCampaignSheet = true },
                                             onOpenEodBriefing = { showEodBriefingSheet = true },
                                             onOpenOcenSimulator = { showOcenSimulatorSheet = true },
-                                            onConfirmJarvisAction = { viewModel.confirmJarvisPendingAction() },
+                                            onConfirmJarvisAction = {
+                                                speechController.stopListening(resumeWake = false)
+                                                viewModel.confirmJarvisPendingAction()
+                                            },
                                             onConfirmEditableDraft = { name, regionalName, price, qty ->
+                                                speechController.stopListening(resumeWake = false)
                                                 viewModel.confirmEditableVoiceDraft(
                                                     itemName = name,
                                                     regionalName = regionalName,
@@ -877,7 +885,10 @@ private fun VyaparSessionApp(
                                                     quantity = qty
                                                 )
                                             },
-                                            onCancelJarvisSession = { viewModel.cancelJarvisSession() },
+                                            onCancelJarvisSession = {
+                                                speechController.stopListening(resumeWake = false)
+                                                viewModel.cancelJarvisSession()
+                                            },
                                             onRetryFailedVoiceSave = { viewModel.retryFailedVoiceSave() },
                                             onEditFailedVoiceDraft = { viewModel.editFailedVoiceDraft() },
                                             onDismissVoiceSaveState = { viewModel.dismissVoiceSaveState() },
@@ -898,7 +909,7 @@ private fun VyaparSessionApp(
                                                     enabled = enabled,
                                                     dialect = selectedDialect,
                                                     onWakeCommand = { command ->
-                                                        viewModel.executeVoiceCommand(command)
+                                                        viewModel.executeVoiceCommand(command, fromMic = true)
                                                     },
                                                     onWakeOnly = {
                                                         val wakePrompt = when (selectedDialect) {
@@ -917,7 +928,7 @@ private fun VyaparSessionApp(
                                                                 ) == PackageManager.PERMISSION_GRANTED
                                                                 if (hasMic) {
                                                                     speechController.startListening(selectedDialect) { transcript ->
-                                                                        viewModel.executeVoiceCommand(transcript)
+                                                                        viewModel.executeVoiceCommand(transcript, fromMic = true)
                                                                     }
                                                                 }
                                                             }
@@ -930,7 +941,7 @@ private fun VyaparSessionApp(
                                                     dialect = selectedDialect,
                                                     onFallbackToSystemDialog = { launchSystemVoiceDialog(false) }
                                                 ) { transcript ->
-                                                    viewModel.executeVoiceCommand(transcript)
+                                                    viewModel.executeVoiceCommand(transcript, fromMic = true)
                                                 }
                                             },
                                             onLaunchSystemVoiceDialog = { launchSystemVoiceDialog(false) },

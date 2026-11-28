@@ -20,19 +20,19 @@
 
 [Release scope and implementation contract](.planning/ROADMAP.md) · [Acceptance requirements](.planning/REQUIREMENTS.md) · [Team ownership and assignments](.planning/TEAM-HANDOFF.md)
 
-## Time-boxed experiments and stretch
+## Voice integration and stretch
 
 | ID | Feature | Status | Acceptance before promotion |
 | --- | --- | --- | --- |
-| VF-09 | Deepgram streaming speech recognition | Planned experiment | Compare time to an editable draft and exact capture of price and stock on the demo phone. Test quiet and noisy Hinglish input. Keep Android recognition available for fallback. |
-| VF-10 | Branded Hindi readback | Planned experiment | Compare existing Android TTS with a Deepgram Hindi voice. Check numbers, rupees, item names, and time to first audio. |
+| VF-09 | Deepgram speech recognition | Prototype | Phase 4.1 adds an authenticated Nova-3 fallback for short recordings. Compare time to an editable draft and exact capture of price and stock on the demo phone with quiet and noisy Hinglish input. |
+| VF-10 | Hindi and English readback | Prototype | Phase 4.1 uses Android TTS locally and adds an authenticated Deepgram Flux TTS fallback. Check names, rupees, quantity, and time to first audio on the demo phone. |
 | VF-11 | Bilingual shareable catalog card | Backlog | A merchant can intentionally share a reviewed preview with a buyer. Add after the core walkthrough passes. |
 
 ## Existing Android capabilities
 
 | ID | Feature | Status | Current scope |
 | --- | --- | --- | --- |
-| VF-12 | Voice controls and command parsing | Prototype | System speech recognition and TTS, foreground wake-word mode, local command interpretation, and cloud fallback paths. Device, locale, and offline speech behavior require testing. |
+| VF-12 | Voice controls and command parsing | Prototype | Tap-to-talk uses Cactus on a provisioned ARM64 build or Android speech otherwise. Spoken commands use the local parser. Installed Android voices handle Soundbox readback. Phone acceptance is pending. |
 | VF-13 | Catalog studio and stock management | Prototype | Photo and voice capture, draft attributes, search, stock edits, bilingual copy, HSN and GST suggestions, and a local storefront preview. |
 | VF-14 | Khata, sales, udhaar, and reporting | Prototype | Ledger entries, cashflow views, reminders, and end-of-day briefing. Sale, inventory, and ledger consistency need work before a pilot. |
 | VF-15 | GST and supplier bills | Prototype | Android invoice PDF sharing, GST summary tools, and supplier-bill extraction. Tax handling, invoice compliance, and extracted fields require validation. |
@@ -49,7 +49,7 @@
 | VF-19 | Reliable offline capture and retry | Backlog | Persist confirmed commands and retry safely after network loss or restart. |
 | VF-20 | Merchant roles and review | Backlog | Allow staff capture, owner approvals, and scoped accountant exports. |
 | VF-21 | Inventory and accounting integrity | Backlog | Add variant stock, atomic sales, idempotency, audit history, returns, reconciliation, and exports. |
-| VF-22 | Offline speech and OCR experiments | Backlog | Benchmark Cactus with multilingual Whisper for speech and Mirage on sample labels and invoices. Measure field accuracy, latency, and device impact. |
+| VF-22 | Offline Hindi and Hinglish speech | Prototype | Phase 4.1 integrates Cactus Needle and the 29.5 MB Shruti model. Verify setup, airplane-mode capture, draft field accuracy and latency on the demo phone. |
 | VF-23 | Verified partner integrations | Backlog | Test partner access before live ONDC, courier, UPI settlement, WhatsApp Business, GST filing, or credit integrations. |
 | VF-24 | Public pilot hardening | Backlog | Add privacy controls, account deletion, monitoring, physical-device coverage, and merchant pilot evidence. |
 | VF-26 | Automatic low-stock alerts | Backlog | One alert per crossing of the merchant’s SKU threshold, cleared after restock. Use reliable sales and restock movements from VF-21 and verify deduplication before enabling device delivery. |

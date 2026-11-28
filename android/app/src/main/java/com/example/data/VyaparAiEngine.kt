@@ -424,8 +424,7 @@ class VyaparAiEngine(
         ledger: List<LedgerEntry>
     ): Result<JarvisEngineResponse> {
         // Tier 1: Ultra-Fast On-Device Edge AI Layer (<10ms, zero external network, off Main Thread!)
-        val shouldTryEdgeFirst = aiMode != AiExecutionMode.CLOUD_GEMINI || conversationState.isActive
-        if (shouldTryEdgeFirst) {
+        run {
             val edgeOutcome = withContext(Dispatchers.Default) {
                 edgeAgent.processTurn(
                     transcript = transcript,
@@ -433,11 +432,13 @@ class VyaparAiEngine(
                     currentState = conversationState,
                     products = products,
                     orders = orders,
-                    ledger = ledger,
-                    strictOffline = (aiMode == AiExecutionMode.OFFLINE_ONLY)
+                    ledger = ledger
                 )
             }
-            if (edgeOutcome.handled && edgeOutcome.result != null) {
+            if (edgeOutcome.handled && edgeOutcome.result != null &&
+                (aiMode != AiExecutionMode.CLOUD_GEMINI || conversationState.isActive ||
+                    edgeOutcome.result.actionType != VoiceActionType.BUSINESS_QUERY)
+            ) {
                 return Result.success(
                     JarvisEngineResponse(
                         result = edgeOutcome.result,
@@ -448,6 +449,15 @@ class VyaparAiEngine(
                     )
                 )
             }
+        }
+
+        if (aiMode == AiExecutionMode.OFFLINE_ONLY) {
+            val message = if (dialect == VoiceDialect.HINDI) {
+                "Command samajh nahi aaya. Bolein: 500 rupaye ka QR kholo, ya Sharma ji ka 1000 rupaye udhaar likho."
+            } else {
+                "Command not recognized. Try ‘open a 500 rupee QR code’ or ‘log 1,000 rupees of udhaar for Sharma’."
+            }
+            return Result.failure(IllegalArgumentException(message))
         }
 
         val normalizedKey = "${dialect.name}|${transcript.trim().lowercase(Locale.US)}"
@@ -528,6 +538,14 @@ class VyaparAiEngine(
             val json = JSONObject(rawJson)
             val latencyMs = (System.currentTimeMillis() - startedMs).coerceAtLeast(1L)
             val action = VoiceActionType.safeValueOf(json.optString("actionType", "BUSINESS_QUERY"))
+            when (action) {
+                VoiceActionType.ADD_PRODUCT, VoiceActionType.UPDATE_STOCK, VoiceActionType.ADD_SALE,
+                VoiceActionType.ADD_UDHAAR, VoiceActionType.SETTLE_UDHAAR, VoiceActionType.ADD_EXPENSE,
+                VoiceActionType.CONFIRM_PICKUP, VoiceActionType.ADVANCE_ORDER -> return Result.failure(
+                    IllegalArgumentException("I couldn't prepare a draft for review. Try saying the action and its details, or use the form.")
+                )
+                else -> Unit
+            }
             val needsFollowUp = json.optBoolean("needsFollowUp", action == VoiceActionType.ASK_FOLLOWUP)
 
             val result = VoiceCommandResult(
@@ -557,7 +575,7 @@ class VyaparAiEngine(
             )
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Cloud AI timed out; attempting on-device fallback", e)
-            val fallback = edgeAgent.processTurn(transcript, dialect, conversationState, products, orders, ledger, strictOffline = true)
+            val fallback = edgeAgent.processTurn(transcript, dialect, conversationState, products, orders, ledger)
             if (fallback.handled && fallback.result != null) {
                 Result.success(JarvisEngineResponse(result = fallback.result, updatedPhase = fallback.updatedPhase, updatedDraft = fallback.updatedDraft, confirmationSummary = fallback.confirmationSummary, executeDraftNow = fallback.executeDraftNow))
             } else {
@@ -567,7 +585,7 @@ class VyaparAiEngine(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Cloud AI call failed", e)
-            val fallback = edgeAgent.processTurn(transcript, dialect, conversationState, products, orders, ledger, strictOffline = true)
+            val fallback = edgeAgent.processTurn(transcript, dialect, conversationState, products, orders, ledger)
             if (fallback.handled && fallback.result != null && isTransientDemandError(e)) {
                 Result.success(JarvisEngineResponse(result = fallback.result, updatedPhase = fallback.updatedPhase, updatedDraft = fallback.updatedDraft, confirmationSummary = fallback.confirmationSummary, executeDraftNow = fallback.executeDraftNow))
             } else {

@@ -1,12 +1,11 @@
 import asyncio
 import os
 import struct
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, StringConstraints
-from typing import Annotated
 
 from app.auth import verify_firebase_token
 

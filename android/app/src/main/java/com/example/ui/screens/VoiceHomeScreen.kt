@@ -173,12 +173,15 @@ fun VoiceHomeScreen(
     metrics: BusinessMetrics,
     selectedDialect: VoiceDialect,
     aiMode: AiExecutionMode = AiExecutionMode.ON_DEVICE_FIRST,
+    isGuestDemo: Boolean,
     jarvisState: JarvisConversationState = JarvisConversationState(),
     unreadNotificationsCount: Int = 0,
     scheduledRemoteEvent: ScheduledRemoteEvent? = null,
     isEffectivelyOffline: Boolean = false,
     offlineQueueCount: Int = 0,
     speechState: SpeechState,
+    offlineSpeechSetup: com.example.voice.ShrutiSetupState? = null,
+    onSetupOfflineSpeech: () -> Unit = {},
     rmsDbFlow: StateFlow<Float> = remember { MutableStateFlow(0f) },
     processingVoice: Boolean,
     voiceError: String?,
@@ -354,7 +357,7 @@ fun VoiceHomeScreen(
         else -> speechState.copy(listening = false, partialText = "", errorMessage = null)
     }
     val effectiveProcessing = when (previewMode) {
-        VoicePreviewMode.LIVE -> processingVoice
+        VoicePreviewMode.LIVE -> processingVoice || speechState.transcribing
         VoicePreviewMode.TRANSCRIBING -> true
         else -> false
     }
@@ -651,7 +654,7 @@ fun VoiceHomeScreen(
                             Column {
                                 Text(
                                     text = if (isEffectivelyOffline) {
-                                        "Offline Edge Mode • $offlineQueueCount queued"
+                                        if (offlineQueueCount > 0) "Offline • $offlineQueueCount queued" else "Device offline"
                                     } else {
                                         "Back Online • $offlineQueueCount ready to sync"
                                     },
@@ -661,7 +664,11 @@ fun VoiceHomeScreen(
                                 )
                                 Text(
                                     text = if (isEffectivelyOffline) {
-                                        "Voice AI runs 100% on-device. Actions auto-sync when internet returns."
+                                        if (isGuestDemo) {
+                                            "Voice commands and demo changes work on this device."
+                                        } else {
+                                            "Voice commands run on-device. Queued changes sync when you reconnect."
+                                        }
                                     } else {
                                         "Tap Sync Now to push queued offline entries to Cloud Firestore."
                                     },
@@ -738,6 +745,32 @@ fun VoiceHomeScreen(
                     showPreviewStrip = !showPreviewStrip
                 }
             )
+        }
+
+        if (offlineSpeechSetup != null && !isPreviewActive) {
+            item(key = "offline_speech_setup") {
+                if (offlineSpeechSetup.canSetup) {
+                    TextButton(onClick = onSetupOfflineSpeech) { Text(offlineSpeechSetup.message) }
+                } else {
+                    Text(
+                        text = offlineSpeechSetup.message,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+        if (!isPreviewActive) {
+            speechState.readbackError?.let { message ->
+                item(key = "soundbox_error") {
+                    Text(
+                        text = message,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
         }
 
         // Interactive Fictional Fixture Preview Strip (toggleable so merchants/reviewers can inspect every state)

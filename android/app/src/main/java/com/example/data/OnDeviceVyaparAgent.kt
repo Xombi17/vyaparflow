@@ -132,19 +132,47 @@ class OnDeviceVyaparAgent {
         pattern = "^(?i)(?:(?:hey|he|hi|hello|ok|okay|namaste|namaskar|vanakkam)\\s+(?:vyapar\\s*flow|vyaparflow|vyapar|vyapaar|viapar|byapar|wyapar|vapor|vaper)|हे\\s*(?:व्यापार|व्यापर)|ओके\\s*(?:व्यापार|व्यापर))[,.:\\-\\s]*"
     )
 
+    private val spokenQr = Regex("""(?i)\bq[\s.]+r\b\.?|(?<![\p{L}\p{M}])क्यू\s+आर(?![\p{L}\p{M}])""")
+    private val creditParty = Regex(
+        """^([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,4})\s+(?:का|की|के|ka|ki|ke)\s+udhaar[.!?।]?$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val hindiSpeechWords = mapOf(
+        "जोड़ो" to "add", "जोड़ें" to "add", "डालो" to "add",
+        "उधार" to "udhaar", "उधारी" to "udhaar",
+        "बेचा" to "becha", "बेची" to "bechi", "बिक्री" to "sale", "सेल" to "sale",
+        "प्रोडक्ट" to "product", "कैटलॉग" to "catalog", "खोलो" to "kholo",
+        "क्यूआर" to "qr", "कोड" to "code",
+        "दाम" to "daam", "कीमत" to "keemat", "स्टॉक" to "stock",
+        "रुपये" to "rupaye", "रुपए" to "rupaye", "रुपया" to "rupaya",
+        "पीस" to "piece", "नग" to "piece",
+        "एक" to "ek", "दो" to "two", "तीन" to "teen", "चार" to "chaar",
+        "पाँच" to "paanch", "पांच" to "paanch", "छह" to "chhe", "सात" to "saat",
+        "आठ" to "aath", "नौ" to "nau", "दस" to "das", "पंद्रह" to "pandrah",
+        "बीस" to "bees", "पच्चीस" to "pachis", "तीस" to "tees", "चालीस" to "chalis",
+        "पचास" to "pachas", "सत्तर" to "sattar", "अस्सी" to "assi",
+        "नब्बे" to "nabbe", "सौ" to "sau", "हजार" to "hazaar", "हज़ार" to "hazaar"
+    )
+    private val hindiSpeechPattern = Regex(
+        "(?<![\\p{L}\\p{M}])(?:${hindiSpeechWords.keys.joinToString("|")})(?![\\p{L}\\p{M}])|[०-९]"
+    )
+
     fun processTurn(
         transcript: String,
         dialect: VoiceDialect,
         currentState: JarvisConversationState,
         products: List<Product>,
         orders: List<Order>,
-        ledger: List<LedgerEntry>,
-        strictOffline: Boolean
+        ledger: List<LedgerEntry>
     ): EdgeTurnOutcome {
         val startedNs = System.nanoTime()
         val originalTrimmed = transcript.trim()
         val hasWakePrefix = wakePrefixRegex.containsMatchIn(originalTrimmed)
-        val raw = if (hasWakePrefix) originalTrimmed.replaceFirst(wakePrefixRegex, "").trim() else originalTrimmed
+        val withoutWake = if (hasWakePrefix) originalTrimmed.replaceFirst(wakePrefixRegex, "").trim() else originalTrimmed
+        val raw = hindiSpeechPattern.replace(withoutWake) { match ->
+            hindiSpeechWords[match.value] ?: (match.value.single() - '०').toString()
+        }
 
         // Standalone "Hey Vyapar" -> greet crisply and immediately open mic for their command!
         if (hasWakePrefix && raw.isBlank()) {
@@ -173,7 +201,7 @@ class OnDeviceVyaparAgent {
             )
         }
 
-        val lower = raw.lowercase(Locale.US)
+        val lower = spokenQr.replace(raw.lowercase(Locale.US), "qr")
 
         // 1. Always allow instant cancellation during an active multi-turn session
         if (currentState.isActive && isNegative(lower)) {
@@ -202,7 +230,7 @@ class OnDeviceVyaparAgent {
 
         // 2. If awaiting confirmation -> check Yes/Haan/Confirm OR allow inline edits!
         if (currentState.phase == JarvisPhase.AWAITING_CONFIRMATION && currentState.pendingDraft != null) {
-            if (isAffirmative(lower)) {
+            if (isAffirmative(withoutWake.lowercase(Locale.US))) {
                 val ms = elapsedMs(startedNs)
                 val draft = currentState.pendingDraft
                 return EdgeTurnOutcome(
@@ -403,30 +431,6 @@ class OnDeviceVyaparAgent {
             return answerLocalBusinessQuery(lower, dialect, products, orders, ledger, startedNs)
         }
 
-        // 5. If strict offline mode is active, provide a helpful local Jarvis capability response instead of failing
-        if (strictOffline) {
-            val ms = elapsedMs(startedNs)
-            val reply = localized(
-                dialect,
-                hi = "Main offline edge mode mein hoon. Aap mujhse naya product add karne, sale ya udhaar likhne, udhaar clear karne, stock update karne, UPI QR kholne ya profit poochne ko bol sakte hain.",
-                mr = "Mi offline edge mode madhe aahe. Tumhi navin product add kara, vikri liha, udhaar clear kara kinva nafa vichara.",
-                ta = "Naan offline edge mode il ullen. Pudhiya porul serkka, virpanai, kadan, stock alladhu labam ketkalam.",
-                en = "I'm running 100% offline on your phone. Ask me to add a product, log a sale or udhaar, clear udhaar, update stock, open UPI QR, book pickup, or check profit and low stock."
-            )
-            return EdgeTurnOutcome(
-                handled = true,
-                result = VoiceCommandResult(
-                    actionType = VoiceActionType.BUSINESS_QUERY,
-                    spokenReply = reply,
-                    summaryTitle = "Offline Edge Assistant",
-                    summaryDetail = "Try: \"Add my product to catalog\", \"Check profit & low stock\", \"Clear Suresh's udhaar\", or \"Open ₹500 UPI QR\".",
-                    engineBadge = "OFFLINE EDGE",
-                    latencyMs = ms
-                )
-            )
-        }
-
-        // Not matched deterministically -> escalate to Cloud Gemini 3.x!
         return EdgeTurnOutcome(handled = false)
     }
 
@@ -1589,7 +1593,8 @@ class OnDeviceVyaparAgent {
 
     private fun extractUdhaarDraft(raw: String, lower: String): JarvisPendingDraft {
         val amount = extractPriceInr(lower) ?: extractFirstNumber(lower)
-        val party = extractPartyName(raw)
+        val afterCurrency = raw.split(Regex("""(?i)\b(?:rupaye|rupaya|rupees?)\b"""), limit = 2).last().trim()
+        val party = creditParty.matchEntire(afterCurrency)?.groupValues?.get(1) ?: extractPartyName(raw)
         return JarvisPendingDraft(
             targetAction = VoiceActionType.ADD_UDHAAR,
             partyName = party,
@@ -1751,13 +1756,15 @@ class OnDeviceVyaparAgent {
     // --- LOW-LEVEL PARSING UTILITIES ---
 
     private fun isAffirmative(lower: String): Boolean {
-        val clean = lower.replace(Regex("[^a-z0-9\\s]"), " ").trim()
-        if (clean in affirmativeWords) return true
-        val words = clean.split(Regex("\\s+"))
-        return words.size <= 4 && words.any { it in affirmativeWords } && words.none { it in negativeWords }
+        val clean = lower.replace(Regex("""[^\p{L}\p{M}\p{N}]+"""), " ").trim()
+        return clean in affirmativeWords || clean in setOf(
+            "ha", "ha likto", "haan likho", "haan likh do", "ha likh do",
+            "हाँ", "हां", "हाँ जी", "हां जी", "हाँ लिख दो", "हाँ लिखो", "हां लिख दो"
+        )
     }
 
     private fun isNegative(lower: String): Boolean {
+        if (lower.trimEnd(' ', '.', '!', '।') in setOf("नहीं", "नही", "नहीं जी")) return true
         val clean = lower.replace(Regex("[^a-z0-9\\s]"), " ").trim()
         if (clean in negativeWords) return true
         val words = clean.split(Regex("\\s+"))
