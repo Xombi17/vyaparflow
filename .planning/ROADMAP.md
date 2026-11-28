@@ -22,7 +22,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 - [x] **Phase 4: Prove the cross-device workflow**
 - [x] **Phase 4.1: Repair and verify Android voice**
 - [ ] **Phase 5: Polish and rehearse**
-- [ ] **Phase 5.1: Cloud deployment & Vercel serverless integration**
+- [x] **Phase 5.1: Cloud deployment & Vercel serverless integration**
 - [ ] **Phase 6: Freeze and submit**
 - [ ] **Phase 7: Final-year pilot**
 - [ ] **Phase 8: Production and partner integrations**
@@ -120,6 +120,26 @@ Provision Cactus Needle and Shruti on supported devices, use Android TTS for off
   1. Record a full rehearsal with the expected price and quantity, including sync and fallback states.
 
 Rehearse the voice path from Phase 4.1 and the shared catalog path from Phase 4. Give the dashboard a clear shop identity and stock view. Capture one real walkthrough using existing media where suitable. Add a shareable catalog card only after the live path passes repeatedly.
+
+### Phase 5.1: Cloud deployment & Vercel serverless integration
+
+**Goal**: Deploy FastAPI backend as a Vercel serverless function and Next.js frontend with live cloud interconnect.
+
+- **Time**: H17–H20
+- **Depends on**: Phase 4.1, Phase 5
+- **Requirements**: WEB-01, API-01, SYNC-01, AUTH-01
+
+**Success Criteria** (what must be TRUE):
+  1. Shreyesh's frontend is cleanly integrated with GSAP landing, multilingual UI, and dashboard.
+  2. FastAPI is deployed as a Vercel Serverless Function serving `/healthz`, `/v1/overview`, and `/v1/profile`.
+  3. Next.js is deployed to Vercel and wired to the live serverless API and shared named Firestore database.
+  4. End-to-end cloud triangulation verified across browser, API, and Firestore.
+
+**Plans**: 1 plan
+
+- [x] 05.1-01: Shreyesh frontend integration, Vercel serverless FastAPI, and live cloud deployment
+
+[Phase 5.1 Plan](phases/05.1-cloud-deployment/05.1-01-PLAN.md) · [Phase 5.1 Summary](phases/05.1-cloud-deployment/05.1-01-SUMMARY.md)
 
 ### Phase 6: Freeze and submit
 
