@@ -34,6 +34,7 @@ interface AuthAndShopModalProps {
     preferredDialect: PreferredDialect;
   }) => void;
   onSwitchToGuest: () => void;
+  onSuccess?: () => void;
 }
 
 const DIALECTS: PreferredDialect[] = [
@@ -51,6 +52,7 @@ export function AuthAndShopModal({
   onSelectDemoAccount,
   onCreateCustomShop,
   onSwitchToGuest,
+  onSuccess,
 }: AuthAndShopModalProps) {
   const [mode, setMode] = useState<'accounts' | 'new_shop'>('accounts');
   const [email, setEmail] = useState('');
@@ -176,8 +178,13 @@ export function AuthAndShopModal({
                     setAuthError(null);
                     try {
                       const provider = new GoogleAuthProvider();
+                      provider.setCustomParameters({ prompt: 'select_account' });
                       await signInWithPopup(auth, provider);
-                      onClose();
+                      if (onSuccess) {
+                        onSuccess();
+                      } else {
+                        onClose();
+                      }
                     } catch (err: unknown) {
                       const errorObj = err as { code?: string; message?: string };
                       const code = errorObj?.code || 'auth/unknown';
