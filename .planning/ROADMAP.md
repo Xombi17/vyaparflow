@@ -19,7 +19,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 - [x] **Phase 1: Confirm eligibility**
 - [x] **Phase 2: Recover Android and prepare source**
 - [x] **Phase 3: Get the web and API online**
-- [ ] **Phase 4: Prove the cross-device workflow**
+- [x] **Phase 4: Prove the cross-device workflow**
 - [ ] **Phase 4.1: Repair and verify Android voice**
 - [ ] **Phase 5: Polish and rehearse**
 - [ ] **Phase 6: Freeze and submit**

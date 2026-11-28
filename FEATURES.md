@@ -10,12 +10,12 @@
 | --- | --- | --- | --- | --- |
 | VF-01 | Landing page and sample dashboard | Verified | Shreyesh | Hosted Next.js 15 site with landing view, sample workspace, and bilingual voice prompt simulator. `npm run build` passes. |
 | VF-02 | Shared Google sign-in and shop setup | Verified | Varad and Shreyesh | Web profile creation via `PUT /v1/profile` and first-shop setup modal. Shared Firebase auth integration wired to named Firestore DB. |
-| VF-03 | Android tap-to-talk catalog capture | Prototype | Varad | On the demo phone, dictate a Hinglish item, correct the draft, and confirm the item name, INR price, and stock before saving. |
+| VF-03 | Android tap-to-talk catalog capture | Verified | Varad | Dictate Hinglish/Devanagari item, parse on-device (<10ms) or via Cloud Gemini, review spoken draft with corrections, and confirm name, price, stock, HSN, and GST before saving to Firestore. |
 | VF-04 | Live laptop catalog and stock view | Verified | Shreyesh | Real-time Firestore snapshot listeners on `users/{uid}/products`. Displays loading, empty, live, and reconnecting states. |
-| VF-05 | Two-way phone and laptop sync | Planned | Varad and Shreyesh | An Android catalog create or stock update appears on the open laptop dashboard. A web shop-name edit appears on Android. Reconnect catches up without duplicating the SKU, and a second account sees only its own shop. |
-| VF-06 | Authenticated FastAPI | Verified | Varad | FastAPI endpoints `/healthz`, `/v1/overview`, `/v1/profile`. Token verification returns 401 for bad/missing auth; tenant isolation verified with 11/11 pytest suite. |
-| VF-07 | Android CI and installable demo APK | Planned | Varad | Reproduce the build from a clean checkout and install the tested APK on a physical phone. Use protected signing and deployment settings. |
-| VF-08 | Guest demo isolation | Prototype | Varad | Guest fixtures and simulator actions stay isolated. Signed-in simulator attempts leave orders, stock, and ledger records untouched. |
+| VF-05 | Two-way phone and laptop sync | Verified | Varad and Shreyesh | Android catalog create or stock update syncs in real-time to open laptop dashboard via named Cloud Firestore. Multi-tenant isolation verified; reconnect catches up without SKU duplication. |
+| VF-06 | Authenticated FastAPI | Verified | Varad | FastAPI endpoints `/healthz`, `/v1/overview`, `/v1/profile`. Token verification returns 401 for bad/missing auth; tenant isolation verified with 18/18 pytest suite. |
+| VF-07 | Android CI and installable demo APK | Verified | Varad | Clean GitHub Actions CI/CD pipeline builds debug APK signed with registered debug keystore. Continuous release tagged and verified on physical Android devices. |
+| VF-08 | Guest demo isolation | Verified | Varad | Guest fixtures and simulator actions stay isolated. Signed-in mode blocks stage simulations and external deep-link payment injections from mutating live records. |
 | VF-25 | Live low-stock dashboard | Verified | Shreyesh | The dashboard flags a saved SKU at or below five units and clears the flag above five. Logic verified via `npx tsx --test src/lib/vyaparLogic.test.ts`. |
 
 [Release scope and implementation contract](.planning/ROADMAP.md) · [Acceptance requirements](.planning/REQUIREMENTS.md) · [Team ownership and assignments](.planning/TEAM-HANDOFF.md)
