@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
@@ -41,7 +43,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import java.util.Locale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -86,6 +90,7 @@ fun UpiQrPosSheet(
     initialAmount: Double = 850.0,
     initialCustomerName: String = "",
     onConfirmPaymentReceived: (amountInr: Double, customerName: String, gstRatePercent: Int, note: String) -> Unit,
+    onUpdateUpiId: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
@@ -97,9 +102,12 @@ fun UpiQrPosSheet(
     var amountText by remember { mutableStateOf(if (initialAmount > 0) initialAmount.toInt().toString() else "") }
     var customerName by remember { mutableStateOf(initialCustomerName) }
     var gstRate by remember { mutableIntStateOf(5) }
+    var currentUpiId by remember(profile.upiId) { mutableStateOf(profile.upiId) }
+    var isEditingUpi by remember { mutableStateOf(false) }
+    var upiInputText by remember { mutableStateOf(profile.upiId) }
 
     val amountValue = amountText.toDoubleOrNull()?.coerceIn(1.0, 100000.0) ?: 0.0
-    val safeUpiVpa = profile.upiId.trim().ifBlank {
+    val safeUpiVpa = currentUpiId.trim().ifBlank {
         val slug = profile.shopName.lowercase().replace(Regex("[^a-z0-9]"), "").take(14).ifBlank { "vyaparflow" }
         "$slug@upi"
     }
@@ -244,15 +252,73 @@ fun UpiQrPosSheet(
 
                     Surface(
                         color = glass.emeraldBadgeBg,
-                        shape = CircleShape
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.clickable {
+                            isEditingUpi = !isEditingUpi
+                            upiInputText = currentUpiId.ifBlank { safeUpiVpa }
+                        }
                     ) {
-                        Text(
-                            text = "UPI ID: $safeUpiVpa",
-                            style = TabularMonoCodeStyle,
-                            color = glass.emeraldBadgeFg,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "Receiving UPI: $safeUpiVpa",
+                                style = TabularMonoCodeStyle,
+                                color = glass.emeraldBadgeFg,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit UPI ID",
+                                tint = glass.emeraldBadgeFg,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+
+                    if (isEditingUpi) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = upiInputText,
+                                onValueChange = { upiInputText = it.trim().lowercase(Locale.ROOT) },
+                                label = { Text("Your Bank UPI ID") },
+                                placeholder = { Text("e.g., yourname@okhdfcbank or 9876543210@paytm") },
+                                supportingText = { Text("Customer QR payments deposit directly into this bank account.") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = { isEditingUpi = false }) {
+                                    Text("Cancel")
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        val clean = upiInputText.trim().lowercase(Locale.ROOT)
+                                        if (clean.isNotBlank()) {
+                                            currentUpiId = clean
+                                            onUpdateUpiId?.invoke(clean)
+                                            isEditingUpi = false
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Save & Update QR")
+                                }
+                            }
+                        }
                     }
 
                     if (amountValue > 0.0 && gstRate > 0) {

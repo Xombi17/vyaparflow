@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import java.util.Locale
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -948,22 +949,23 @@ fun MerchantProfileSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = gstin,
-                    onValueChange = { gstin = it },
-                    label = { Text("GSTIN (Optional)") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = upiId,
-                    onValueChange = { upiId = it },
-                    label = { Text("UPI VPA") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            OutlinedTextField(
+                value = upiId,
+                onValueChange = { upiId = it.trim().lowercase(Locale.ROOT) },
+                label = { Text("Shop UPI ID (for Dynamic QR Payments)") },
+                placeholder = { Text("e.g., yourname@okhdfcbank or 9876543210@paytm") },
+                supportingText = { Text("Customer QR payments deposit directly into this bank account.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = gstin,
+                onValueChange = { gstin = it },
+                label = { Text("GSTIN (Optional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
             OutlinedTextField(
                 value = udyam,
                 onValueChange = { udyam = it },

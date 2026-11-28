@@ -1214,6 +1214,20 @@ private fun VyaparSessionApp(
             onConfirmPaymentReceived = { amount, customer, gstRate, note ->
                 viewModel.recordUpiQrCounterPayment(amount, customer, gstRate, note)
             },
+            onUpdateUpiId = { newUpiId ->
+                viewModel.updateProfile(
+                    shopName = profile.shopName,
+                    ownerName = profile.ownerName,
+                    city = profile.city,
+                    businessCategory = profile.businessCategory,
+                    gstin = profile.gstin,
+                    udyamNumber = profile.udyamNumber,
+                    upiId = newUpiId,
+                    dialect = VoiceDialect.fromLocaleTag(profile.preferredDialect),
+                    ondcEnabled = profile.ondcSellerEnabled,
+                    whatsappEnabled = profile.whatsappCatalogEnabled
+                )
+            },
             onDismiss = {
                 showUpiQrPosSheet = false
                 upiQrInitialCustomer = ""
