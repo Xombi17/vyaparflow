@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { DICTS, LANGS, useI18n } from "@/lib/i18n";
 import { gsap, useGSAP, MOTION_OK } from "@/lib/gsap";
+import { scrollToTarget } from "@/lib/scroll";
 
 export default function Languages() {
   const { t, lang, setLang } = useI18n();
@@ -27,7 +28,7 @@ export default function Languages() {
 
   const choose = (code: (typeof LANGS)[number]["code"]) => {
     setLang(code);
-    document.getElementById("top")?.scrollIntoView({ behavior: window.matchMedia(MOTION_OK).matches ? "smooth" : "auto" });
+    scrollToTarget("#top");
   };
 
   return (

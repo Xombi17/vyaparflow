@@ -138,7 +138,7 @@ export default function Nav() {
           </Link>
         </div>
       </header>
-      <div className="menu-panel" id="menu-panel" ref={panel} role="dialog" aria-label={t.nav.menu} aria-hidden={!open}>
+      <div className="menu-panel" data-lenis-prevent id="menu-panel" ref={panel} role="dialog" aria-label={t.nav.menu} aria-hidden={!open}>
         <button className="icon-btn menu-close" aria-label="Close" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <path d="M6 6l12 12M18 6L6 18" />
