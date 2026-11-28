@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
@@ -67,7 +68,7 @@ export function CameraCapture({ visible, title, hint, onCancel, onCaptured }: Pr
             <CameraView ref={ref} style={styles.cam} facing="back" />
             {hint && <Text style={styles.hint}>{hint}</Text>}
             <Pressable accessibilityLabel="Take photo" onPress={shoot} style={styles.shutterOuter} disabled={busy}>
-              {busy ? <ActivityIndicator color={colors.saffron} /> : <View style={styles.shutter} />}
+              {busy ? <ActivityIndicator color={colors.burgundy} /> : <View style={styles.shutter} />}
             </Pressable>
           </>
         )}

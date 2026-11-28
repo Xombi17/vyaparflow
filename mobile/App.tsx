@@ -1,8 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './src/components/Text';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFonts, InterTight_400Regular, InterTight_500Medium, InterTight_600SemiBold, InterTight_700Bold } from '@expo-google-fonts/inter-tight';
 import { StoreProvider, useStore } from './src/state/store';
 import { SheetProvider, useSheets } from './src/state/sheets';
 import { BillScannerSheet, CatalogCaptureSheet, ProfileSheet, UpiQrSheet } from './src/screens/Sheets';
@@ -12,7 +14,7 @@ import { CatalogScreen } from './src/screens/CatalogScreen';
 import { OrdersScreen } from './src/screens/OrdersScreen';
 import { KhataScreen } from './src/screens/KhataScreen';
 import { tap } from './src/components/ui';
-import { colors } from './src/theme';
+import { colors, radius } from './src/theme';
 import type { TabKey } from './src/types';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -30,18 +32,19 @@ function Shell() {
 
   if (!signedIn) {
     return (
-      <>
+      <View style={[styles.frame, { paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 6) }]}>
         <StatusBar style="light" />
         <AuthScreen />
-      </>
+      </View>
     );
   }
 
   const newCount = orders.filter((o) => o.status === 'NEW').length;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.ivory }}>
-      <StatusBar style="dark" />
-      <View style={{ flex: 1, paddingTop: insets.top }}>
+    <View style={[styles.frame, { paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 6) }]}>
+      <StatusBar style="light" />
+      {/* Cream page card inside the maroon frame, like the web's .dash */}
+      <View style={styles.page}>
         {tab === 'voice' && <VoiceHomeScreen />}
         {tab === 'catalog' && <CatalogScreen />}
         {tab === 'orders' && <OrdersScreen />}
@@ -51,7 +54,8 @@ function Shell() {
       {sheet === 'bill' && <BillScannerSheet onClose={close} />}
       {sheet === 'upi' && <UpiQrSheet onClose={close} />}
       {sheet === 'profile' && <ProfileSheet onClose={close} />}
-      <View style={[styles.dock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+      {/* Nav like the web sidebar: paper panel, burgundy active item */}
+      <View style={styles.dock}>
         {TABS.map((t) => {
           const on = tab === t.key;
           return (
@@ -60,15 +64,15 @@ function Shell() {
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               onPress={() => { tap(); setTab(t.key); }}
-              style={styles.tab}
+              style={[styles.tab, on && styles.tabOn]}
             >
               <View>
-                <Ionicons name={on ? t.iconOn : t.icon} size={24} color={on ? colors.saffron : colors.inkSecondary} />
+                <Ionicons name={on ? t.iconOn : t.icon} size={22} color={on ? '#fff' : colors.soft} />
                 {t.key === 'orders' && newCount > 0 && (
-                  <View style={styles.badge}><Text style={styles.badgeText}>{newCount}</Text></View>
+                  <View style={[styles.badge, on && { backgroundColor: '#fff' }]}><Text style={[styles.badgeText, on && { color: colors.burgundy }]}>{newCount}</Text></View>
                 )}
               </View>
-              <Text style={[styles.tabText, on && { color: colors.saffron }]}>{t.label}</Text>
+              <Text style={[styles.tabText, on && { color: '#fff' }]}>{t.label}</Text>
             </Pressable>
           );
         })}
@@ -78,6 +82,8 @@ function Shell() {
 }
 
 export default function App() {
+  const [loaded] = useFonts({ InterTight_400Regular, InterTight_500Medium, InterTight_600SemiBold, InterTight_700Bold });
+  if (!loaded) return <View style={{ flex: 1, backgroundColor: colors.frame }} />;
   return (
     <SafeAreaProvider>
       <StoreProvider>
@@ -90,9 +96,12 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  dock: { flexDirection: 'row', backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.sandstoneVariant, paddingTop: 8 },
-  tab: { flex: 1, alignItems: 'center', gap: 3, paddingVertical: 2 },
-  tabText: { fontSize: 11, fontWeight: '700', color: colors.inkSecondary },
-  badge: { position: 'absolute', top: -4, right: -10, backgroundColor: colors.saffron, minWidth: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
-  badgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
+  frame: { flex: 1, backgroundColor: colors.frame, paddingHorizontal: 6 },
+  page: { flex: 1, backgroundColor: colors.cream, borderRadius: radius.card, overflow: 'hidden' },
+  dock: { flexDirection: 'row', gap: 4, marginTop: 6, padding: 6, backgroundColor: colors.paper, borderRadius: radius.card, borderWidth: 1, borderColor: colors.line },
+  tab: { flex: 1, alignItems: 'center', gap: 3, paddingVertical: 8, borderRadius: radius.btn },
+  tabOn: { backgroundColor: colors.burgundy },
+  tabText: { fontSize: 11, fontWeight: '500', color: colors.soft },
+  badge: { position: 'absolute', top: -5, right: -11, backgroundColor: colors.burgundy, minWidth: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  badgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
 });

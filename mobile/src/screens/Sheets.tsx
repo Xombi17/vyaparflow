@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text';
 import QRCode from 'react-native-qrcode-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, Pill, SectionTitle, tap } from '../components/ui';
@@ -105,14 +106,14 @@ export function CatalogCaptureSheet({ onClose }: { onClose: () => void }) {
       <CameraCapture visible={cam} title="Photograph the product" hint="Fill the frame. You can skip the photo and describe it instead." onCancel={() => setCam(false)} onCaptured={(c) => { setPhoto(c); setCam(false); }} />
       <Sheet visible={!cam} title="Scan & speak a new item" onClose={onClose}>
         {photo ? <Image source={{ uri: photo.uri }} style={styles.photo} /> : (
-          <Pressable onPress={() => setCam(true)} style={[styles.photo, styles.photoEmpty]}><Ionicons name="camera" size={30} color={colors.emeraldMedium} /><Text style={{ color: colors.emeraldMedium, fontWeight: '700', marginTop: 6 }}>Take photo</Text></Pressable>
+          <Pressable onPress={() => setCam(true)} style={[styles.photo, styles.photoEmpty]}><Ionicons name="camera" size={30} color={colors.burgundy} /><Text style={{ color: colors.burgundy, fontWeight: '700', marginTop: 6 }}>Take photo</Text></Pressable>
         )}
         {photo && <Button small kind="ghost" label="Retake photo" onPress={() => setCam(true)} />}
         <View style={{ height: 14 }} />
         <Field label="Say or type the name, price and stock" value={note} onChangeText={setNote} multiline placeholder="Ye pure cotton kurta hai, 850 rupaye, 20 piece" />
         <DictateButton dialect={dialect} onText={(t) => setNote((n) => (n ? `${n} ${t}` : t))} />
         <Button label={busy ? 'Working…' : drafted ? 'Redraft' : 'Create draft'} kind={drafted ? 'ghost' : 'primary'} onPress={draft} disabled={busy || (!note.trim() && !photo)} />
-        {busy && <ActivityIndicator style={{ marginTop: 10 }} color={colors.saffron} />}
+        {busy && <ActivityIndicator style={{ marginTop: 10 }} color={colors.burgundy} />}
         {drafted && (
           <>
             <SectionTitle>Review before saving</SectionTitle>
@@ -193,8 +194,8 @@ export function BillScannerSheet({ onClose }: { onClose: () => void }) {
             {bill.items.map((i, k) => (
               <Card key={k} style={{ marginTop: 10, padding: 12 }}>
                 <Text style={{ fontWeight: '700', color: colors.ink }}>{i.name}</Text>
-                <Text style={{ color: colors.inkSecondary, marginTop: 2 }}>{i.quantity} × {formatInr(i.unitCostInr)} = {formatInr(lineTotal(i))} · HSN {i.hsnCode} · GST {i.gstRatePercent}%</Text>
-                <Text style={{ color: matches[k] ? colors.emeraldVerified : colors.marigold, marginTop: 4, fontSize: 12, fontWeight: '700' }}>
+                <Text style={{ color: colors.soft, marginTop: 2 }}>{i.quantity} × {formatInr(i.unitCostInr)} = {formatInr(lineTotal(i))} · HSN {i.hsnCode} · GST {i.gstRatePercent}%</Text>
+                <Text style={{ color: matches[k] ? colors.ok : colors.warn, marginTop: 4, fontSize: 12, fontWeight: '700' }}>
                   {matches[k] ? `Restocks: ${matches[k]!.nameEnglish}` : 'Not in catalog (stock not changed)'}
                 </Text>
               </Card>
@@ -203,7 +204,7 @@ export function BillScannerSheet({ onClose }: { onClose: () => void }) {
               <Row k="Bill total" v={formatInr(billTotal(bill))} />
               <Row k="Input tax credit" v={formatInr(billItc(bill))} bold />
             </Card>
-            {saved ? <Text style={[styles.note, { color: colors.emeraldVerified, fontWeight: '700' }]}>{saved}</Text> : (
+            {saved ? <Text style={[styles.note, { color: colors.ok, fontWeight: '700' }]}>{saved}</Text> : (
               <View style={{ marginTop: 12 }}><Button label="Log purchase & restock" onPress={save} disabled={busy} /></View>
             )}
           </>
@@ -251,16 +252,16 @@ export function UpiQrSheet({ onClose }: { onClose: () => void }) {
       <Field label="Item (optional)" value={item} onChangeText={setItem} placeholder="Cotton kurta" />
       <Chips label="GST slab" options={SLABS.map((s) => ({ v: s, l: `${s}%` }))} value={gst} onChange={setGst} />
       <View style={styles.qrBox}>
-        <QRCode value={uri} size={210} backgroundColor="#fff" color="#14362E" />
+        <QRCode value={uri} size={210} backgroundColor="#fff" color="#3a1517" />
         <Text style={styles.vpa}>{vpa}</Text>
         {amt > 0 && <Text style={styles.qrAmt}>{formatInr(amt)}</Text>}
       </View>
       {amt > 0 && <Text style={styles.note}>Taxable {formatInr(taxable)} + GST {formatInr(gstAmt)} ({gst}%)</Text>}
-      {placeholderVpa && <Text style={[styles.note, { color: colors.error }]}>No UPI ID in your profile, so this QR uses a placeholder. Add your real UPI ID in Shop profile before using it with customers.</Text>}
+      {placeholderVpa && <Text style={[styles.note, { color: colors.bad }]}>No UPI ID in your profile, so this QR uses a placeholder. Add your real UPI ID in Shop profile before using it with customers.</Text>}
       <Text style={styles.note}>Payment is not verified automatically in this beta. Confirm the credit in your UPI app before tapping the button below.</Text>
       {done ? (
         <>
-          <Card style={{ backgroundColor: colors.emeraldTint, marginTop: 8 }}><Text style={{ color: colors.emeraldDeep, fontWeight: '800' }}>✓ Sale of {formatInr(done.total)} logged · {done.invoice}</Text></Card>
+          <Card style={{ backgroundColor: colors.okTint, marginTop: 8 }}><Text style={{ color: colors.maroon, fontWeight: '800' }}>✓ Sale of {formatInr(done.total)} logged · {done.invoice}</Text></Card>
           <View style={{ height: 10 }} />
           <Button label="Share GST invoice PDF" onPress={invoice} />
         </>
@@ -309,22 +310,22 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
 function Row({ k, v, bold }: { k: string; v: string; bold?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }}>
-      <Text style={{ color: colors.inkSecondary, fontWeight: bold ? '800' : '500' }}>{k}</Text>
+      <Text style={{ color: colors.soft, fontWeight: bold ? '800' : '500' }}>{k}</Text>
       <Text style={{ color: colors.ink, fontWeight: bold ? '800' : '600' }}>{v}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  label: { color: colors.inkSecondary, fontSize: 12, fontWeight: '700', marginBottom: 6 },
-  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.sandstone },
-  chipOn: { backgroundColor: colors.emeraldMedium },
-  chipText: { color: colors.emeraldMedium, fontWeight: '700', fontSize: 13 },
-  photo: { width: '100%', height: 220, borderRadius: radius.lg, marginBottom: 10 },
-  photoEmpty: { backgroundColor: colors.emeraldTint, alignItems: 'center', justifyContent: 'center' },
-  note: { color: colors.inkSecondary, fontSize: 12, lineHeight: 18, marginTop: 8 },
-  err: { color: colors.error, fontSize: 12, marginTop: 6 },
-  qrBox: { alignSelf: 'center', alignItems: 'center', backgroundColor: '#fff', padding: 20, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.sandstoneVariant, marginTop: 6 },
-  vpa: { marginTop: 10, color: colors.inkSecondary, fontWeight: '600' },
-  qrAmt: { marginTop: 4, fontSize: 24, fontWeight: '800', color: colors.saffron },
+  label: { color: colors.muted, fontSize: 13, fontWeight: '500', marginBottom: 6 },
+  chip: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.chip, backgroundColor: colors.chip },
+  chipOn: { backgroundColor: colors.burgundy },
+  chipText: { color: colors.ink, fontSize: 15 },
+  photo: { width: '100%', height: 220, borderRadius: radius.table, marginBottom: 10 },
+  photoEmpty: { backgroundColor: colors.chip, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  note: { color: colors.soft, fontSize: 12, lineHeight: 18, marginTop: 8 },
+  err: { color: colors.bad, fontSize: 12, marginTop: 6 },
+  qrBox: { alignSelf: 'center', alignItems: 'center', backgroundColor: '#fff', padding: 20, borderRadius: radius.table, borderWidth: 1, borderColor: colors.line, marginTop: 6 },
+  vpa: { marginTop: 10, color: colors.soft, fontWeight: '600' },
+  qrAmt: { marginTop: 4, fontSize: 24, fontWeight: '800', color: colors.burgundy },
 });

@@ -7,7 +7,7 @@
     "icon": "./assets/icon.png",
     "scheme": "vyaparflow",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#FAF6F0",
+    "backgroundColor": "#5a2a2e",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.vyaparflow.app",

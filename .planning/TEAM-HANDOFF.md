@@ -70,6 +70,7 @@ Update the assignment table whenever the next action, owner, dependency, or stat
 
 - **29 November 2026 IST** · Registered iOS bundle `com.vyaparflow.app` in shared Firebase and obtained its OAuth client. Expo uses that client's reversed callback scheme and the named database already used by Android and web. The live rules match the repository-root `firestore.rules`. Firestore App Check is unenforced. Firebase AI Logic enforces App Check, so Gemini stays disabled pending iOS attestation. Next owner is Varad for Apple signing and private configuration, then Shreyesh for device QA.
 - **29 November 2026 IST** · Updated the iOS branch against `main` at `a929f54` and imported the mobile low-stock changes from Shreyesh's `5c0f174`. Catalog and voice use the Android threshold contract, with a default of five. Shreyesh's separate frontend commit `7225b49` remains on `shreysh` for laptop-size QA.
+- **29 November 2026 IST** · Imported Shreyesh's iOS UI refresh from `0a6c3e3` into draft PR #5. Typecheck and iOS export pass with the web palette and Inter Tight. Shreyesh's env handoff at `bb16a3b` reports a populated local env. Firebase CLI confirmed the existing `com.vyaparflow.app` registration and its OAuth client match the integration environment. Expo configuration checks passed for the callback and shared database. Next owner is Varad for Apple signing, then Shreyesh for iPhone visual QA, Google sign-in, and a Firestore round trip.
 
 ## WEB-01 frontend → backend findings (from Shreyesh)
 
