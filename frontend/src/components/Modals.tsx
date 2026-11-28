@@ -61,6 +61,7 @@ export function AuthAndShopModal({
     'Hinglish (hi-IN / en-IN)'
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -164,12 +165,17 @@ export function AuthAndShopModal({
                   type="button"
                   onClick={async () => {
                     if (!auth) return;
+                    setAuthError(null);
                     try {
                       const provider = new GoogleAuthProvider();
                       await signInWithPopup(auth, provider);
                       onClose();
-                    } catch (err) {
+                    } catch (err: unknown) {
+                      const errorObj = err as { code?: string; message?: string };
+                      const code = errorObj?.code || 'auth/unknown';
+                      const msg = errorObj?.message || String(err);
                       console.warn('[AuthAndShopModal] Google sign-in error:', err);
+                      setAuthError(`${code}: ${msg}`);
                     }
                   }}
                   className="flex w-full items-center justify-center gap-3 border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-neutral-800 shadow-xs hover:bg-neutral-50 cursor-pointer"
@@ -182,6 +188,12 @@ export function AuthAndShopModal({
                   </svg>
                   Continue with Google
                 </button>
+                {authError && (
+                  <div className="mt-2.5 rounded-sm border border-red-300 bg-red-50 p-2.5 text-xs text-red-700">
+                    <p className="font-semibold">Sign-in could not be completed:</p>
+                    <p className="mt-0.5 break-words font-mono text-[11px]">{authError}</p>
+                  </div>
+                )}
                 <div className="relative my-4 flex items-center justify-center">
                   <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-neutral-200" /></div>
                   <span className="relative bg-white px-3 text-xs uppercase tracking-wider text-neutral-400">or use demo fixtures</span>
@@ -361,6 +373,7 @@ export function ProductModal({ open, editingProduct, onClose, onSave }: ProductM
   const [category, setCategory] = useState<ProductCategory>('Sarees');
   const [unit, setUnit] = useState<'pcs' | 'meters'>('pcs');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
     if (editingProduct) {
