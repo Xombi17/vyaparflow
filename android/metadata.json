@@ -1,6 +1,0 @@
-{
-  "name": "VyaparFlow",
-  "description": "Voice-first autonomous commerce, ONDC cataloging, order logistics, and GST invoicing OS for Bharat's MSMEs.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
