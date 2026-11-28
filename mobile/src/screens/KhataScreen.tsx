@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
-import { Alert, Linking, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text';
 import { shareInvoicePdf, invoiceFromLedger } from '../util/invoice';
-import { Button, Card, Empty, Pill, SectionTitle } from '../components/ui';
+import { Button, Card, Empty, Pill, ScreenHead, SectionTitle, Stats } from '../components/ui';
 import { colors, radius } from '../theme';
 import { useStore } from '../state/store';
 import { formatInr, normalizeGstRate, round2 } from '../data/gst';
@@ -52,20 +53,17 @@ export function KhataScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 30 }}>
-      <Text style={styles.title}>Khata &amp; GST</Text>
-      <Text style={styles.sub}>Sales, udhaar and tax in one ledger</Text>
+      <ScreenHead title="Khata & GST" sub="Sales, udhaar and tax in one ledger" />
 
-      <View style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
-        <Stat label="Revenue" value={formatInr(t.revenue)} color={colors.emeraldVerified} />
-        <Stat label="Costs" value={formatInr(t.spent)} color={colors.error} />
-      </View>
+      <View style={{ height: 16 }} />
+      <Stats items={[{ label: 'Revenue', value: formatInr(t.revenue), color: colors.okText }, { label: 'Costs', value: formatInr(t.spent), color: colors.bad }]} />
 
       <SectionTitle>Last 7 days sales</SectionTitle>
       <Card>
         <View style={styles.chart}>
           {t.days.map((d, i) => (
             <View key={i} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}>
-              <View style={{ width: 18, height: Math.max(4, (d.total / max) * 100), backgroundColor: colors.saffron, borderRadius: 6 }} />
+              <View style={{ width: 18, height: Math.max(4, (d.total / max) * 100), backgroundColor: colors.burgundy, borderRadius: 6 }} />
               <Text style={styles.axis}>{d.label}</Text>
             </View>
           ))}
@@ -90,7 +88,7 @@ export function KhataScreen() {
           <Card key={l.id} style={{ marginBottom: 10 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={styles.party}>{l.partyName}</Text>
-              <Text style={[styles.amt, { color: colors.marigold }]}>{formatInr(l.amountInr)}</Text>
+              <Text style={[styles.amt, { color: colors.warn }]}>{formatInr(l.amountInr)}</Text>
             </View>
             <Text style={styles.desc}>{l.description}</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
@@ -120,7 +118,7 @@ export function KhataScreen() {
                   <View style={{ marginTop: 8, alignSelf: 'flex-start' }}><Button small kind="ghost" label="GST invoice PDF" onPress={() => invoice(l)} /></View>
                 )}
               </View>
-              <Text style={[styles.amt, { color: money ? colors.emeraldVerified : colors.error }]}>
+              <Text style={[styles.amt, { color: money ? colors.ok : colors.bad }]}>
                 {money ? '+' : '−'}{formatInr(l.amountInr)}
               </Text>
             </View>
@@ -134,7 +132,7 @@ export function KhataScreen() {
 function Stat({ label, value, color }: { label: string; value: string; color: string }) {
   return (
     <Card style={{ flex: 1, padding: 14 }}>
-      <Text style={{ color: colors.inkSecondary, fontSize: 12, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ color: colors.soft, fontSize: 12, fontWeight: '600' }}>{label}</Text>
       <Text style={{ color, fontSize: 22, fontWeight: '800', marginTop: 4 }}>{value}</Text>
     </Card>
   );
@@ -143,7 +141,7 @@ function Stat({ label, value, color }: { label: string; value: string; color: st
 function Row({ k, v, bold }: { k: string; v: string; bold?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }}>
-      <Text style={{ color: colors.inkSecondary, fontWeight: bold ? '800' : '500' }}>{k}</Text>
+      <Text style={{ color: colors.soft, fontWeight: bold ? '800' : '500' }}>{k}</Text>
       <Text style={{ color: colors.ink, fontWeight: bold ? '800' : '600' }}>{v}</Text>
     </View>
   );
@@ -151,12 +149,12 @@ function Row({ k, v, bold }: { k: string; v: string; bold?: boolean }) {
 
 const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: '800', color: colors.ink },
-  sub: { color: colors.inkSecondary, marginTop: 2 },
+  sub: { color: colors.soft, marginTop: 2 },
   chart: { flexDirection: 'row', height: 130, alignItems: 'flex-end' },
-  axis: { color: colors.inkSecondary, fontSize: 11, marginTop: 6 },
-  warn: { color: colors.marigold, fontSize: 11, marginTop: 10, lineHeight: 16 },
+  axis: { color: colors.soft, fontSize: 11, marginTop: 6 },
+  warn: { color: colors.warn, fontSize: 11, marginTop: 10, lineHeight: 16 },
   party: { fontSize: 15, fontWeight: '700', color: colors.ink, flexShrink: 1 },
-  desc: { color: colors.inkSecondary, marginTop: 3, fontSize: 13, lineHeight: 18 },
+  desc: { color: colors.soft, marginTop: 3, fontSize: 13, lineHeight: 18 },
   amt: { fontSize: 16, fontWeight: '800' },
-  entry: { flexDirection: 'row', gap: 10, backgroundColor: colors.card, borderRadius: radius.md, padding: 14, marginBottom: 8, borderWidth: 1, borderColor: colors.sandstoneVariant },
+  entry: { flexDirection: 'row', gap: 10, backgroundColor: colors.paper, borderRadius: radius.table, padding: 14, marginBottom: 8, borderWidth: 1, borderColor: colors.line },
 });

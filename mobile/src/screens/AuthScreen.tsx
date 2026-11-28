@@ -1,24 +1,28 @@
 import React from 'react';
-import { Image, ImageBackground, StyleSheet, Text, View } from 'react-native';
+import { Image, ImageBackground, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button } from '../components/ui';
-import { colors } from '../theme';
+import { Button, Tag } from '../components/ui';
+import { colors, radius } from '../theme';
 import { useStore } from '../state/store';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { GOOGLE_CONFIGURED } from '../config';
 
+/** Dark maroon card with big light type, like the web hero and CTA sections. */
 export function AuthScreen() {
   const { startGuestDemo } = useStore();
-  const insets = useSafeAreaInsets();
   return (
-    <ImageBackground source={require('../../assets/auth-hero.jpg')} style={styles.bg} resizeMode="cover">
-      <LinearGradient colors={['rgba(10,18,16,0.25)', 'rgba(10,18,16,0.92)']} style={StyleSheet.absoluteFill} />
-      <View style={[styles.content, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
-        <Image source={require('../../assets/logo.jpg')} style={styles.logo} />
+    <View style={styles.card}>
+      <ImageBackground source={require('../../assets/auth-hero.jpg')} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      <LinearGradient colors={['rgba(58,21,23,0.55)', 'rgba(58,21,23,0.94)', colors.maroon]} locations={[0, 0.55, 0.9]} style={StyleSheet.absoluteFill} />
+      <View style={styles.content}>
+        <View style={styles.logoPill}>
+          <Image source={require('../../assets/logo.jpg')} style={styles.logo} />
+          <Text style={styles.logoText}>VyaparFlow</Text>
+        </View>
         <View style={{ flex: 1 }} />
-        <Text style={styles.title}>VyaparFlow</Text>
-        <Text style={styles.tagline}>Voice-First Commerce &amp; GST OS for Bharat</Text>
+        <Tag label="Voice-first commerce for Bharat" dark />
+        <Text style={styles.title}>Run your shop <Text style={{ color: colors.onDarkDim }}>by speaking.</Text></Text>
         <Text style={styles.sub}>
           Speak in Hindi, Hinglish, Marathi, or Tamil to catalog items, track orders, and keep your khata and GST in order.
         </Text>
@@ -36,16 +40,17 @@ export function AuthScreen() {
             : 'Google sign-in turns on when the shared Firebase keys are added (see mobile/.env.example). The demo store is fictional and stays on this phone.'}
         </Text>
       </View>
-    </ImageBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bg: { flex: 1, backgroundColor: colors.emeraldDeep },
-  content: { flex: 1, paddingHorizontal: 24 },
-  logo: { width: 64, height: 64, borderRadius: 16 },
-  title: { color: '#fff', fontSize: 38, fontWeight: '800' },
-  tagline: { color: '#FFB98F', fontSize: 16, fontWeight: '700', marginTop: 4 },
-  sub: { color: '#E9E4DA', fontSize: 15, lineHeight: 22, marginTop: 12 },
-  note: { color: '#B4C4BC', fontSize: 12, textAlign: 'center', marginTop: 12, lineHeight: 17 },
+  card: { flex: 1, backgroundColor: colors.maroon, borderRadius: radius.card, overflow: 'hidden' },
+  content: { flex: 1, padding: 22 },
+  logoPill: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', backgroundColor: 'rgba(243,240,231,0.9)', paddingVertical: 7, paddingLeft: 8, paddingRight: 14, borderRadius: radius.btn, borderWidth: 1, borderColor: colors.line },
+  logo: { width: 24, height: 24, borderRadius: 8 },
+  logoText: { fontSize: 17, fontWeight: '700', color: colors.ink, letterSpacing: -0.4 },
+  title: { color: colors.onDark, fontSize: 48, lineHeight: 50, fontWeight: '400', letterSpacing: -2.2, marginTop: 16 },
+  sub: { color: '#e1cbbf', fontSize: 17, lineHeight: 24, marginTop: 14 },
+  note: { color: colors.onDarkDim, fontSize: 12, textAlign: 'center', marginTop: 14, lineHeight: 17 },
 });

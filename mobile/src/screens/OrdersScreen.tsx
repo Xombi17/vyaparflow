@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text';
 import { shareInvoicePdf } from '../util/invoice';
-import { Button, Card, Empty, Pill } from '../components/ui';
+import { Button, Card, Chip, Empty, Pill, ScreenHead } from '../components/ui';
 import { colors, radius } from '../theme';
 import { useStore } from '../state/store';
 import { formatInr } from '../data/gst';
@@ -39,14 +40,9 @@ export function OrdersScreen() {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ padding: 18, paddingBottom: 8 }}>
-        <Text style={styles.title}>Orders</Text>
-        <Text style={styles.sub}>ONDC and WhatsApp orders. Courier booking is simulated in this beta.</Text>
+        <ScreenHead title="Orders" sub="ONDC and WhatsApp orders. Courier booking is simulated in this beta." />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 12 }}>
-          {FILTERS.map((f) => (
-            <Pressable key={f.key} onPress={() => setFilter(f.key)} style={[styles.chip, filter === f.key && styles.chipOn]}>
-              <Text style={[styles.chipText, filter === f.key && { color: '#fff' }]}>{f.label}</Text>
-            </Pressable>
-          ))}
+          {FILTERS.map((f) => <Chip key={f.key} label={f.label} on={filter === f.key} onPress={() => setFilter(f.key)} />)}
         </ScrollView>
       </View>
       <FlatList
@@ -91,15 +87,15 @@ export function OrdersScreen() {
 
 const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: '800', color: colors.ink },
-  sub: { color: colors.inkSecondary, marginTop: 2, lineHeight: 19 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.sandstone },
-  chipOn: { backgroundColor: colors.emeraldMedium },
-  chipText: { color: colors.emeraldMedium, fontWeight: '700', fontSize: 13 },
+  sub: { color: colors.soft, marginTop: 2, lineHeight: 19 },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.chip },
+  chipOn: { backgroundColor: colors.burgundy },
+  chipText: { color: colors.burgundy, fontWeight: '700', fontSize: 13 },
   num: { fontWeight: '800', color: colors.ink, fontSize: 14 },
-  buyer: { color: colors.ink, fontSize: 16, fontWeight: '700', marginTop: 8 },
-  product: { color: colors.inkSecondary, marginTop: 2 },
+  buyer: { color: colors.ink, fontSize: 17, fontWeight: '500', marginTop: 8 },
+  product: { color: colors.muted, marginTop: 2, fontSize: 14 },
   amountRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 8 },
-  total: { fontSize: 20, fontWeight: '800', color: colors.saffron },
-  gst: { color: colors.inkSecondary, fontSize: 12 },
-  track: { color: colors.emeraldMedium, fontSize: 12, marginTop: 10, fontWeight: '600' },
+  total: { fontSize: 26, fontWeight: '400', color: colors.ink, letterSpacing: -1 },
+  gst: { color: colors.muted, fontSize: 13 },
+  track: { color: colors.burgundy, fontSize: 12, marginTop: 10, fontWeight: '600' },
 });

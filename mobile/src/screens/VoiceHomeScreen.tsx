@@ -1,8 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../components/Text';
 import * as Speech from 'expo-speech';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, Pill, SectionTitle, tap } from '../components/ui';
+import { Button, Card, Chip, Pill, ScreenHead, SectionTitle, Stats, tap } from '../components/ui';
 import { colors, radius } from '../theme';
 import { useStore } from '../state/store';
 import { formatInr } from '../data/gst';
@@ -67,68 +69,85 @@ export function VoiceHomeScreen() {
   React.useEffect(() => { if (sheet) voice.stop(); }, [sheet]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => { if (!wakeOn) return; if (sheet) return; voice.setWake(true); return () => voice.stop(); }, [wakeOn, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
-  const ringOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0] });
+  const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] });
+  const ringOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] });
+  const listening = voice.state === 'listening';
+
+  const syncPill = {
+    connecting: ['CONNECTING…', 'warn'], live: ['LIVE · SYNCED', 'good'], offline: ['OFFLINE · SAVED DATA', 'warn'],
+    saving: ['SAVING…', 'warn'], error: ['SYNC ERROR', 'bad'], demo: ['DEMO', 'saffron'],
+  } as const;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
-      <ScrollView ref={scroller} contentContainerStyle={styles.pad} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroller} contentContainerStyle={styles.pad} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {/* Header: shop name like .d-head, with profile and soundbox controls */}
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text style={styles.hello}>Namaste, {profile?.ownerName.split(' ')[0]}</Text>
-            <Text style={styles.shop}>{profile?.shopName}</Text>
           </View>
           <Pressable accessibilityLabel="Toggle soundbox voice" onPress={() => { tap(); setSoundbox((s) => !s); }} style={styles.iconBtn}>
-            <Ionicons name={soundbox ? 'volume-high' : 'volume-mute'} size={20} color={colors.emeraldMedium} />
+            <Ionicons name={soundbox ? 'volume-high' : 'volume-mute'} size={19} color={colors.ink} />
           </Pressable>
-          <Pressable accessibilityLabel="Shop profile and sign out" onPress={() => open('profile')} style={styles.iconBtn}>
-            <Ionicons name="person-circle-outline" size={22} color={colors.emeraldMedium} />
+          <Pressable accessibilityLabel="Shop profile and sign out" onPress={() => open('profile')} style={[styles.iconBtn, { backgroundColor: colors.burgundy, borderColor: colors.burgundy }]}>
+            <Ionicons name="person" size={18} color="#fff" />
           </Pressable>
         </View>
-        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-          {mode === 'demo' ? <Pill label="DEMO STORE · FICTIONAL DATA" tone="saffron" /> : (
-            <Pill label={{ connecting: 'CONNECTING…', live: 'LIVE · SYNCED', offline: 'OFFLINE · SHOWING SAVED DATA', saving: 'SAVING…', error: 'SYNC ERROR', demo: 'DEMO' }[sync]} tone={sync === 'live' ? 'good' : sync === 'error' ? 'bad' : 'warn'} />
+        <ScreenHead title={profile?.shopName ?? ''} />
+        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+          {mode === 'demo' ? <Pill label="DEMO STORE · FICTIONAL DATA" tone="saffron" /> : <Pill label={syncPill[sync][0]} tone={syncPill[sync][1]} />}
+        </View>
+        {syncError && <Text style={{ color: colors.bad, fontSize: 12, marginTop: 6 }}>{syncError}</Text>}
+
+        <View style={{ height: 16 }} />
+        <Stats
+          items={[
+            { label: 'Sales', value: formatInr(sales) },
+            { label: 'Udhaar due', value: formatInr(owed), onPress: () => setTab('khata') },
+            { label: 'New orders', value: String(newOrders), onPress: () => setTab('orders') },
+            { label: 'Low stock', value: String(lowStock), color: lowStock ? colors.warnText : colors.ink, onPress: () => setTab('catalog') },
+          ]}
+        />
+
+        {/* Dark "phone screen" card, like the landing page phone */}
+        <LinearGradient colors={['#5b2328', '#2a0f11', '#170708']} locations={[0, 0.55, 1]} style={styles.stage}>
+          <View style={styles.brandRow}><View style={styles.brandDot} /><Text style={styles.brandText}>VyaparFlow</Text></View>
+          <Text style={styles.status}>{listening ? 'Listening…' : voice.state === 'wake' ? 'Say “Hey Vyapar”' : 'Tap and speak, or type below'}</Text>
+
+          <View style={styles.orbWrap}>
+            <Animated.View style={[styles.ring, { transform: [{ scale }], opacity: ringOpacity }]} />
+            <Pressable accessibilityLabel="Tap and speak" onPress={() => { tap(); listening ? voice.stop() : voice.listenOnce(); }}>
+              <LinearGradient colors={listening ? ['#d9f0df', '#6fbf8c', '#2f6b49'] : ['#ffd9d2', '#d9777c', '#8e2f3a']} start={{ x: 0.3, y: 0.2 }} end={{ x: 0.8, y: 1 }} style={styles.orb}>
+                <Ionicons name={listening ? 'stop' : 'mic'} size={38} color="#fff" />
+              </LinearGradient>
+            </Pressable>
+          </View>
+
+          <View style={styles.bubble}>
+            <Text style={styles.bubbleTag}>{voice.partial ? 'HEARD' : 'HINDI · HINGLISH · MARATHI · TAMIL · ENGLISH'}</Text>
+            <Text style={styles.bubbleText}>{voice.partial || 'Everything is confirmed before it is saved.'}</Text>
+          </View>
+          {voice.error && <Text style={{ color: '#ffb4a8', textAlign: 'center', marginTop: 8, fontSize: 12 }}>{voice.error}</Text>}
+          {!voice.available && <Text style={{ color: '#e6c9c4', textAlign: 'center', marginTop: 8, fontSize: 12 }}>Microphone needs the installed VyaparFlow build. In Expo Go you can type commands.</Text>}
+          {voice.available && (
+            <Pressable onPress={() => { tap(); setWakeOn((w) => !w); }} style={[styles.wake, wakeOn && { backgroundColor: 'rgba(63,125,88,0.3)', borderColor: '#6fbf8c' }]}>
+              <Ionicons name="ear-outline" size={16} color={colors.onDark} />
+              <Text style={{ color: colors.onDark, fontWeight: '500', fontSize: 13 }}>{wakeOn ? 'Hey Vyapar is on (app open only)' : 'Turn on “Hey Vyapar” wake word'}</Text>
+            </Pressable>
           )}
-        </View>
-        {syncError && <Text style={{ color: colors.error, fontSize: 12, marginTop: 6 }}>{syncError}</Text>}
-
-        <View style={styles.metricRow}>
-          <Metric label="Sales" value={formatInr(sales)} tone={colors.emeraldVerified} />
-          <Metric label="Udhaar due" value={formatInr(owed)} tone={colors.marigold} onPress={() => setTab('khata')} />
-        </View>
-        <View style={styles.metricRow}>
-          <Metric label="New orders" value={String(newOrders)} tone={colors.saffron} onPress={() => setTab('orders')} />
-          <Metric label="Low stock" value={String(lowStock)} tone={colors.error} onPress={() => setTab('catalog')} />
-        </View>
-
-        <View style={styles.orbWrap}>
-          <Animated.View style={[styles.orbRing, { transform: [{ scale }], opacity: ringOpacity }]} />
-          <Pressable accessibilityLabel="Tap and speak" onPress={() => { tap(); voice.state === 'listening' ? voice.stop() : voice.listenOnce(); }} style={[styles.orb, voice.state === 'listening' && { backgroundColor: colors.emeraldVerified }]}>
-            <Ionicons name={voice.state === 'listening' ? 'stop' : 'mic'} size={44} color="#fff" />
-          </Pressable>
-        </View>
-        <Text style={styles.orbLabel}>{voice.state === 'listening' ? 'Listening…' : voice.state === 'wake' ? 'Say “Hey Vyapar”' : 'Tap and speak, or type'}</Text>
-        <Text style={styles.orbSub}>{voice.partial || 'Hindi · Hinglish · Marathi · Tamil · English. Everything is confirmed before it is saved.'}</Text>
-        {voice.error && <Text style={{ color: colors.error, textAlign: 'center', marginTop: 6, fontSize: 12 }}>{voice.error}</Text>}
-        {!voice.available && <Text style={{ color: colors.marigold, textAlign: 'center', marginTop: 6, fontSize: 12 }}>Microphone needs the installed VyaparFlow build. In Expo Go you can type commands.</Text>}
-        {voice.available && (
-          <Pressable onPress={() => { tap(); setWakeOn((w) => !w); }} style={[styles.wake, wakeOn && { backgroundColor: colors.emeraldTint, borderColor: colors.emeraldVerified }]}>
-            <Ionicons name="ear-outline" size={16} color={colors.emeraldMedium} />
-            <Text style={{ color: colors.emeraldMedium, fontWeight: '700', fontSize: 13 }}>{wakeOn ? 'Hey Vyapar is on (app open only)' : 'Turn on “Hey Vyapar” wake word'}</Text>
-          </Pressable>
-        )}
+        </LinearGradient>
 
         <View style={styles.tiles}>
-          <Tile icon="camera" label="Scan item" onPress={() => open('catalog')} />
-          <Tile icon="receipt" label="Supplier bill" onPress={() => open('bill')} />
-          <Tile icon="qr-code" label="UPI QR" onPress={() => open('upi')} />
+          <Tile icon="camera-outline" label="Scan item" onPress={() => open('catalog')} />
+          <Tile icon="receipt-outline" label="Supplier bill" onPress={() => open('bill')} />
+          <Tile icon="qr-code-outline" label="UPI QR" onPress={() => open('upi')} />
         </View>
 
         {pending && (
-          <Card style={{ marginTop: 14, borderColor: colors.saffron }}>
-            <Text style={styles.pendTitle}>Waiting for your confirmation</Text>
+          <Card style={{ marginTop: 14, borderColor: colors.burgundy }}>
+            <Text style={styles.pendTitle}>WAITING FOR YOUR CONFIRMATION</Text>
             <Text style={styles.pendText}>{describeDraft(pending)}</Text>
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
               <View style={{ flex: 1 }}><Button label="Yes, confirm" onPress={() => send('yes')} /></View>
               <View style={{ flex: 1 }}><Button label="Cancel" kind="ghost" onPress={() => send('cancel')} /></View>
             </View>
@@ -136,17 +155,18 @@ export function VoiceHomeScreen() {
         )}
 
         {lastReceipt && !pending && (
-          <Card style={{ marginTop: 14, backgroundColor: colors.emeraldTint, borderColor: colors.emeraldVerified }}>
-            <Text style={{ color: colors.emeraldDeep, fontWeight: '700' }}>✓ {lastReceipt}</Text>
-          </Card>
+          <View style={styles.receipt}>
+            <Ionicons name="checkmark-circle" size={20} color={colors.okText} />
+            <Text style={{ color: colors.okText, fontWeight: '600', flex: 1 }}>{lastReceipt}</Text>
+          </View>
         )}
 
         {turns.length > 0 && (
           <>
             <SectionTitle>Conversation</SectionTitle>
             {turns.slice(-8).map((t) => (
-              <View key={t.id} style={[styles.bubble, t.from === 'merchant' ? styles.mine : styles.theirs]}>
-                <Text style={{ color: t.from === 'merchant' ? '#fff' : colors.ink, lineHeight: 20 }}>{t.text}</Text>
+              <View key={t.id} style={[styles.msg, t.from === 'merchant' ? styles.mine : styles.theirs]}>
+                <Text style={{ color: t.from === 'merchant' ? '#fff' : colors.ink, lineHeight: 21, fontSize: 15 }}>{t.text}</Text>
               </View>
             ))}
           </>
@@ -154,24 +174,22 @@ export function VoiceHomeScreen() {
 
         <SectionTitle>Try saying</SectionTitle>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {SAMPLES.map((s) => (
-            <Pressable key={s} onPress={() => { tap(); send(s); }} style={styles.chip}>
-              <Text style={styles.chipText}>{s}</Text>
-            </Pressable>
-          ))}
+          {SAMPLES.map((s) => <Chip key={s} label={s} onPress={() => send(s)} />)}
         </ScrollView>
       </ScrollView>
 
       <View style={styles.inputBar}>
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          onSubmitEditing={() => send(text)}
-          placeholder="e.g. Ramesh ko 2 kurta becha 1700 rupaye"
-          placeholderTextColor={colors.inkSecondary}
-          style={styles.input}
-          returnKeyType="send"
-        />
+        <View style={styles.inputWrap}>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            onSubmitEditing={() => send(text)}
+            placeholder="e.g. Ramesh ko 2 kurta becha 1700 rupaye"
+            placeholderTextColor={colors.muted}
+            style={styles.input}
+            returnKeyType="send"
+          />
+        </View>
         <Pressable accessibilityLabel="Send command" onPress={() => send(text)} style={styles.send}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
@@ -183,20 +201,9 @@ export function VoiceHomeScreen() {
 function Tile({ icon, label, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityLabel={label} onPress={() => { tap(); onPress(); }} style={{ flex: 1 }}>
-      <Card style={{ alignItems: 'center', paddingVertical: 14 }}>
-        <Ionicons name={icon} size={24} color={colors.saffron} />
-        <Text style={{ marginTop: 6, fontWeight: '700', color: colors.ink, fontSize: 12 }}>{label}</Text>
-      </Card>
-    </Pressable>
-  );
-}
-
-function Metric({ label, value, tone, onPress }: { label: string; value: string; tone: string; onPress?: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={{ flex: 1 }}>
-      <Card style={{ padding: 14 }}>
-        <Text style={{ color: colors.inkSecondary, fontSize: 12, fontWeight: '600' }}>{label}</Text>
-        <Text style={{ color: tone, fontSize: 22, fontWeight: '800', marginTop: 4 }}>{value}</Text>
+      <Card style={{ alignItems: 'center', paddingVertical: 14, paddingHorizontal: 6 }}>
+        <Ionicons name={icon} size={24} color={colors.burgundy} />
+        <Text style={{ marginTop: 6, fontWeight: '500', color: colors.ink, fontSize: 13 }}>{label}</Text>
       </Card>
     </Pressable>
   );
@@ -204,26 +211,30 @@ function Metric({ label, value, tone, onPress }: { label: string; value: string;
 
 const styles = StyleSheet.create({
   pad: { padding: 18, paddingBottom: 24 },
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  hello: { color: colors.inkSecondary, fontSize: 14 },
-  shop: { color: colors.ink, fontSize: 22, fontWeight: '800' },
-  iconBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.sandstone, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
-  metricRow: { flexDirection: 'row', gap: 12, marginTop: 12 },
-  orbWrap: { alignItems: 'center', justifyContent: 'center', height: 170, marginTop: 14 },
-  orbRing: { position: 'absolute', width: 130, height: 130, borderRadius: 65, backgroundColor: colors.saffronBright },
-  orb: { width: 104, height: 104, borderRadius: 52, backgroundColor: colors.saffron, alignItems: 'center', justifyContent: 'center' },
-  wake: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center', marginTop: 12, paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.outline },
-  tiles: { flexDirection: 'row', gap: 10, marginTop: 16 },
-  orbLabel: { textAlign: 'center', fontSize: 18, fontWeight: '800', color: colors.ink },
-  orbSub: { textAlign: 'center', color: colors.inkSecondary, marginTop: 4, lineHeight: 19, paddingHorizontal: 12 },
-  pendTitle: { color: colors.saffron, fontWeight: '800', fontSize: 12, letterSpacing: 0.5 },
-  pendText: { color: colors.ink, marginTop: 6, lineHeight: 21, fontSize: 15 },
-  bubble: { padding: 12, borderRadius: radius.md, marginBottom: 8, maxWidth: '88%' },
-  mine: { backgroundColor: colors.emeraldMedium, alignSelf: 'flex-end' },
-  theirs: { backgroundColor: colors.sandstone, alignSelf: 'flex-start' },
-  chip: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.outline, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill },
-  chipText: { color: colors.emeraldMedium, fontWeight: '600', fontSize: 13 },
-  inputBar: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.sandstoneVariant, backgroundColor: colors.ivory },
-  input: { flex: 1, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.outline, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 11, color: colors.ink, fontSize: 15 },
-  send: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.saffron, alignItems: 'center', justifyContent: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 8 },
+  hello: { color: colors.muted, fontSize: 15 },
+  iconBtn: { width: 38, height: 38, borderRadius: radius.btn, backgroundColor: colors.field, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  stage: { borderRadius: radius.card, padding: 20, marginTop: 14, alignItems: 'center', overflow: 'hidden' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 6, opacity: 0.8 },
+  brandDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#e6a3a0' },
+  brandText: { color: colors.onDark, fontSize: 13, letterSpacing: 0.5 },
+  status: { color: '#e6c9c4', marginTop: 12, fontSize: 15 },
+  orbWrap: { alignItems: 'center', justifyContent: 'center', height: 150, width: 150, marginTop: 6 },
+  ring: { position: 'absolute', width: 110, height: 110, borderRadius: 55, borderWidth: 1.5, borderColor: 'rgba(240,160,160,0.7)' },
+  orb: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center', shadowColor: '#e2787d', shadowOpacity: 0.7, shadowRadius: 22, shadowOffset: { width: 0, height: 0 } },
+  bubble: { alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', borderRadius: 16, padding: 14, marginTop: 6 },
+  bubbleTag: { color: '#bf9a95', fontSize: 10, letterSpacing: 1.3, marginBottom: 4 },
+  bubbleText: { color: '#fff', fontSize: 16, lineHeight: 22, letterSpacing: -0.2 },
+  wake: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.chip, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
+  tiles: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  pendTitle: { color: colors.burgundy, fontWeight: '700', fontSize: 11, letterSpacing: 1.4 },
+  pendText: { color: colors.ink, marginTop: 8, lineHeight: 22, fontSize: 16 },
+  receipt: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, padding: 14, borderRadius: radius.table, backgroundColor: colors.okTint },
+  msg: { padding: 12, borderRadius: radius.table, marginBottom: 8, maxWidth: '88%' },
+  mine: { backgroundColor: colors.burgundy, alignSelf: 'flex-end' },
+  theirs: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, alignSelf: 'flex-start' },
+  inputBar: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper },
+  inputWrap: { flex: 1, backgroundColor: colors.field, borderWidth: 1, borderColor: colors.line, borderRadius: radius.btn, paddingHorizontal: 14 },
+  input: { paddingVertical: 12, color: colors.ink, fontSize: 15 },
+  send: { width: 46, height: 46, borderRadius: radius.btn, backgroundColor: colors.burgundy, alignItems: 'center', justifyContent: 'center' },
 });

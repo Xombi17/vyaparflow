@@ -34,14 +34,14 @@ export function buildInvoiceHtml(i: InvoiceInput): string {
   const date = new Date(i.dateMs).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-  body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#17211E;margin:32px;font-size:13px}
-  h1{margin:0;font-size:22px;color:#14362E} .muted{color:#4F5D57} .row{display:flex;justify-content:space-between;gap:24px}
-  .tag{background:#FFE4D6;color:#E05A1E;padding:3px 10px;border-radius:12px;font-weight:700;font-size:11px}
-  table{width:100%;border-collapse:collapse;margin-top:18px} th{background:#14362E;color:#fff;text-align:left;padding:8px;font-size:12px}
-  td{padding:8px;border-bottom:1px solid #E7DDD0} td.r,th.r{text-align:right}
+  body{font-family:"Inter Tight",-apple-system,Helvetica,Arial,sans-serif;color:#1d1210;margin:32px;font-size:13px}
+  h1{margin:0;font-size:22px;color:#3a1517} .muted{color:#6d675c} .row{display:flex;justify-content:space-between;gap:24px}
+  .tag{background:#eadbd6;color:#6e2c33;padding:3px 10px;border-radius:12px;font-weight:700;font-size:11px}
+  table{width:100%;border-collapse:collapse;margin-top:18px} th{background:#3a1517;color:#fff;text-align:left;padding:8px;font-size:12px}
+  td{padding:8px;border-bottom:1px solid #d9d4c5} td.r,th.r{text-align:right}
   .sum{margin-left:auto;width:260px;margin-top:14px} .sum div{display:flex;justify-content:space-between;padding:4px 0}
-  .tot{border-top:2px solid #14362E;font-weight:800;font-size:15px;margin-top:4px;padding-top:8px!important}
-  .foot{margin-top:36px;font-size:11px;color:#4F5D57}
+  .tot{border-top:2px solid #3a1517;font-weight:800;font-size:15px;margin-top:4px;padding-top:8px!important}
+  .foot{margin-top:36px;font-size:11px;color:#6d675c}
 </style></head><body>
   <div class="row"><div><h1>${esc(i.profile.shopName)}</h1>
     <div class="muted">${esc(i.profile.ownerName)} · ${esc(i.profile.city)}</div>
