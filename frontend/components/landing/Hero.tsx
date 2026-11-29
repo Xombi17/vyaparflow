@@ -12,12 +12,14 @@ const CHIP_ICONS = [Languages, ShieldCheck, MonitorSmartphone];
 
 /** Circuit traces behind the hero. One half is drawn and mirrored; the glowing lines pass under the phone. */
 function Circuit() {
+  const sideTrace = "M0 486H150l20-20h160l20-20h120";
   const half = (
     <>
       <path className="tr" pathLength={1} d="M0 238H186l14 14v126" />
       <path className="tr" pathLength={1} d="M0 292H296v178" />
       <path className="tr" pathLength={1} d="M0 402H112l22-22h166" />
-      <path className="tr" pathLength={1} d="M0 486H150l20-20h160l20-20h120" />
+      <path className="tr" d={sideTrace} />
+      <path className="glow glow-trace" pathLength={1000} d={sideTrace} />
       <path className="tr" pathLength={1} d="M0 566H64l24 24h150" />
       <circle className="nd" cx="137" cy="290" r="9" />
       <circle className="nd" cx="296" cy="470" r="4" />
@@ -28,7 +30,7 @@ function Circuit() {
   return (
     <svg className="hero-circuit" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden focusable="false">
       <g>{half}</g>
-      <g transform="translate(1440 0) scale(-1 1)">{half}</g>
+      <g data-mirrored transform="translate(1440 0) scale(-1 1)">{half}</g>
       <path className="gbase" d="M0 742C300 742 520 656 760 646S1200 566 1440 546" />
       <path className="gbase" d="M0 812C300 800 600 706 900 696S1250 626 1440 616" />
       <path className="glow" pathLength={1000} d="M0 742C300 742 520 656 760 646S1200 566 1440 546" />
@@ -65,8 +67,8 @@ export default function Hero() {
       <div className="launch-stage">
         <Image
           className="launch-device"
-          src="/landing/hero-android-hands.webp"
-          alt="Android phone displaying a gold voice waveform, held in two hands"
+          src="/landing/hero-phone-daylight.webp"
+          alt="Hands holding a bronze-edged phone with Vyapar Flow’s voice interface open"
           width={1536}
           height={1024}
           sizes="(max-width: 680px) 95vw, 850px"

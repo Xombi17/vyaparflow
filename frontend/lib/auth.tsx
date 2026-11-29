@@ -5,8 +5,8 @@ import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut as fbS
 import { FIREBASE_CONFIGURED, getFirebase } from "./firebase";
 
 export type AuthUser = { uid: string; email: string | null; name: string | null };
-/** loading: resolving; user: signed in; sample: fictional shop; signedOut: needs login */
-export type AuthMode = "loading" | "user" | "sample" | "signedOut";
+/** loading: resolving; user: signed in; signedOut: needs login */
+export type AuthMode = "loading" | "user" | "signedOut";
 
 type Ctx = {
   mode: AuthMode;
@@ -14,22 +14,12 @@ type Ctx = {
   configured: boolean;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
-  enterSample: () => void;
 };
 
-const SAMPLE_KEY = "vf-sample";
 const AUTH_COOKIE = "vf_auth";
 const USER_KEY = "vf_user";
 
-const AuthContext = createContext<Ctx>({ mode: "loading", user: null, configured: false, signIn: async () => {}, signOut: async () => {}, enterSample: () => {} });
-
-const readSample = () => {
-  try {
-    return sessionStorage.getItem(SAMPLE_KEY) === "1";
-  } catch {
-    return false;
-  }
-};
+const AuthContext = createContext<Ctx>({ mode: "loading", user: null, configured: false, signIn: async () => {}, signOut: async () => {} });
 
 const setAuthPersistence = (user: AuthUser | null) => {
   try {
@@ -70,7 +60,7 @@ export function AuthProvider({ children, initialMode }: { children: ReactNode; i
 
   useEffect(() => {
     if (!FIREBASE_CONFIGURED) {
-      setMode("sample");
+      setMode("signedOut");
       return;
     }
     const { auth } = getFirebase();
@@ -83,16 +73,13 @@ export function AuthProvider({ children, initialMode }: { children: ReactNode; i
       } else {
         setUser(null);
         setAuthPersistence(null);
-        setMode(readSample() ? "sample" : "signedOut");
+        setMode("signedOut");
       }
     });
   }, []);
 
   const signIn = useCallback(async () => {
     const { auth } = getFirebase();
-    try {
-      sessionStorage.removeItem(SAMPLE_KEY);
-    } catch {}
     const res = await signInWithPopup(auth, new GoogleAuthProvider());
     if (res.user) {
       const authUser: AuthUser = { uid: res.user.uid, email: res.user.email, name: res.user.displayName };
@@ -103,24 +90,13 @@ export function AuthProvider({ children, initialMode }: { children: ReactNode; i
   }, []);
 
   const signOut = useCallback(async () => {
-    try {
-      sessionStorage.removeItem(SAMPLE_KEY);
-    } catch {}
     setAuthPersistence(null);
     setUser(null);
     setMode("signedOut");
     if (FIREBASE_CONFIGURED) await fbSignOut(getFirebase().auth);
   }, []);
 
-  const enterSample = useCallback(() => {
-    try {
-      sessionStorage.setItem(SAMPLE_KEY, "1");
-    } catch {}
-    setAuthPersistence(null);
-    setMode("sample");
-  }, []);
-
-  const value = useMemo(() => ({ mode, user, configured: FIREBASE_CONFIGURED, signIn, signOut, enterSample }), [mode, user, signIn, signOut, enterSample]);
+  const value = useMemo(() => ({ mode, user, configured: FIREBASE_CONFIGURED, signIn, signOut }), [mode, user, signIn, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

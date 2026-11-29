@@ -8,10 +8,11 @@ import { applyIntent, cloneState, lowStockProducts, previewIntent, type Change, 
 import { SAMPLE_LEDGER, SAMPLE_PARTIES, SAMPLE_PRODUCTS } from "@/lib/sample";
 import { canonicalUnit, checkPrice, checkQuantity, formatInr, isLowStock, summarizeInventory } from "@/lib/inventory";
 import { khaataBalances, totalOutstanding } from "@/lib/khaata";
-import { DASH } from "@/lib/dict/dash";
 import { DASH2 } from "@/lib/dict/dash2";
 import Link from "next/link";
-import { Mic } from "lucide-react";
+import { EXTRA } from "@/lib/dict/extra";
+import { ArrowRight, Mic, Store, Terminal } from "lucide-react";
+import "./Demo.css";
 
 type Phase = "idle" | "listening" | "processing" | "draft" | "saved" | "synced";
 type Outcome =
@@ -42,7 +43,6 @@ export default function Demo() {
   const s = SITE[lang].demo;
   const [title, emphasis] = s.title.split("\n");
   const x = DASH2[lang];
-  const dd = DASH[lang];
   const [cmdLang, setCmdLang] = useState<Lang>(lang);
   const ex = SITE[cmdLang].demo.examples;
   const [text, setText] = useState("");
@@ -56,13 +56,18 @@ export default function Demo() {
   const [micOk, setMicOk] = useState(false);
   const [micError, setMicError] = useState<"" | "denied" | "other">("");
   const [live, setLive] = useState("");
+  const commandInput = useRef<HTMLInputElement>(null);
+  const draftTitle = useRef<HTMLElement>(null);
   const rec = useRef<SpeechRec | null>(null);
   const timers = useRef<number[]>([]);
-  const textRef = useRef(text);
-  textRef.current = text;
 
   useEffect(() => setCmdLang(lang), [lang]);
   useEffect(() => setMicOk(getSpeech() !== null), []);
+  useEffect(() => {
+    if (outcome?.type === "draft" && document.activeElement === document.body) {
+      draftTitle.current?.focus({ preventScroll: true });
+    }
+  }, [outcome]);
   useEffect(() => () => { timers.current.forEach(clearTimeout); rec.current?.abort(); }, []);
 
   const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); };
@@ -166,9 +171,10 @@ export default function Demo() {
     setView(change.kind === "khaata" ? "khaata" : "inventory");
     later(() => { setPhase("synced"); setLive(s.syncedMsg); }, 600);
     setText("");
+    commandInput.current?.focus({ preventScroll: true });
   };
 
-  const cancel = () => { setOutcome(null); setPhase("idle"); setLive(""); };
+  const cancel = () => { setOutcome(null); setPhase("idle"); setLive(""); commandInput.current?.focus({ preventScroll: true }); };
   const reset = () => { stopMic(); timers.current.forEach(clearTimeout); setState(freshState()); setOutcome(null); setPhase("idle"); setText(""); setFlash(null); setHighlightLow(false); setLive(""); setMicError(""); setView("inventory"); };
 
   const sum = summarizeInventory(state.products);
@@ -177,66 +183,56 @@ export default function Demo() {
 
   const ctrlHtml = LANGS.find((l) => l.code === cmdLang)!.html;
   const statusText = phase === "idle" ? s.inputLabel : phase === "synced" ? s.syncedMsg : s.steps[phase];
+  const micButton = micOk && (
+    <button type="button" className="dm-micbtn" onClick={toggleMic} aria-pressed={phase === "listening"} aria-label={phase === "listening" ? s.micStop : s.mic} title={phase === "listening" ? s.micStop : s.mic} disabled={phase === "processing"}>
+      <Mic size={20} aria-hidden />
+    </button>
+  );
   const unitLabel = (u: string) => (x.units as Record<string, string>)[u] ?? u;
 
   return (
     <section className="demo card" id="demo" aria-labelledby="demo-h">
+      <div className="dm-aurora" aria-hidden="true" />
       <div className="wrap">
-        <div className="sec-head">
-          <span className="tag"><i /> {s.tag}</span>
+        <div className="sec-head dm-heading">
           <h2 className="h-display h-section" id="demo-h">
-            {title}{emphasis && <> <br /><em>{emphasis}</em></>}
+            {title}{emphasis && <> <em>{emphasis}</em></>}
           </h2>
           <p>{s.sub}</p>
         </div>
 
-        <div className="dm-stage">
-          <div className="dm-cmd">
+        <div className="dm-stage" data-phase={phase}>
+          <div className="dm-console">
             <div className="dm-seg" role="group" aria-label={s.langLabel}>
               {LANGS.map((l) => (
                 <button key={l.code} aria-pressed={cmdLang === l.code} onClick={() => setCmdLang(l.code)} lang={l.html}>{l.native}</button>
               ))}
             </div>
 
-            <div className="dm-voice" data-phase={phase}>
-              <div className="dm-wave" aria-hidden="true">
-                {WAVE.map((height, index) => (
-                  <span key={index} style={{ height: `${height}%`, animationDelay: `${index * -0.04}s` }} />
-                ))}
+            {!outcome && (
+              <div className="dm-voice" data-phase={phase}>
+                <div className="dm-wave" aria-hidden="true">
+                  {WAVE.map((height, index) => (
+                    <span key={index} style={{ height: `${height}%`, animationDelay: `${index * -0.04}s` }} />
+                  ))}
+                </div>
+                {micButton || <span className="dm-mic-icon" aria-hidden="true"><Mic size={20} /></span>}
+                <p className="dm-status" aria-hidden><i />{statusText}</p>
               </div>
-              {micOk && (
-                <button type="button" className={`dm-micbtn${phase === "listening" ? " on" : ""}`} onClick={toggleMic} aria-pressed={phase === "listening"} aria-label={phase === "listening" ? s.micStop : s.mic} title={phase === "listening" ? s.micStop : s.mic}>
-                  <Mic size={20} strokeWidth={1.9} aria-hidden />
-                </button>
-              )}
-              {!micOk && <span className="dm-mic-icon" aria-hidden="true"><Mic size={20} /></span>}
-              <p className="dm-status" data-phase={phase} aria-hidden><i />{statusText}</p>
-            </div>
+            )}
 
             <form className="dm-input" onSubmit={(e) => { e.preventDefault(); submit(); }}>
               <label className="sr-only" htmlFor="dm-cmd">{s.inputLabel}</label>
               <div className="dm-field">
-                <input id="dm-cmd" value={text} onChange={(e) => setText(e.target.value)} placeholder={ex[0]} lang={ctrlHtml} maxLength={200} autoComplete="off" />
-                <button type="submit" className="btn btn-primary btn-sm" disabled={phase === "processing"}>{s.run}</button>
+                <Terminal size={17} aria-hidden="true" />
+                <input ref={commandInput} id="dm-cmd" value={text} onChange={(e) => setText(e.target.value)} placeholder={ex[0]} lang={ctrlHtml} maxLength={200} autoComplete="off" />
+                {outcome && micButton}
+                <button type="submit" className="btn btn-primary btn-sm" disabled={phase === "processing"}>{s.run}<ArrowRight size={15} aria-hidden="true" /></button>
               </div>
               {micError && <p className="dm-err" role="alert">{micError === "denied" ? s.micDenied : s.micUnsupported}</p>}
             </form>
 
-            <div className="dm-try">
-              <small>{s.tryThese}</small>
-              <div>
-                {ex.map((e) => (
-                  <button key={e} className="dm-chip" lang={ctrlHtml} onClick={() => { setText(e); setOutcome(null); run(e, state); }}>{e}</button>
-                ))}
-              </div>
-            </div>
-
-            <p className="sr-only" role="status">{live}</p>
-          </div>
-
-          <div className="dm-results">
             <div className="dm-out" aria-live="polite">
-              {phase === "idle" && !outcome && <p className="dm-idle">{s.tryThese} <b lang={ctrlHtml}>“{ex[0]}”</b></p>}
               {outcome?.type === "error" && <ErrorCard failure={outcome.failure} s={s} onPick={(p) => { const t = `${text} ${p.nameEnglish}`; setText(t); setOutcome(null); run(t, state); }} />}
               {outcome?.type === "answer" && (
                 <div className="dm-card">
@@ -246,7 +242,7 @@ export default function Demo() {
               )}
               {outcome?.type === "draft" && effective && (
                 <div className="dm-card dm-draft">
-                  <strong>{s.steps.draft}</strong>
+                  <strong ref={draftTitle} tabIndex={-1}>{s.steps.draft}</strong>
                   <p className="dm-meta"><span>{s.heard}</span> “{text}”</p>
                   <p className="dm-meta"><span>{s.action}</span> <b>{actionLabel(outcome.intent, s)}</b></p>
                   <DraftFields intent={outcome.intent} change={effective.change} s={s} edit={edit} setEdit={setEdit} errs={effective.errs} />
@@ -256,74 +252,94 @@ export default function Demo() {
                   </div>
                 </div>
               )}
-              {(phase === "saved" || phase === "synced") && <p className="dm-ok" role="status">✓ {phase === "saved" ? s.savedMsg : `${s.savedMsg} ${s.syncedMsg}.`}</p>}
             </div>
-            <div className="dm-view" role="group" aria-label={s.shop}>
-              <div className="dm-viewbar">
-                <div className="dm-seg" role="tablist" aria-label={s.shop}>
-                  <button role="tab" id="dm-tab-inv" aria-selected={view === "inventory"} aria-controls="dm-panel" onClick={() => setView("inventory")}>{x.tabInventory}</button>
-                  <button role="tab" id="dm-tab-kh" aria-selected={view === "khaata"} aria-controls="dm-panel" onClick={() => setView("khaata")}>{x.tabKhaata}</button>
+
+            {outcome?.type !== "draft" && (
+              <div className="dm-try">
+                <h3>{s.tryThese}</h3>
+                <div>
+                  {ex.map((e) => (
+                    <button key={e} className="dm-chip" lang={ctrlHtml} onClick={() => { setText(e); setOutcome(null); run(e, state); }}>{e}<ArrowRight size={14} aria-hidden="true" /></button>
+                  ))}
                 </div>
-                <button className="dm-reset2" onClick={reset}>{s.reset}</button>
               </div>
+            )}
+            <p className="sr-only" role="status">{live}</p>
+          </div>
 
-              <p className="dm-shop">{s.shop} <small>{dd.st.sample}</small></p>
+          <div className="dm-view" role="group" aria-label={s.shop}>
+            <h3 className="dm-shop"><Store size={18} aria-hidden="true" />{s.shop}</h3>
 
-              <div id="dm-panel" role="tabpanel" aria-labelledby={view === "inventory" ? "dm-tab-inv" : "dm-tab-kh"} style={{ display: "grid", gap: 14 }}>
-                {view === "inventory" ? (
-                  <>
-                    <dl className="dm-m3">
-                      <div className="dm-m"><small>{x.m1}</small><strong className="num">{sum.distinct}</strong></div>
-                      <div className="dm-m"><small>{x.m2}</small><strong className="num">{sum.lowStock}</strong></div>
-                      <div className="dm-m"><small>{x.m3}</small><strong className="num">{formatInr(sum.retailValueInr)}</strong></div>
-                    </dl>
-                    <ul className="dm-list" data-lenis-prevent tabIndex={0} aria-label={s.dash.inventory}>
-                      {state.products.map((p) => {
-                        const st = p.stockQty <= 0 ? "out" : isLowStock(p) ? "low" : "ok";
-                        const un = unitLabel(canonicalUnit(p.unit));
-                        return (
-                          <li key={p.id} data-flash={flash === p.id || undefined} data-low={(highlightLow && lowIds.has(p.id)) || undefined}>
-                            <div className="dm-li-n">
-                              <strong>{p.nameEnglish}</strong>
-                              {p.nameRegional !== p.nameEnglish && <span lang="hi">{p.nameRegional}</span>}
-                            </div>
-                            <div className="dm-li-r">
-                              <b className="num">{formatInr(p.priceInr)}<span className="dm-unit"> / {un}</span></b>
-                              <small data-s={st} className="num">{p.stockQty} {un} · {x.status[st]}</small>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </>
-                ) : (
-                  <>
-                    <dl className="dm-m3 two">
-                      <div className="dm-m"><small>{x.khTotal}</small><strong className="num">{formatInr(totalOutstanding(balances))}</strong></div>
-                      <div className="dm-m"><small>{x.khCustomers}</small><strong className="num">{balances.length}</strong></div>
-                    </dl>
-                    <ul className="dm-list" data-lenis-prevent tabIndex={0} aria-label={s.dash.khaata}>
-                      {balances.map((b) => (
-                        <li key={b.party} data-flash={flash === b.party || undefined}>
+            <div className="dm-viewbar">
+              <div className="dm-seg" role="tablist" aria-label={s.shop} onKeyDown={(event) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                event.preventDefault();
+                const inventory = event.key === "Home" || (event.key !== "End" && view === "khaata");
+                setView(inventory ? "inventory" : "khaata");
+                event.currentTarget.querySelector<HTMLButtonElement>(inventory ? "#dm-tab-inv" : "#dm-tab-kh")?.focus();
+              }}>
+                <button role="tab" id="dm-tab-inv" aria-selected={view === "inventory"} aria-controls="dm-panel" tabIndex={view === "inventory" ? 0 : -1} onClick={() => setView("inventory")}>{x.tabInventory}</button>
+                <button role="tab" id="dm-tab-kh" aria-selected={view === "khaata"} aria-controls="dm-panel" tabIndex={view === "khaata" ? 0 : -1} onClick={() => setView("khaata")}>{x.tabKhaata}</button>
+              </div>
+              <button className="dm-reset2" onClick={reset}>{s.reset}</button>
+            </div>
+
+            <div id="dm-panel" className="dm-records" role="tabpanel" aria-labelledby={view === "inventory" ? "dm-tab-inv" : "dm-tab-kh"}>
+              {view === "inventory" ? (
+                <>
+                  <dl className="dm-m3">
+                    <div className="dm-m"><dt>{x.m1}</dt><dd className="num">{sum.distinct}</dd></div>
+                    <div className="dm-m"><dt>{x.m2}</dt><dd className="num">{sum.lowStock}</dd></div>
+                    <div className="dm-m"><dt>{x.m3}</dt><dd className="num">{formatInr(sum.retailValueInr)}</dd></div>
+                  </dl>
+                  <ul className="dm-list" data-lenis-prevent tabIndex={0} aria-label={s.dash.inventory}>
+                    {state.products.map((p) => {
+                      const st = p.stockQty <= 0 ? "out" : isLowStock(p) ? "low" : "ok";
+                      const un = unitLabel(canonicalUnit(p.unit));
+                      return (
+                        <li key={p.id} data-flash={flash === p.id || undefined} data-low={(highlightLow && lowIds.has(p.id)) || undefined}>
                           <div className="dm-li-n">
-                            <strong>{b.party}</strong>
-                            <span>{fmtS(x.khEntries, { n: b.entries })}</span>
+                            <strong>{p.nameEnglish}</strong>
+                            {p.nameRegional !== p.nameEnglish && <span lang="hi">{p.nameRegional}</span>}
                           </div>
-                          <div className="dm-li-r"><b className="num">{formatInr(b.owedInr)}</b></div>
+                          <div className="dm-li-r">
+                            <b className="num">{formatInr(p.priceInr)}<span className="dm-unit"> / {un}</span></b>
+                            <small data-s={st} className="num">{p.stockQty} {un} · {x.status[st]}</small>
+                          </div>
                         </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </div>
+                      );
+                    })}
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <dl className="dm-m3 two">
+                    <div className="dm-m"><dt>{x.khTotal}</dt><dd className="num">{formatInr(totalOutstanding(balances))}</dd></div>
+                    <div className="dm-m"><dt>{x.khCustomers}</dt><dd className="num">{balances.length}</dd></div>
+                  </dl>
+                  <ul className="dm-list" data-lenis-prevent tabIndex={0} aria-label={s.dash.khaata}>
+                    {balances.map((b) => (
+                      <li key={b.party} data-flash={flash === b.party || undefined}>
+                        <div className="dm-li-n">
+                          <strong>{b.party}</strong>
+                          <span>{fmtS(x.khEntries, { n: b.entries })}</span>
+                        </div>
+                        <div className="dm-li-r"><b className="num">{formatInr(b.owedInr)}</b></div>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </div>
           </div>
         </div>
 
         <div className="dm-foot">
-          <p role="note"><b>{lead(s.sim)}</b> {rest(s.sim)}</p>
-          <p>{micOk ? s.micNote : s.micUnsupported}</p>
-          <Link href="/dashboard?demo=1">{s.openDash}</Link>
+          <div>
+            <p role="note"><b>{lead(s.sim)}</b> {rest(s.sim)}</p>
+            <p>{micOk ? s.micNote : s.micUnsupported}</p>
+          </div>
+          <Link href="/dashboard">{EXTRA[lang].hero.openDash}<ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
       </div>
     </section>

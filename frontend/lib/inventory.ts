@@ -27,8 +27,8 @@ export function canonicalUnit(raw: string): string {
   return UNIT_ALIASES[k] ?? (k || "piece");
 }
 
-export function isLowStock(i: Pick<StockItem, "stockQty" | "lowStockThreshold">): boolean {
-  return i.stockQty <= Math.max(0, i.lowStockThreshold ?? DEFAULT_LOW_STOCK_AT);
+export function isLowStock(i: Pick<StockItem, "stockQty" | "lowStockThreshold">, fallback = DEFAULT_LOW_STOCK_AT): boolean {
+  return i.stockQty <= Math.max(0, i.lowStockThreshold ?? fallback);
 }
 
 export type UnitTotal = { unit: string; quantity: number; products: number };
@@ -45,7 +45,7 @@ export type InventorySummary = {
 
 const money = (n: number) => Math.round(n * 100) / 100;
 
-export function summarizeInventory(items: StockItem[]): InventorySummary {
+export function summarizeInventory(items: StockItem[], fallback = DEFAULT_LOW_STOCK_AT): InventorySummary {
   const units = new Map<string, UnitTotal>();
   let value = 0;
   let low = 0;
@@ -58,7 +58,7 @@ export function summarizeInventory(items: StockItem[]): InventorySummary {
     t.products += 1;
     units.set(unit, t);
     value += price * qty;
-    if (isLowStock({ stockQty: qty, lowStockThreshold: i.lowStockThreshold })) low += 1;
+    if (isLowStock({ stockQty: qty, lowStockThreshold: i.lowStockThreshold }, fallback)) low += 1;
   }
   return {
     distinct: items.length,

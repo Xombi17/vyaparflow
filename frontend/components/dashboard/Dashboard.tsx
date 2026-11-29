@@ -1,18 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { LANGS, useI18n, type Lang } from "@/lib/i18n";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleAlert, IndianRupee, LayoutDashboard, LogOut, Package, PackageX, ReceiptText, Settings, ShoppingBag, Store } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useI18n, type Lang } from "@/lib/i18n";
 import { DASH, fmt, type DashDict } from "@/lib/dict/dash";
 import { DASH2, type Dash2 } from "@/lib/dict/dash2";
-import { SITE } from "@/lib/dict/site";
+import { summarizePeriod, type Period } from "@/lib/dashboard";
+import { WORKSPACE } from "@/lib/dict/workspace";
 import { gsap, useGSAP, MOTION_OK } from "@/lib/gsap";
 import { ApiError, type Locale } from "@/lib/api";
 import { useMerchant, type Product, type ProductDraft, type Profile, type SyncStatus } from "@/lib/merchant";
 import { useAuth } from "@/lib/auth";
 import { canonicalUnit, checkPrice, checkQuantity, findDuplicate, formatInr, isLowStock, summarizeInventory } from "@/lib/inventory";
-import { khaataBalances, totalOutstanding } from "@/lib/khaata";
+import { Gst, Khaata, Metrics, Orders, Overview, Sales } from "./WorkspaceViews";
+import Modal from "./Modal";
+import ShopSettings from "./ShopSettings";
+import { checkStockThreshold, DEFAULT_PREFS, readDashboardPrefs, REPORT_PERIODS, type DashboardPrefs } from "@/lib/shop-settings";
 import { LangSwitcher, Mark } from "../landing/Nav";
 
 const localeForSite = (l: Lang): Locale => (l === "en" ? "en-IN" : l === "mr" ? "mr-IN" : l === "ta" ? "ta-IN" : "hi-IN");
@@ -26,7 +31,7 @@ function unitName(u: string, x: Dash2) {
 }
 function catLabel(c: string, d: DashDict) {
   const k = c.toLowerCase() as keyof DashDict["f"];
-  return k in d.f && k !== "all" && k !== "low" ? d.f[k] : c;
+  return Object.hasOwn(d.f, k) && k !== "all" && k !== "low" ? d.f[k] : c;
 }
 function relTime(ms: number, lang: Lang, x: Dash2) {
   const diff = Date.now() - ms;
@@ -37,11 +42,6 @@ function relTime(ms: number, lang: Lang, x: Dash2) {
   const hrs = Math.round(mins / 60);
   if (hrs < 24) return rtf.format(-hrs, "hour");
   return rtf.format(-Math.round(hrs / 24), "day");
-}
-
-function graphemes(s: string) {
-  if (typeof Intl !== "undefined" && "Segmenter" in Intl) return Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s), (x) => x.segment);
-  return Array.from(s);
 }
 
 const Icon = ({ d, size = 16 }: { d: string; size?: number }) => (
@@ -57,110 +57,18 @@ const I = {
   share: "M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4",
   edit: "M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6",
-  back: "M19 12H5M11 6l-6 6 6 6",
-  timer: "M12 8v5l3 2M9 2h6M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
-  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   sort: "M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3",
 };
 
-function CountUp({ value, money }: { value: number; money?: boolean }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const shown = useRef(0);
-  const text = (n: number) => (money ? formatInr(Math.round(n)) : String(Math.round(n)));
-  useGSAP(
-    () => {
-      const o = { v: shown.current };
-      const write = () => {
-        shown.current = o.v;
-        if (ref.current) ref.current.textContent = text(o.v);
-      };
-      const mm = gsap.matchMedia();
-      mm.add(MOTION_OK, () => { gsap.to(o, { v: value, duration: 0.8, ease: "power3.out", onUpdate: write }); });
-      mm.add("(prefers-reduced-motion: reduce)", () => { o.v = value; write(); });
-    },
-    { dependencies: [value] },
-  );
-  return <span ref={ref} className="num">{text(value)}</span>;
-}
-
-/** Accessible modal: focus moves in, Tab is trapped, Escape closes, focus returns to the opener. */
-function Modal({ children, label, onClose }: { children: React.ReactNode; label: string; onClose: () => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  useGSAP(() => {
-    gsap.matchMedia().add(MOTION_OK, () => {
-      gsap.from(".d-scrim", { opacity: 0, duration: 0.2 });
-      gsap.from(box.current, { y: 24, opacity: 0, duration: 0.3, ease: "power3.out" });
-    });
-  });
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const first = box.current?.querySelector<HTMLElement>("input, select, button, [href]");
-    first?.focus();
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { onClose(); return; }
-      if (e.key !== "Tab" || !box.current) return;
-      const f = Array.from(box.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled])'));
-      if (!f.length) return;
-      const [a, z] = [f[0], f[f.length - 1]];
-      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
-      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
-    };
-    document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("keydown", key); opener?.focus?.(); };
-  }, [onClose]);
-  return (
-    <div className="d-modal" role="dialog" aria-modal="true" aria-label={label}>
-      <div className="d-scrim" onClick={onClose} />
-      <div className="d-sheet" ref={box} data-lenis-prevent>{children}</div>
-    </div>
-  );
-}
-
-function VoiceModal({ live, onClose, onConfirm }: { live: boolean; onClose: () => void; onConfirm: () => void }) {
+function VoiceModal({ onClose }: { onClose: () => void }) {
   const { lang } = useI18n();
-  const d = DASH[lang];
-  const x = DASH2[lang];
-  const root = useRef<HTMLDivElement>(null);
-  const [done, setDone] = useState(false);
-
-  useGSAP(
-    () => {
-      if (live) return;
-      const chars = graphemes(x.voicePhrase);
-      const text = root.current!.querySelector(".v-text") as HTMLElement;
-      const mm = gsap.matchMedia();
-      mm.add(MOTION_OK, () => {
-        const o = { n: 0 };
-        gsap.to(o, { n: chars.length, duration: Math.max(1.2, chars.length * 0.06), ease: "none", delay: 0.4, onUpdate: () => (text.textContent = chars.slice(0, Math.round(o.n)).join("")), onComplete: () => setDone(true) });
-        gsap.fromTo(".v-ring", { scale: 1, opacity: 0.6 }, { scale: 2.2, opacity: 0, duration: 1.6, repeat: -1, stagger: 0.5 });
-      });
-      mm.add("(prefers-reduced-motion: reduce)", () => { text.textContent = x.voicePhrase; setDone(true); });
-    },
-    { scope: root, dependencies: [lang, live] },
-  );
-
+  const { title, liveBody } = DASH2[lang].voiceModal;
   return (
-    <Modal label={x.voiceModal.title} onClose={onClose}>
-      <div ref={root} className="v-body">
-        <h2>{x.voiceModal.title}</h2>
-        {live ? (
-          <>
-            <p className="d-hint">{x.voiceModal.liveBody}</p>
-            <div className="d-actions"><button className="btn btn-primary btn-sm" onClick={onClose}>{d.v.close}</button></div>
-          </>
-        ) : (
-          <>
-            <p className="d-hint">{x.voiceModal.simNote}</p>
-            <div className="v-orb" aria-hidden><i className="v-ring" /><i className="v-ring" /><b /></div>
-            <p className="v-status" role="status">{done ? d.v.draft : d.v.listening}</p>
-            <p className="v-quote">“<span className="v-text" />”</p>
-            {done && <div className="v-draft"><strong>{x.voiceDraft}</strong><span className="num">{formatInr(60)} · 15 {unitName("kg", x)}</span></div>}
-            <div className="d-actions">
-              <button className="btn btn-light btn-sm" onClick={onClose}>{d.v.close}</button>
-              <button className="btn btn-primary btn-sm" disabled={!done} onClick={onConfirm}>{d.v.confirm}</button>
-            </div>
-          </>
-        )}
+    <Modal label={title} onClose={onClose}>
+      <div className="v-body">
+        <h2>{title}</h2>
+        <p className="d-hint">{liveBody}</p>
+        <div className="d-actions"><button className="btn btn-primary btn-sm" onClick={onClose}>{DASH[lang].v.close}</button></div>
       </div>
     </Modal>
   );
@@ -184,10 +92,11 @@ function ConfirmRemove({ item, onCancel, onConfirm }: { item: Product; onCancel:
   );
 }
 
-function ItemForm({ item, items, onSave, onClose }: { item: Product | null; items: Product[]; onSave: (d: ProductDraft) => Promise<void>; onClose: () => void }) {
+function ItemForm({ item, items, lowStockAt, onSave, onClose }: { item: Product | null; items: Product[]; lowStockAt: number; onSave: (d: ProductDraft) => Promise<void>; onClose: () => void }) {
   const { lang } = useI18n();
   const d = DASH[lang];
   const x = DASH2[lang];
+  const w = WORKSPACE[lang];
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [f, setF] = useState({
@@ -206,18 +115,15 @@ function ItemForm({ item, items, onSave, onClose }: { item: Product | null; item
     const e: Partial<Record<"name" | "price" | "stock" | "cat" | "low", string>> = {};
     const name = f.nameEnglish.trim();
     if (!name) e.name = x.form.errName;
-    else if (findDuplicate(name, items, item?.id)) e.name = fmt(x.form.errDup, { name });
+    else if (name !== item?.nameEnglish.trim() && findDuplicate(name, items, item?.id)) e.name = fmt(x.form.errDup, { name });
     const p = checkPrice(f.priceInr);
     if (!p.ok) e.price = p.reason === "too_large" ? x.form.errPriceMax : x.form.errPrice;
     const q = checkQuantity(f.stockQty);
     if (!q.ok) e.stock = q.reason === "negative" ? x.form.errQtyNeg : q.reason === "too_large" ? x.form.errQtyMax : x.form.errQty;
     if (!f.category.trim()) e.cat = x.form.errCat;
-    if (f.lowAt.trim() !== "") {
-      const l = checkQuantity(f.lowAt);
-      if (!l.ok) e.low = x.form.errLow;
-    }
+    if (f.lowAt.trim() && checkStockThreshold(f.lowAt) === undefined) e.low = w.thresholdError;
     return e;
-  }, [f, items, item?.id, x]);
+  }, [f, items, item?.id, item?.nameEnglish, w.thresholdError, x]);
   const valid = Object.keys(errs).length === 0;
   const show = (k: keyof typeof errs) => (touched[k] ? errs[k] : undefined);
   const touch = (k: string) => setTouched((t) => ({ ...t, [k]: true }));
@@ -231,7 +137,7 @@ function ItemForm({ item, items, onSave, onClose }: { item: Product | null; item
     setBusy(true);
     await onSave({
       nameEnglish: f.nameEnglish.trim(), nameRegional: f.nameRegional.trim(), priceInr: p.value, stockQty: q.value, unit: f.unit, category: f.category.trim(),
-      lowStockThreshold: f.lowAt.trim() === "" ? undefined : Number(f.lowAt),
+      lowStockThreshold: f.lowAt.trim() === "" ? item ? undefined : lowStockAt : Number(f.lowAt),
     });
     setBusy(false);
   };
@@ -259,7 +165,7 @@ function ItemForm({ item, items, onSave, onClose }: { item: Product | null; item
             {err("cat", show("cat"))}
           </label>
         </div>
-        <label>{x.form.lowAt}<input inputMode="numeric" placeholder="5" value={f.lowAt} aria-invalid={!!show("low")} aria-describedby="f-low-e" onBlur={() => touch("low")} onChange={(e) => setF({ ...f, lowAt: e.target.value.replace(/\D/g, "").slice(0, 6) })} />{err("low", show("low"))}</label>
+        <label>{x.form.lowAt}<input inputMode="numeric" placeholder={String(lowStockAt)} value={f.lowAt} aria-invalid={!!show("low")} aria-describedby="f-low-e" onBlur={() => touch("low")} onChange={(e) => setF({ ...f, lowAt: e.target.value.replace(/\D/g, "").slice(0, 6) })} />{err("low", show("low"))}</label>
         <div className="d-actions">
           <button type="button" className="btn btn-light btn-sm" onClick={onClose}>{d.m.cancel}</button>
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{busy ? x.form.saving : d.m.save}</button>
@@ -269,7 +175,7 @@ function ItemForm({ item, items, onSave, onClose }: { item: Product | null; item
   );
 }
 
-function ShopForm({ initial, setup, onSubmit, onToast }: { initial: Profile | null; setup: boolean; onSubmit: (p: { shopName: string; ownerName: string; city: string; preferredDialect: Locale }) => Promise<void>; onToast: (m: string) => void }) {
+function ShopForm({ initial, onSubmit, onToast }: { initial: Profile | null; onSubmit: (p: { shopName: string; ownerName: string; city: string; preferredDialect: Locale }) => Promise<void>; onToast: (m: string) => void }) {
   const { lang } = useI18n();
   const d = DASH[lang];
   const [f, setF] = useState({ shopName: initial?.shopName ?? "", ownerName: initial?.ownerName ?? "", city: initial?.city ?? "", preferredDialect: (initial?.preferredDialect ?? localeForSite(lang)) as Locale });
@@ -306,8 +212,8 @@ function ShopForm({ initial, setup, onSubmit, onToast }: { initial: Profile | nu
 
   return (
     <form className="d-form d-shopform" onSubmit={submit} noValidate>
-      <h2>{setup ? d.setup.title : d.sd.title}</h2>
-      <p className="d-hint">{setup ? d.setup.sub : d.sd.hint}</p>
+      <h2>{d.setup.title}</h2>
+      <p className="d-hint">{d.setup.sub}</p>
       {field("shopName", d.sd.shopName, 80)}
       <div className="d-two">
         {field("ownerName", d.sd.owner, 80)}
@@ -342,28 +248,74 @@ function StatusPill({ status, d, x }: { status: SyncStatus; d: DashDict; x: Dash
     stale: [d.st.stale, "wait"],
     offline: [d.st.stale, "wait"],
     error: [d.st.error, "bad"],
-    sample: [d.st.sample, "idle"],
   };
   const [label, tone] = map[status];
   return <span className={`pill ${tone}`} role="status">{label}</span>;
 }
 
 type SortKey = "name" | "price" | "stock";
+const TABS = ["overview", "inventory", "sales", "khaata", "orders", "gst", "settings"] as const;
+type Tab = (typeof TABS)[number];
+const NAV_ICONS = { overview: LayoutDashboard, inventory: Package, sales: ChartNoAxesCombined, khaata: BookOpen, orders: ShoppingBag, gst: ReceiptText, settings: Settings };
+const VIEW_FEEDS = {
+  overview: ["products", "ledger", "orders"],
+  inventory: ["products"], sales: ["ledger"], khaata: ["ledger"], orders: ["orders"], gst: ["ledger"], settings: [],
+} as const;
 
 export default function Dashboard() {
+  const auth = useAuth();
+  return <Workspace key={`${auth.mode}:${auth.user?.uid ?? ""}`} />;
+}
+
+function Workspace() {
   const { lang } = useI18n();
   const d = DASH[lang];
   const x = DASH2[lang];
+  const w = WORKSPACE[lang];
   const router = useRouter();
+  const params = useSearchParams();
   const auth = useAuth();
   const m = useMerchant();
-  const root = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
-  const [tab, setTab] = useState<"inventory" | "khaata" | "settings">("inventory");
-  const [filter, setFilter] = useState<string>("all"); // all | low | cat:<name>
+  const requested = params.get("view") as Tab | null;
+  const tab = requested && TABS.includes(requested) ? requested : "overview";
+  const preferencesKey = auth.user?.uid ? `vf-dashboard-preferences:${auth.user.uid}` : null;
+  const [prefs, setPrefs] = useState(DEFAULT_PREFS);
+  const [periodOverride, setPeriod] = useState<Period>();
+  const period = periodOverride ?? prefs.period;
+  useEffect(() => {
+    if (!preferencesKey) return;
+    try { setPrefs(readDashboardPrefs(localStorage.getItem(preferencesKey))); } catch {}
+  }, [preferencesKey]);
+  const savePrefs = (next: DashboardPrefs) => {
+    if (!preferencesKey) return;
+    localStorage.setItem(preferencesKey, JSON.stringify(next));
+    setPrefs(next);
+    setPeriod(undefined);
+  };
+  const [filter, setFilter] = useState("all");
+  const [category, setCategory] = useState("");
+  const lowStockView = params.get("stock") === "low";
+  const stockFilter = lowStockView ? "low" : filter;
+  const href = (next: Tab, low = false) => {
+    const query = new URLSearchParams(params.toString());
+    if (next === "overview") query.delete("view");
+    else query.set("view", next);
+    if (low) query.set("stock", "low");
+    else query.delete("stock");
+    return `/dashboard${query.size ? "?" + query : ""}`;
+  };
+  const changeFilter = (next: string) => {
+    setFilter(next);
+    if (lowStockView) window.history.replaceState(null, "", href("inventory"));
+  };
   const [q, setQ] = useState("");
+  useEffect(() => { if (tab === "inventory" && lowStockView) { setQ(""); setCategory(""); } }, [tab, lowStockView]);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
   const [modal, setModal] = useState<null | { item: Product | null } | "voice" | { remove: Product }>(null);
+  const closeModal = useCallback(() => setModal(null), []);
   const [toast, setToast] = useState<{ id: number; msg: string; action?: { label: string; run: () => void } } | null>(null);
 
   const say = (msg: string, action?: { label: string; run: () => void }) => setToast({ id: Date.now(), msg, action });
@@ -378,38 +330,37 @@ export default function Dashboard() {
     }
   };
 
-  // ?demo=1 from the landing page jumps straight into the sample shop
   useEffect(() => {
-    if (auth.mode === "signedOut" && new URLSearchParams(window.location.search).has("demo")) auth.enterSample();
-  }, [auth]);
-  useEffect(() => {
-    if (auth.mode === "signedOut" && !new URLSearchParams(window.location.search).has("demo")) router.replace("/login");
+    if (auth.mode === "signedOut") router.replace("/login");
   }, [auth.mode, router]);
   useEffect(() => {
     if (!toast) return;
     const id = window.setTimeout(() => setToast(null), toast.action ? 6000 : 3200);
     return () => window.clearTimeout(id);
   }, [toast]);
-  // Switching account or mode clears local view state
+  const lastTab = useRef(tab);
   useEffect(() => {
-    setFilter("all");
-    setQ("");
-    setTab("inventory");
-    setModal(null);
-  }, [auth.user?.uid, auth.mode]);
+    if (lastTab.current === tab) return;
+    lastTab.current = tab;
+    scroll.current?.scrollTo?.({ top: 0, behavior: "instant" });
+    window.scrollTo({ top: 0, behavior: "instant" });
+    heading.current?.focus();
+  }, [tab]);
 
-  const { items, profile, status, actions, live, ledger, lastSyncedAt } = m;
-  const summary = useMemo(() => summarizeInventory(items), [items]);
-  const balances = useMemo(() => khaataBalances(ledger), [ledger]);
-  const categories = useMemo(() => Array.from(new Set(items.map((i) => i.category))).slice(0, 8), [items]);
+  const { items, profile, status, actions, ledger, orders, feeds, lastSyncedAt } = m;
+  const summary = useMemo(() => summarizeInventory(items, prefs.lowStock), [items, prefs.lowStock]);
+  const categories = useMemo(() => Array.from(new Set(items.map((i) => i.category))).sort(), [items]);
+  const report = useMemo(() => summarizePeriod(ledger, period, Date.now()), [ledger, period, tab]);
+  const undated = ledger.some((row) => (row.entryType === "SALE" || row.entryType === "PURCHASE" || row.entryType === "EXPENSE") && !Number.isFinite(row.createdAtMs));
 
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const rows = items.filter((i) => {
-      if (filter === "low" && !isLowStock(i)) return false;
-      if (filter.startsWith("cat:") && i.category !== filter.slice(4)) return false;
+      if (stockFilter === "low" && !isLowStock(i, prefs.lowStock)) return false;
+      if (stockFilter === "out" && i.stockQty > 0) return false;
+      if (category && i.category !== category) return false;
       if (!needle) return true;
-      return [i.nameEnglish, i.nameRegional, i.category, ...(i.aliases ?? [])].some((v) => v.toLowerCase().includes(needle));
+      return [i.nameEnglish, i.nameRegional, i.category, i.skuCode, i.hsnCode, ...(i.aliases ?? [])].some((v) => v?.toLowerCase().includes(needle));
     });
     const mul = sort.dir;
     return rows.sort((a, b) => {
@@ -417,12 +368,20 @@ export default function Dashboard() {
       if (sort.key === "stock") return (a.stockQty - b.stockQty) * mul;
       return a.nameEnglish.localeCompare(b.nameEnglish) * mul;
     });
-  }, [items, filter, q, sort]);
+  }, [items, stockFilter, category, prefs.lowStock, q, sort]);
 
-  if (auth.mode === "loading" || auth.mode === "signedOut") return <div className="soon"><p className="d-hint">{d.st.loading}</p></div>;
+  if (auth.mode === "loading" || auth.mode === "signedOut" || (auth.mode === "user" && !auth.user)) {
+    return <main className="w-loading" aria-busy="true"><p role="status">{d.st.loading}</p></main>;
+  }
 
-  const needsSetup = live && profile !== undefined && (profile === null || !profile.onboardingCompleted);
-  const shopName = profile?.shopName || "—";
+  const needsSetup = profile !== undefined && (profile === null || !profile.onboardingCompleted);
+  const shopName = profile?.shopName || w.workspace;
+  const labels = { overview: w.overview, inventory: x.tabInventory, sales: w.sales, khaata: x.tabKhaata, orders: w.orders, gst: w.gst, settings: x.tabSettings };
+  const subtitles = { overview: w.overviewHint, inventory: w.inventoryHint, sales: w.salesHint, khaata: "", orders: w.ordersHint, gst: w.gstHint, settings: "" };
+  const sources = [feeds.profile, ...VIEW_FEEDS[tab].map((feed) => feeds[feed])];
+  const unavailable = feeds.profile === "error" || (!needsSetup && sources.includes("error"));
+  const waiting = feeds.profile === "waiting" || (!needsSetup && sources.includes("waiting"));
+  const hasPeriod = tab === "overview" || tab === "sales" || tab === "gst";
   const unitsText = summary.byUnit.map((u) => `${u.quantity} ${unitName(u.unit, x)}`).join(" · ");
 
   const toggleSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
@@ -437,14 +396,8 @@ export default function Dashboard() {
       say(x.copyFail);
     }
   };
-  const askLow = () => {
-    setTab("inventory");
-    setFilter("low");
-    const low = items.filter(isLowStock);
-    say(low.length ? fmt(d.askAnswer, { n: low.length, names: low.map((i) => i.nameEnglish.split(" — ")[0]).join(", ") }) : x.m2none);
-  };
-
-  const statusOf = (i: Product) => (i.stockQty <= 0 ? "out" : isLowStock(i) ? "low" : "ok");
+  const outOfStock = items.filter((item) => item.stockQty <= 0).length;
+  const statusOf = (item: Product) => item.stockQty <= 0 ? "out" : isLowStock(item, prefs.lowStock) ? "low" : "ok";
   const th = (key: SortKey, label: string, cls = "") => (
     <th scope="col" className={cls} aria-sort={ariaSort(key)}>
       <button className="d-sortbtn" onClick={() => toggleSort(key)} aria-label={fmt(x.sort.by, { col: label })}>{label}<Icon d={I.sort} size={12} /></button>
@@ -452,195 +405,156 @@ export default function Dashboard() {
   );
 
   return (
-    <div className="dash" ref={root}>
-      <aside className="d-side" data-lenis-prevent>
-        <div className="d-brand">
+    <div className="dash w-shell">
+      <a href="#workspace-content" className="skip">{w.skip}</a>
+      <aside className="d-side w-sidebar" data-lenis-prevent>
+        <div className="w-brand">
           <Link href="/" className="logo" aria-label="Vyapar Flow"><Mark />Vyapar Flow</Link>
-          <Link href="/" className="d-home"><Icon d={I.back} size={14} /> {d.home}</Link>
         </div>
-        <div className="d-shopcard">
-          <small>{live ? (auth.user?.name ?? "") : d.st.sample}</small>
-          <strong>{shopName}</strong>
-          <span>{live ? profile?.city ?? "" : profile?.city}</span>
+        <div className="w-shop">
+          <span className="w-glyph"><Store size={19} /></span>
+          <div><strong>{shopName}</strong>{profile?.city && <small>{profile.city}</small>}{profile?.businessCategory && <small>{profile.businessCategory}</small>}</div>
         </div>
-        <nav className="d-nav" aria-label="Dashboard">
-          <button aria-current={tab === "inventory" ? "page" : undefined} onClick={() => setTab("inventory")}>{x.tabInventory}</button>
-          <button aria-current={tab === "khaata" ? "page" : undefined} onClick={() => setTab("khaata")}>{x.tabKhaata}</button>
-          <button aria-current={tab === "settings" ? "page" : undefined} onClick={() => setTab("settings")}>{x.tabSettings}</button>
-        </nav>
-        <div className="d-foot">
-          {live && <small>{auth.user?.email ?? ""}</small>}
-          {live ? (
-            <button className="btn btn-light btn-sm" onClick={async () => { await auth.signOut(); router.replace("/login"); }}><Icon d={I.user} /> {d.signOut}</button>
-          ) : (
-            <Link href="/login" className="btn btn-light btn-sm"><Icon d={I.user} /> {d.switchShop}</Link>
-          )}
+        {!needsSetup && <nav className="w-nav" aria-label={w.workspace}>
+          {TABS.map((view) => {
+            const Glyph = NAV_ICONS[view];
+            return <Link key={view} href={href(view)} scroll={false} aria-current={tab === view ? "page" : undefined}>
+              <Glyph size={18} /><span>{labels[view]}</span>
+            </Link>;
+          })}
+        </nav>}
+        <div className="w-sidebar-foot">
+          <Link href="/" className="w-inline"><ArrowLeft size={16} />{d.home}</Link>
+          <button className="w-inline" onClick={async () => { await auth.signOut(); router.replace("/login"); }}><LogOut size={16} />{d.signOut}</button>
         </div>
       </aside>
 
-      <section className="d-main" data-lenis-prevent tabIndex={0} aria-label={shopName}>
-        {!live && (
-          <div className="d-banner" role="note">
-            <span>{x.demoBanner}</span>
-            <Link href="/login">{x.demoCta}</Link>
-          </div>
-        )}
-        {status === "offline" && <div className="d-banner warn" role="status">{x.syncOffline}</div>}
-
-        <header className="d-head">
-          <div>
-            <h1>{shopName}</h1>
-            <p className="d-sub">
-              <StatusPill status={status} d={d} x={x} />
-              {live && <span className="d-synced">{lastSyncedAt ? fmt(x.lastSynced, { t: relTime(lastSyncedAt, lang, x) }) : x.neverSynced}</span>}
-            </p>
-          </div>
-          <div className="d-head-actions">
+      <main className="d-main w-main" ref={scroll} data-lenis-prevent>
+        <div className="w-topbar">
+          <div className="w-breadcrumb"><span>{w.workspace}</span><ChevronRight size={14} /><strong>{needsSetup ? x.tabSettings : labels[tab]}</strong></div>
+          <div className="w-topbar-tools">
+            <StatusPill status={status} d={d} x={x} />
+            {lastSyncedAt !== null && status === "synced" && <span className="w-sync-time">{fmt(x.lastSynced, { t: relTime(lastSyncedAt, lang, x) })}</span>}
             <LangSwitcher />
-            {!needsSetup && (
+          </div>
+        </div>
+
+        <div className="w-body" id="workspace-content" tabIndex={-1}>
+          {status === "offline" && <div className="w-banner w-warn" role="status">{x.syncOffline}</div>}
+          <header className="w-title">
+            <div>
+              <h1 tabIndex={-1} ref={heading}>{needsSetup ? x.tabSettings : labels[tab]}</h1>
+              {!needsSetup && subtitles[tab] && <p>{subtitles[tab]}</p>}
+            </div>
+            {!needsSetup && !waiting && !unavailable && <div className="w-title-tools">
+              {hasPeriod && <label className="w-period"><CalendarDays size={17} /><select aria-label={w.reportingPeriod} value={period} onChange={(e) => setPeriod(Number(e.target.value) as Period)}>
+                {REPORT_PERIODS.map((days) => <option key={days} value={days}>{fmt(w.lastDays, { n: days })}</option>)}
+              </select></label>}
+              {tab === "inventory" && <button className="btn btn-light btn-sm" onClick={() => setModal("voice")}><Icon d={I.mic} />{x.voiceButton}</button>}
+              {(tab === "inventory" || tab === "overview") && <button className="btn btn-primary btn-sm" onClick={() => setModal({ item: null })}><Icon d={I.plus} />{d.addItem}</button>}
+            </div>}
+          </header>
+
+          <div className="w-view" key={tab} aria-busy={waiting && !unavailable}>
+            {unavailable ? <p className="w-panel w-empty" role="alert">{w.unavailable}</p>
+            : waiting ? <p className="w-panel w-empty" role="status">{w.waiting}</p>
+            : needsSetup ? <ShopForm initial={profile ?? null} onToast={say} onSubmit={(p) => actions.saveProfile(p)} />
+            : tab === "overview" ? <Overview report={report} items={items} ledger={ledger} orders={orders} href={href} lowStockAt={prefs.lowStock} />
+            : tab === "sales" ? <Sales report={report} />
+            : tab === "orders" ? <Orders orders={orders} />
+            : tab === "gst" ? <Gst report={report} />
+            : tab === "khaata" ? <Khaata ledger={ledger} changeCredit={actions.changeCredit} onToast={say} offline={status === "offline"} />
+            : tab === "inventory" ? (
               <>
-                <button className="btn btn-light btn-sm" onClick={() => setModal("voice")}><Icon d={I.mic} /> {x.voiceButton}</button>
-                <button className="btn btn-primary btn-sm" onClick={() => setModal({ item: null })}><Icon d={I.plus} /> {d.addItem}</button>
+                <Metrics values={[
+                  { label: x.m1, value: summary.distinct, icon: <Package size={18} />, hint: fmt(x.m1n, { units: unitsText || "—" }) },
+                  { label: x.m2, value: summary.lowStock, icon: <CircleAlert size={18} /> },
+                  { label: x.status.out, value: outOfStock, icon: <PackageX size={18} /> },
+                  { label: x.m3, value: formatInr(summary.retailValueInr), icon: <IndianRupee size={18} />, hint: x.m3n },
+                ]} />
+
+                <section className="w-panel w-inventory" data-compact={prefs.compact}>
+                  <header className="w-panel-head"><h2>{w.catalog}</h2><p className="num" role="status">{fmt(x.count, { n: visible.length, total: items.length })}</p></header>
+                  <div className="w-catalog-tools">
+                    <div className="w-stock-filters" role="group" aria-label={w.stockFilter}>
+                      {[["all", w.allProducts], ["low", x.m2], ["out", x.status.out]].map(([value, text]) => (
+                        <button key={value} type="button" aria-pressed={stockFilter === value} onClick={() => changeFilter(value)}>{text}</button>
+                      ))}
+                    </div>
+                    <div className="w-table-tools">
+                      <label className="d-search">
+                        <Icon d={I.search} />
+                        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={w.inventorySearch} aria-label={w.inventorySearch} />
+                      </label>
+                      <select className="w-select" aria-label={x.th.category} value={category} onChange={(e) => setCategory(e.target.value)}>
+                        <option value="">{d.f.all} · {x.th.category}</option>
+                        {categories.map((name) => <option key={name} value={name}>{catLabel(name, d)}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="d-tablewrap w-inventory-table" role="region" aria-label={w.catalog} tabIndex={0}>
+                    <table className="d-tbl">
+                      <caption className="sr-only">{x.tabInventory}</caption>
+                      <thead>
+                        <tr>
+                          {th("name", x.th.product)}
+                          <th scope="col" className="hide-md">{x.th.category}</th>
+                          {th("price", x.th.price, "r")}
+                          {th("stock", x.th.stock)}
+                          <th scope="col" className="hide-md">{x.th.status}</th>
+                          <th scope="col" className="r">{x.th.actions}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visible.map((i) => {
+                          const st = statusOf(i);
+                          const un = unitName(i.unit, x);
+                          return (
+                            <tr key={i.id}>
+                              <th scope="row" className="d-name" data-label={x.th.product}>
+                                <strong>{i.nameEnglish}</strong>
+                                <span lang="hi">{[i.nameRegional !== i.nameEnglish ? i.nameRegional : "", i.skuCode].filter(Boolean).join(" · ")}</span>
+                              </th>
+                              <td className="hide-md" data-label={x.th.category}>{catLabel(i.category, d)}
+                                {(i.hsnCode || Number.isFinite(i.gstRatePercent)) && <small className="w-item-tax">{[i.hsnCode && `HSN ${i.hsnCode}`, Number.isFinite(i.gstRatePercent) && `GST ${i.gstRatePercent}%`].filter(Boolean).join(" · ")}</small>}
+                              </td>
+                              <td className="r num w-unit-price" data-label={x.th.price}>{formatInr(i.priceInr)}<small> / {un}</small></td>
+                              <td data-label={x.th.stock}>
+                                <div className="d-step">
+                                  <button aria-label={fmt(x.minusAria, { name: i.nameEnglish, unit: un })} disabled={i.stockQty <= 0 || status === "offline"} onClick={() => guard(() => actions.adjustStock(i.id, -1))}><Icon d={I.minus} size={14} /></button>
+                                  <span className="d-qty num">{i.stockQty} {un}</span>
+                                  <button aria-label={fmt(x.plusAria, { name: i.nameEnglish, unit: un })} disabled={i.stockQty >= 1_000_000 || status === "offline"} onClick={() => guard(() => actions.adjustStock(i.id, 1))}><Icon d={I.plus} size={14} /></button>
+                                </div>
+                              </td>
+                              <td className="hide-md" data-label={x.th.status}><span className={`d-st ${st}`}>{x.status[st]}</span></td>
+                              <td className="r d-manage" data-label={x.th.actions}>
+                                <button className="btn btn-light btn-sm" aria-label={fmt(x.shareAria, { name: i.nameEnglish })} onClick={() => share(i)}><Icon d={I.share} size={14} /> {x.share}</button>
+                                <button className="d-ico" aria-label={fmt(x.editAria, { name: i.nameEnglish })} onClick={() => setModal({ item: i })}><Icon d={I.edit} /></button>
+                                <button className="d-ico danger" aria-label={fmt(x.delAria, { name: i.nameEnglish })} onClick={() => setModal({ remove: i })}><Icon d={I.trash} /></button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    {visible.length === 0 && <p className="d-empty">{d.empty}</p>}
+                  </div>
+                </section>
               </>
-            )}
-          </div>
-        </header>
-
-        {needsSetup ? (
-          <ShopForm initial={profile ?? null} setup onToast={say} onSubmit={(p) => actions.saveProfile(p)} />
-        ) : tab === "inventory" ? (
-          <>
-            <div className="d-stats">
-              <div className="d-stat"><small>{x.m1}</small><strong><CountUp value={summary.distinct} /></strong><span>{fmt(x.m1n, { units: unitsText || "—" })}</span></div>
-              <div className="d-stat"><small>{x.m2}</small><strong><CountUp value={summary.lowStock} /></strong>
-                {summary.lowStock > 0 ? <button className="d-link" onClick={() => setFilter("low")}>{fmt(x.m2n, { n: summary.lowStock })}</button> : <span>{x.m2none}</span>}</div>
-              <div className="d-stat"><small>{x.m3}</small><strong><CountUp value={summary.retailValueInr} money /></strong><span>{x.m3n}</span></div>
-            </div>
-
-            <div className="d-tools">
-              <label className="d-search">
-                <Icon d={I.search} />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={x.searchPh} aria-label={x.searchPh} />
-              </label>
-              <button className="btn btn-light" onClick={askLow}><Icon d={I.mic} /> {d.ask}</button>
-            </div>
-
-            <div className="d-chips" role="group" aria-label={x.tabInventory}>
-              <button aria-pressed={filter === "all"} onClick={() => setFilter("all")}>{d.f.all}</button>
-              {categories.map((c) => (
-                <button key={c} aria-pressed={filter === "cat:" + c} onClick={() => setFilter("cat:" + c)}>{catLabel(c, d)}</button>
-              ))}
-              <button aria-pressed={filter === "low"} onClick={() => setFilter("low")}>{d.f.low}</button>
-            </div>
-
-            <p className="d-count" role="status">{status === "loading" ? d.st.loading : fmt(x.count, { n: visible.length, total: items.length })}</p>
-
-            <div className="d-tablewrap" aria-busy={status === "loading"}>
-              <table className="d-tbl">
-                <caption className="sr-only">{x.tabInventory}</caption>
-                <thead>
-                  <tr>
-                    {th("name", x.th.product)}
-                    <th scope="col" className="hide-md">{x.th.category}</th>
-                    {th("price", x.th.price, "r")}
-                    {th("stock", x.th.stock)}
-                    <th scope="col" className="hide-md">{x.th.status}</th>
-                    <th scope="col" className="r">{x.th.actions}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((i) => {
-                    const st = statusOf(i);
-                    const un = unitName(i.unit, x);
-                    return (
-                      <tr key={i.id}>
-                        <th scope="row" className="d-name" data-label={x.th.product}>
-                          <strong>{i.nameEnglish}</strong>
-                          <span lang="hi">{[i.nameRegional !== i.nameEnglish ? i.nameRegional : "", i.source === "voice" || i.source === "web" ? d.src[i.source] : ""].filter(Boolean).join(" · ")}</span>
-                        </th>
-                        <td className="hide-md" data-label={x.th.category}>{catLabel(i.category, d)}</td>
-                        <td className="r num" data-label={x.th.price}>{formatInr(i.priceInr)}<small> / {un}</small></td>
-                        <td data-label={x.th.stock}>
-                          <div className="d-step">
-                            <button aria-label={fmt(x.minusAria, { name: i.nameEnglish, unit: un })} disabled={i.stockQty <= 0} onClick={() => guard(() => actions.setStock(i.id, i.stockQty - 1))}><Icon d={I.minus} size={14} /></button>
-                            <span className="d-qty num">{i.stockQty} {un}</span>
-                            <button aria-label={fmt(x.plusAria, { name: i.nameEnglish, unit: un })} onClick={() => guard(() => actions.setStock(i.id, i.stockQty + 1))}><Icon d={I.plus} size={14} /></button>
-                          </div>
-                        </td>
-                        <td className="hide-md" data-label={x.th.status}><span className={`d-st ${st}`}>{x.status[st]}</span></td>
-                        <td className="r d-manage" data-label={x.th.actions}>
-                          <button className="btn btn-light btn-sm" aria-label={fmt(x.shareAria, { name: i.nameEnglish })} onClick={() => share(i)}><Icon d={I.share} size={14} /> {x.share}</button>
-                          <button className="d-ico" aria-label={fmt(x.editAria, { name: i.nameEnglish })} onClick={() => setModal({ item: i })}><Icon d={I.edit} /></button>
-                          <button className="d-ico danger" aria-label={fmt(x.delAria, { name: i.nameEnglish })} onClick={() => setModal({ remove: i })}><Icon d={I.trash} /></button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {status !== "loading" && visible.length === 0 && <p className="d-empty">{d.empty}</p>}
-            </div>
-          </>
-        ) : tab === "khaata" ? (
-          <div className="d-khaata">
-            <h2 className="d-h2">{x.khTitle}</h2>
-            <p className="d-hint">{x.khSub}</p>
-            <p className="d-note">{x.khBeta}</p>
-            <div className="d-stats d-stats2">
-              <div className="d-stat"><small>{x.khTotal}</small><strong><CountUp value={totalOutstanding(balances)} money /></strong></div>
-              <div className="d-stat"><small>{x.khCustomers}</small><strong><CountUp value={balances.length} /></strong></div>
-            </div>
-            {balances.length === 0 ? (
-              <p className="d-empty">{x.khEmpty}</p>
             ) : (
-              <div className="d-tablewrap">
-                <table className="d-tbl d-tbl-k">
-                  <caption className="sr-only">{x.khTitle}</caption>
-                  <thead><tr><th scope="col">{SITE[lang].demo.f.party}</th><th scope="col" className="r">{x.khTotal}</th></tr></thead>
-                  <tbody>
-                    {balances.map((b) => (
-                      <tr key={b.party}>
-                        <th scope="row" className="d-name"><strong>{b.party}</strong><span>{fmt(x.khEntries, { n: b.entries })}{b.lastAtMs ? ` · ${fmt(x.khLast, { d: relTime(b.lastAtMs, lang, x) })}` : ""}</span></th>
-                        <td className="r num">{formatInr(b.owedInr)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              profile && <ShopSettings profile={profile} prefs={prefs} updateShop={actions.updateShop} savePrefs={savePrefs} onToast={say} />
             )}
+            {!unavailable && !waiting && !needsSetup && hasPeriod && undated && <p className="d-hint">{w.withoutDates}</p>}
           </div>
-        ) : (
-          <>
-            <ShopForm initial={profile ?? null} setup={false} onToast={say} onSubmit={(p) => actions.saveProfile(p)} />
-            <details className="d-dev">
-              <summary>{x.settings.dev}</summary>
-              <p className="d-hint">{x.settings.devHint}</p>
-              <div className="d-devrow">
-                <div><strong>{x.settings.voiceSpeed}</strong><p className="d-hint">{x.settings.voiceSpeedHint}</p></div>
-                <button className="btn btn-light btn-sm" onClick={() => setModal("voice")}><Icon d={I.timer} /> {x.settings.open}</button>
-              </div>
-            </details>
-          </>
-        )}
-      </section>
+        </div>
+      </main>
 
-      {modal === "voice" && (
-        <VoiceModal
-          live={live}
-          onClose={() => setModal(null)}
-          onConfirm={() => {
-            actions.addSimulatedVoice({ nameEnglish: "Poha", nameRegional: "पोहा", priceInr: 60, stockQty: 15, unit: "kg", category: "Staples" });
-            setModal(null);
-            setTab("inventory");
-            setFilter("all");
-            say(d.added);
-          }}
-        />
-      )}
+      {modal === "voice" && <VoiceModal onClose={closeModal} />}
       {modal && typeof modal === "object" && "remove" in modal && (
         <ConfirmRemove
           item={modal.remove}
-          onCancel={() => setModal(null)}
+          onCancel={closeModal}
           onConfirm={async () => {
             const removed = modal.remove;
             const ok = await guard(() => actions.deleteProduct(removed.id));
@@ -655,9 +569,10 @@ export default function Dashboard() {
         <ItemForm
           item={modal.item}
           items={items}
-          onClose={() => setModal(null)}
+          lowStockAt={prefs.lowStock}
+          onClose={closeModal}
           onSave={async (draft) => {
-            const ok = await guard(() => (modal.item ? actions.updateProduct(modal.item.id, draft) : actions.createProduct(draft)), modal.item ? d.updated : d.added);
+            const ok = await guard(() => (modal.item ? actions.updateProduct(modal.item, draft) : actions.createProduct(draft)), modal.item ? d.updated : d.added);
             if (ok) setModal(null);
           }}
         />

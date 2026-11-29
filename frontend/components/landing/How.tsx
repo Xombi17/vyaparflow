@@ -1,85 +1,55 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { ArrowDown, ArrowRight, Check, ClipboardCheck, Mic, Monitor, Sparkles } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { SITE } from "@/lib/dict/site";
-import { gsap, useGSAP, MOTION_OK } from "@/lib/gsap";
-import PhoneMock from "./PhoneMock";
+import "./How.css";
 
-const ICONS = [
-  <path key="a" d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />,
-  <path key="b" d="M4 6h16M4 12h10M4 18h7M17 15l2 2 3-4" />,
-  <path key="d" d="M5 12.5l4.5 4.5L19 7.5" />,
-  <path key="c" d="M3 6h18v10H3zM8 20h8M12 16v4" />,
-];
+const ICONS = [Mic, ClipboardCheck, Check, Monitor];
+const WAVE = [8, 16, 11, 23, 15, 32, 19, 43, 27, 52, 34, 45, 24, 38, 20, 30, 14, 23, 10, 16, 7];
+
 export default function How() {
   const { lang } = useI18n();
-  const h = SITE[lang];
-  const root = useRef<HTMLElement>(null);
+  const { how, steps, demo } = SITE[lang];
   const [active, setActive] = useState(0);
-
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-      mm.add(`${MOTION_OK} and (min-width: 900px) and (min-height: 640px)`, () => {
-        const section = root.current!;
-        const steps = [...section.querySelectorAll<HTMLElement>(".hw-step")];
-        const count = steps.length - 1;
-        section.dataset.motion = "";
-        const timeline = gsap.timeline({
-          scrollTrigger: {
-            trigger: section,
-            start: () => {
-              const styles = getComputedStyle(section);
-              return `top+=${parseFloat(styles.paddingTop)} ${styles.getPropertyValue("--public-nav-height").trim()}`;
-            },
-            end: () => `+=${window.innerHeight * 0.47 * count}`,
-            scrub: true,
-            invalidateOnRefresh: true,
-            onUpdate: ({ progress }) => setActive(Math.min(count, Math.round(progress * count))),
-          },
-        });
-        gsap.set(steps.slice(1), { autoAlpha: 0, y: 95 });
-        steps.slice(1).forEach((step, index) => {
-          timeline.to(step, { autoAlpha: 1, y: 0, duration: 1, ease: "power2.out" }, index);
-          timeline.to(steps.slice(0, index + 1), {
-            y: (previous) => -22 * (index + 1 - previous),
-            scale: (previous) => 1 - 0.035 * (index + 1 - previous),
-            duration: 1,
-            ease: "power2.out",
-          }, index);
-        });
-        return () => { delete section.dataset.motion; setActive(0); };
-      });
-      return () => mm.revert();
-    },
-    { scope: root, dependencies: [lang], revertOnUpdate: true },
-  );
+  const Icon = ICONS[active];
 
   return (
-    <section className="how card" id="how" ref={root} aria-labelledby="how-h">
-      <div className="wrap">
-        <div className="sec-head">
-          <span className="tag"><i /> {h.how.tag}</span>
-          <h2 className="h-display h-section" id="how-h">{h.how.title}</h2>
-        </div>
-        <div className="hw">
-          <div className="hw-phone" aria-hidden>
-            <PhoneMock active={active} float={false} />
-          </div>
-          <ol className="hw-rail">
-            {h.steps.map((s, i) => (
-              <li className="hw-step" key={s.t} data-on={active === i || undefined} data-done={active > i || undefined}>
-                <span className="hw-node" aria-hidden>
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{ICONS[i]}</svg>
-                </span>
-                <article className="hw-card">
-                  <h3>{s.t}</h3>
-                  <p>{s.d}</p>
-                </article>
-              </li>
-            ))}
+    <section className="how card" id="how" aria-labelledby="how-h">
+      <div className="wrap how-inner">
+        <h2 className="h-display h-section" id="how-h">{how.title}</h2>
+        <div className="how-layout">
+          <ol className="how-steps">
+            {steps.map((step, index) => {
+              const StepIcon = ICONS[index];
+              return <li key={step.t}>
+                <button type="button" className="how-step-button" aria-pressed={active === index} onClick={() => setActive(index)}>
+                  <span className="how-step-icon"><StepIcon size={20} strokeWidth={1.7} /></span>
+                  <span className="how-step-text"><strong>{step.t}</strong><span>{step.d}</span></span>
+                  <ArrowRight className="how-step-arrow" size={18} aria-hidden="true" />
+                </button>
+              </li>;
+            })}
           </ol>
+          <div className="how-scene" aria-live="polite">
+            <div className="how-scene-top"><span><Sparkles size={15} /> VyaparFlow</span><span>{String(active + 1).padStart(2, "0")} / 04</span></div>
+            <div className="how-scene-body">
+              <div className="how-scene-label"><Icon size={16} /> {steps[active].t}</div>
+              <div className="how-voice-card">
+                <div className="how-voice-heading"><span><Mic size={16} /> {demo.heard}</span><span className="how-live-dot" /></div>
+                <p>“{demo.examples[1]}”</p>
+                <div className="how-sound" aria-hidden="true">{WAVE.map((height, i) => <i key={i} style={{ height }} />)}</div>
+              </div>
+              <div className="how-flow-arrow" aria-hidden="true"><ArrowDown size={16} /></div>
+              <div className="how-record-card">
+                <div className="how-record-head"><span>{active < 2 ? demo.steps.draft : active === 2 ? demo.steps.saved : demo.steps.synced}</span><span className="how-record-check"><Check size={15} /></span></div>
+                <div className="how-record-row"><span className="how-avatar">S</span><span><small>{demo.f.party}</small><strong>Sharmaji</strong></span><span className="how-amount"><small>{demo.f.amount}</small><strong>₹200</strong></span></div>
+                <div className="how-record-footer"><span>{active < 2 ? demo.confirm : demo.savedMsg}</span><ArrowRight size={16} /></div>
+              </div>
+            </div>
+            <div className="how-scene-bottom"><span className="how-scene-dot" />{demo.shop}</div>
+          </div>
         </div>
       </div>
     </section>

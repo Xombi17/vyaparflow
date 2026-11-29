@@ -53,7 +53,7 @@ export default function Landing() {
         <Languages />
         <Faq />
       </main>
-      <Footer showCta />
+      <Footer />
     </div>
   );
 }

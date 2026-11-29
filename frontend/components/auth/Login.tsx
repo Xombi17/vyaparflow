@@ -62,16 +62,7 @@ export default function Login() {
         )}
         {err && <p role="alert" className={err === "cancelled" ? "login-note" : "login-err"}>{d.err[err]}</p>}
         <div className="login-or" aria-hidden><span>{d.or}</span></div>
-        <button
-          className="btn btn-light"
-          style={{ width: "100%" }}
-          onClick={() => {
-            auth.enterSample();
-            router.push("/dashboard");
-          }}
-        >
-          {d.demo}
-        </button>
+        <Link className="btn btn-light" href="/#demo">{d.demo}</Link>
         <p className="d-hint">{d.demoNote}</p>
         <Link href="/" className="d-hint login-back">{d.back}</Link>
       </div>

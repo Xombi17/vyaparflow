@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Menu,
@@ -12,7 +11,8 @@ import {
   Workflow,
   Globe,
   Store,
-  Tag,
+  Mic,
+  CircleHelp,
   ChevronRight,
   ArrowRight,
 } from "lucide-react";
@@ -101,42 +101,38 @@ export default function Navbar() {
   const n = SITE[lang].nav;
   const x = EXTRA[lang].nav;
   const { mode } = useAuth();
-  const pathname = usePathname();
-  const router = useRouter();
 
   const [activeSection, setActiveSection] = useState("");
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navItems = [
-    { id: "product", label: n.product, path: "/#product", isHash: true, icon: Boxes },
-    { id: "how", label: n.how, path: "/#how", isHash: true, icon: Workflow },
-    { id: "languages", label: n.languages, path: "/#languages", isHash: true, icon: Globe },
-    { id: "uses", label: n.useCases, path: "/#uses", isHash: true, icon: Store },
-    { id: "pricing", label: x.pricing, path: "/pricing", isHash: false, icon: Tag },
+    { id: "product", label: n.product, icon: Boxes },
+    { id: "demo", label: SITE[lang].footer.demo, icon: Mic },
+    { id: "how", label: n.how, icon: Workflow },
+    { id: "uses", label: n.useCases, icon: Store },
+    { id: "languages", label: n.languages, icon: Globe },
+    { id: "faq", label: SITE[lang].footer.faq, icon: CircleHelp },
   ];
 
   useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 30);
 
-      if (pathname !== "/") return;
-
       if (window.scrollY < 180) {
         setActiveSection("");
         return;
       }
 
-      const hashItems = navItems.filter((item) => item.isHash);
       const scrollPosition = window.scrollY + window.innerHeight / 3.5;
 
       let matched = "";
-      for (let i = hashItems.length - 1; i >= 0; i--) {
-        const item = hashItems[i];
+      for (let i = navItems.length - 1; i >= 0; i--) {
+        const item = navItems[i];
         const section = document.getElementById(item.id);
         if (section) {
-          const { offsetTop, offsetHeight } = section;
-          if (scrollPosition >= offsetTop && scrollPosition < offsetTop + offsetHeight) {
+          const top = section.getBoundingClientRect().top + window.scrollY;
+          if (scrollPosition >= top && scrollPosition < top + section.offsetHeight) {
             matched = item.id;
             break;
           }
@@ -148,47 +144,7 @@ export default function Navbar() {
     window.addEventListener("scroll", handleScroll, { passive: true });
     handleScroll();
     return () => window.removeEventListener("scroll", handleScroll);
-  }, [pathname]);
-
-  const scrollToSection = (id: string) => {
-    const element = document.getElementById(id);
-    if (element) {
-      const offset = 80;
-      const elementPosition = element.getBoundingClientRect().top;
-      const offsetPosition = elementPosition + window.pageYOffset - offset;
-
-      window.scrollTo({
-        top: offsetPosition,
-        behavior: "smooth",
-      });
-      setMobileMenuOpen(false);
-    }
-  };
-
-  const handleNavClick = (item: (typeof navItems)[0]) => {
-    if (item.isHash) {
-      if (pathname === "/") {
-        scrollToSection(item.id);
-      } else {
-        router.push(item.path);
-        setMobileMenuOpen(false);
-      }
-    } else {
-      router.push(item.path);
-      setMobileMenuOpen(false);
-    }
-  };
-
-  const handleLogoClick = () => {
-    if (pathname === "/") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      setActiveSection("");
-    } else {
-      router.push("/");
-    }
-  };
-
-  const currentActive = pathname === "/pricing" ? "pricing" : activeSection;
+  }, []);
 
   return (
     <>
@@ -199,32 +155,27 @@ export default function Navbar() {
         <div className="vj-nav-pill-wrapper">
           <div className="vj-nav-container">
             {/* Logo */}
-            <div
+            <a
               className="vj-nav-logo"
-              onClick={handleLogoClick}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") handleLogoClick();
-              }}
+              href="#top"
+              onClick={() => setMobileMenuOpen(false)}
               aria-label="VyaparFlow"
             >
               <Mark />
               <span className="vj-nav-brand">VyaparFlow</span>
-            </div>
+            </a>
 
             {/* Desktop Navigation with spring animated pill */}
             <nav className="vj-nav-menu" aria-label={n.main}>
               {navItems.map((item) => {
-                const isActive = currentActive === item.id;
+                const isActive = activeSection === item.id;
                 const Icon = item.icon;
                 return (
-                  <button
+                  <a
                     key={item.id}
-                    type="button"
-                    onClick={() => handleNavClick(item)}
+                    href={`#${item.id}`}
                     className={`vj-nav-item ${isActive ? "is-active" : ""}`}
-                    aria-current={isActive ? (item.isHash ? "location" : "page") : undefined}
+                    aria-current={isActive ? "location" : undefined}
                   >
                     {isActive && (
                       <motion.div
@@ -241,7 +192,7 @@ export default function Navbar() {
                       <Icon className="vj-nav-item-icon" />
                       <span>{item.label}</span>
                     </span>
-                  </button>
+                  </a>
                 );
               })}
             </nav>
@@ -276,26 +227,20 @@ export default function Navbar() {
                   <Link href="/login" className="vj-nav-ghost-btn">
                     {n.login}
                   </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (pathname === "/") {
-                        scrollToSection("demo");
-                      } else {
-                        router.push("/#demo");
-                      }
-                    }}
+                  <a
+                    href="#demo"
                     className="vj-nav-cta-btn"
                   >
                     <span>{n.demo}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  </a>
                 </>
               )}
 
               <button
                 type="button"
                 aria-label="Toggle Navigation Menu"
+                aria-expanded={mobileMenuOpen}
                 className="vj-nav-burger-btn"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               >
@@ -319,20 +264,21 @@ export default function Navbar() {
             <div className="vj-mobile-menu">
               {navItems.map((item) => {
                 const Icon = item.icon;
-                const isActive = currentActive === item.id;
+                const isActive = activeSection === item.id;
                 return (
-                  <button
+                  <a
                     key={item.id}
-                    type="button"
-                    onClick={() => handleNavClick(item)}
+                    href={`#${item.id}`}
+                    onClick={() => setMobileMenuOpen(false)}
                     className={`vj-mobile-item ${isActive ? "is-active" : ""}`}
+                    aria-current={isActive ? "location" : undefined}
                   >
                     <div className="vj-mobile-item-left">
                       <Icon className="vj-mobile-item-icon" />
                       <span>{item.label}</span>
                     </div>
                     {isActive && <ChevronRight className="vj-mobile-chevron" />}
-                  </button>
+                  </a>
                 );
               })}
 
@@ -359,21 +305,14 @@ export default function Navbar() {
                     <Link href="/login" className="vj-nav-ghost-btn" onClick={() => setMobileMenuOpen(false)}>
                       {n.login}
                     </Link>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        if (pathname === "/") {
-                          scrollToSection("demo");
-                        } else {
-                          router.push("/#demo");
-                        }
-                      }}
+                    <a
+                      href="#demo"
+                      onClick={() => setMobileMenuOpen(false)}
                       className="vj-nav-cta-btn"
                     >
                       <span>{n.demo}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    </a>
                   </div>
                 )}
               </div>

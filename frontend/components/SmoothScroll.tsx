@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Lenis from "lenis";
 import { gsap, ScrollTrigger } from "@/lib/gsap";
-import { scrollToTarget, setLenis } from "@/lib/scroll";
+import { setLenis } from "@/lib/scroll";
 
 /**
  * Inertial page scrolling, same feel as varadjoshi.dev: Lenis (duration 1.15, exponential ease-out,
@@ -27,20 +27,6 @@ export default function SmoothScroll() {
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
 
-    // In-page anchors (#features, #how, ...) glide instead of jumping.
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
-      const id = a?.getAttribute("href");
-      if (!a || !id || id === "#" || id === "#main" || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
-      const target = document.querySelector<HTMLElement>(id);
-      if (!target) return;
-      e.preventDefault();
-      // Lenis reads the same scroll padding as native anchors.
-      scrollToTarget(target);
-      history.replaceState(null, "", id);
-    };
-    document.addEventListener("click", onClick);
-
     // Re-measure when fonts or layout change height.
     // Pinned sections add spacers, so only refresh when the height really changed (avoids a refresh loop).
     let lastH = document.body.offsetHeight;
@@ -55,7 +41,6 @@ export default function SmoothScroll() {
     ro.observe(document.body);
 
     return () => {
-      document.removeEventListener("click", onClick);
       ro.disconnect();
       cancelAnimationFrame(raf);
       gsap.ticker.remove(tick);

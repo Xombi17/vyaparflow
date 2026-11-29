@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Boxes, Languages, NotebookText, Palette, Repeat, Shirt, ShoppingBasket, Store } from "lucide-react";
-import { gsap, ScrollTrigger, useGSAP, MOTION_OK } from "@/lib/gsap";
+import { useRef, useState } from "react";
+import Image from "next/image";
+import { Boxes, Languages, NotebookText, Repeat } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { SITE } from "@/lib/dict/site";
 import { EXTRA } from "@/lib/dict/extra";
-import { scrollToY } from "@/lib/scroll";
+import shopkeeper from "@/public/landing/kirana-shopkeeper.webp";
 
 const PROBLEM_ICONS = [Boxes, NotebookText, Repeat, Languages];
 const PROBLEM_ACCENTS = ["#6e2c33", "#a8681a", "#2f6b49", "#3c4f8a"];
@@ -41,86 +41,39 @@ export function Problems() {
   );
 }
 
-const USE_ICONS = [ShoppingBasket, Shirt, Palette, Store];
+const USE_ICONS = [
+  <><path d="M5 11h22l-2 14H7L5 11Z" /><path d="m9 11 4-6m10 6-4-6M9 16h14M11 20h10M13 13v10m6-10v10" /></>,
+  <><path d="M10 5 6 8l2 6 3-1v14h10V13l3 1 2-6-4-3-4 3h-4l-4-3Z" /><path d="M14 8c0 2 4 2 4 0M12 19h8M12 22h8" /></>,
+  <><path d="M10 14c0-3 2-5 6-5s6 2 6 5c0 2-2 3-2 5v2H12v-2c0-2-2-3-2-5ZM12 24h8M14 27h4" /><path d="M13 14c1-1 2-1 3 0s2 1 3 0M16 5V3M8 8 6 6m18 2 2-2" /></>,
+  <><path d="M5 13 8 6h16l3 7M6 14v12h20V14M4 13c0 2 3 3 4 1 1 2 3 2 4 0 1 2 3 2 4 0 1 2 3 2 4 0 1 2 3 2 4 0 1 2 4 1 4-1" /><path d="M10 26v-8h7v8m3-8h3v4h-3z" /></>,
+];
 
-/** A 3D ring of cards that turns as you scroll and settles on each one (pinned). Reduced motion gets a plain grid. */
 export function UseCases() {
   const { lang } = useI18n();
-  const u = SITE[lang].uses;
-  const root = useRef<HTMLElement>(null);
-  const trigger = useRef<ScrollTrigger | null>(null);
-  const [idx, setIdx] = useState(0);
-  const n = u.items.length;
-
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-      mm.add(`${MOTION_OK} and (min-width: 1100px) and (min-height: 820px)`, () => {
-        const section = root.current!;
-        section.dataset.motion = "";
-        const ring = section.querySelector<HTMLElement>(".ring")!;
-        const cards = gsap.utils.toArray<HTMLElement>(".ring-card");
-        const face = () => {
-          const rot = Number(gsap.getProperty(ring, "rotationY")) || 0;
-          cards.forEach((c, i) => {
-            const a = (((i * (360 / n) + rot) % 360) + 540) % 360 - 180; // -180..180, 0 = facing you
-            c.style.opacity = String(Math.max(0, 0.3 + 0.7 * Math.cos((a * Math.PI) / 180)));
-          });
-        };
-        face();
-        const tween = gsap.to(ring, {
-          rotationY: -(n - 1) * (360 / n), ease: "none", onUpdate: face,
-          scrollTrigger: {
-            trigger: ".ring-pin", start: "center center+=20", end: () => `+=${Math.max(window.innerHeight * 0.75, 460) * (n - 1)}`,
-            pin: true, scrub: 0.6, anticipatePin: 1, invalidateOnRefresh: true,
-            snap: { snapTo: 1 / (n - 1), duration: { min: 0.2, max: 0.55 }, ease: "power1.inOut" },
-            onUpdate: (self) => { const i = Math.round(self.progress * (n - 1)); setIdx((p) => (p === i ? p : i)); },
-          },
-        });
-        trigger.current = tween.scrollTrigger ?? null;
-        return () => { trigger.current = null; delete section.dataset.motion; cards.forEach((c) => (c.style.opacity = "")); };
-      });
-      return () => mm.revert();
-    },
-    { scope: root, dependencies: [lang] },
-  );
-
-  const go = (i: number) => {
-    const st = trigger.current;
-    if (!st) return;
-    scrollToY(st.start + (i / (n - 1)) * (st.end - st.start));
-  };
+  const { uses } = SITE[lang];
 
   return (
-    <section className="uses card on-dark" id="uses" aria-labelledby="uses-h" ref={root}>
-      <div className="wrap">
+    <section className="uses card on-dark" id="uses" aria-labelledby="uses-h">
+      <div className="wrap uses-layout">
         <div className="sec-head">
-          <span className="tag"><i /> {u.tag}</span>
-          <h2 className="h-display h-section" id="uses-h">{u.title}</h2>
+          <h2 className="h-display h-section" id="uses-h">{uses.title}</h2>
         </div>
-        <div className="ring-pin">
-          <div className="ring-scene">
-            <div className="ring-shift">
-              <ul className="ring">
-                {u.items.map((it, i) => {
-                  const Icon = USE_ICONS[i % USE_ICONS.length];
-                  return (
-                    <li className="ring-card" key={it.t} style={{ "--i": i } as React.CSSProperties}>
-                      <span className="ring-ico" aria-hidden><Icon size={26} strokeWidth={1.7} /></span>
-                      <h3>{it.t}</h3>
-                      <p>{it.d}</p>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </div>
-          <div className="ring-dots">
-            {u.items.map((it, i) => (
-              <button key={it.t} aria-label={it.t} aria-current={idx === i} onClick={() => go(i)} />
-            ))}
-          </div>
+        <div className="uses-photo">
+          <Image src={shopkeeper} alt="" fill sizes="(max-width: 760px) calc(100vw - 32px), (max-width: 1180px) 41vw, 460px" />
         </div>
+        <ul className="use-grid">
+          {uses.items.map((item, index) => {
+            return (
+              <li className="use-card" key={item.t}>
+                <span className="use-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{USE_ICONS[index]}</svg></span>
+                <div>
+                  <h3>{item.t}</h3>
+                  <p>{item.d}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </section>
   );
@@ -174,24 +127,36 @@ export function Status() {
   );
 }
 
+const FAQ_MOTION_LABELS = {
+  en: ["Pause scrolling", "Resume scrolling"], hi: ["स्क्रॉल रोकें", "स्क्रॉल फिर शुरू करें"],
+  hinglish: ["Scrolling rokein", "Scrolling chalu karein"], mr: ["स्क्रोल थांबवा", "स्क्रोल पुन्हा सुरू करा"],
+  ta: ["நகர்வை நிறுத்து", "நகர்வைத் தொடரு"],
+};
+
 export function Faq() {
   const { lang } = useI18n();
   const f = SITE[lang].faq;
+  const [paused, setPaused] = useState(false);
   return (
     <section className="faq card card-cream" id="faq" aria-labelledby="faq-h">
       <div className="wrap">
-        <div className="sec-head">
-          <span className="tag"><i /> {f.tag}</span>
-          <h2 className="h-display h-section" id="faq-h">{f.title}</h2>
-        </div>
-        <div className="fq-list">
-          {f.items.map((it) => (
-            <details key={it.q}>
-              <summary>{it.q}</summary>
-              <p>{it.a}</p>
-            </details>
+        <div className="sec-head"><h2 className="h-display h-section" id="faq-h">{f.title}</h2></div>
+        <div className="faq-scroller" data-paused={paused || undefined}>
+          {[f.items.slice(0, 3), f.items.slice(3)].map((row, index) => (
+            <div className="faq-scroll-window" key={index} tabIndex={0}>
+              <div className="faq-scroll-track">
+                {[false, true].map((duplicate) => (
+                  <div className="faq-scroll-group" aria-hidden={duplicate || undefined} key={String(duplicate)}>
+                    {row.map((item) => <article className="faq-scroll-card" key={item.q}><h3>{item.q}</h3><p>{item.a}</p></article>)}
+                  </div>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
+        <button className="faq-motion-toggle" type="button" onClick={() => setPaused(!paused)} aria-pressed={paused}>
+          <span aria-hidden="true">{paused ? "▶" : "Ⅱ"}</span> {FAQ_MOTION_LABELS[lang][paused ? 1 : 0]}
+        </button>
       </div>
     </section>
   );

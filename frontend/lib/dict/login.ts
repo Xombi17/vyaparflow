@@ -14,7 +14,7 @@ const en = {
   or: "or",
   demo: "Explore the demo shop, no account needed",
   demoNote: "The demo uses a fictional shop and stays in your browser.",
-  notConfigured: "Sign-in isn't set up in this build yet, so only the demo shop is available.",
+  notConfigured: "Google sign-in is unavailable in this build.",
   back: "Back to home",
   err: {
     cancelled: "Sign-in was cancelled. You can try again whenever you're ready.",
@@ -39,7 +39,7 @@ const hi: LoginDict = {
   or: "या",
   demo: "डेमो दुकान देखें, अकाउंट नहीं चाहिए",
   demoNote: "डेमो काल्पनिक दुकान पर चलता है और आपके ब्राउज़र में ही रहता है।",
-  notConfigured: "इस बिल्ड में साइन-इन अभी चालू नहीं है, इसलिए सिर्फ़ डेमो दुकान उपलब्ध है।",
+  notConfigured: "इस बिल्ड में Google साइन-इन उपलब्ध नहीं है।",
   back: "होम पर वापस",
   err: {
     cancelled: "साइन-इन रद्द हुआ। जब चाहें दोबारा कोशिश करें।",
@@ -63,7 +63,7 @@ const hinglish: LoginDict = {
   or: "ya",
   demo: "Demo dukaan dekho, account nahi chahiye",
   demoNote: "Demo kaalpanik dukaan par chalta hai aur aapke browser mein hi rehta hai.",
-  notConfigured: "Is build mein sign-in abhi chalu nahi hai, isliye sirf demo dukaan available hai.",
+  notConfigured: "Is build mein Google sign-in available nahi hai.",
   back: "Home par wapas",
   err: {
     cancelled: "Sign-in cancel hua. Jab chaho dobara try karo.",
@@ -87,7 +87,7 @@ const mr: LoginDict = {
   or: "किंवा",
   demo: "डेमो दुकान पाहा, खाते नको",
   demoNote: "डेमो काल्पनिक दुकानावर चालतो आणि तुमच्या ब्राउझरमध्येच राहतो.",
-  notConfigured: "या बिल्डमध्ये साइन-इन अजून सुरू नाही, म्हणून फक्त डेमो दुकान उपलब्ध आहे.",
+  notConfigured: "या बिल्डमध्ये Google साइन-इन उपलब्ध नाही.",
   back: "मुख्यपृष्ठावर परत",
   err: {
     cancelled: "साइन-इन रद्द झाले. तयार असाल तेव्हा पुन्हा प्रयत्न करा.",
@@ -111,7 +111,7 @@ const ta: LoginDict = {
   or: "அல்லது",
   demo: "டெமோ கடையைப் பாருங்கள், கணக்கு தேவையில்லை",
   demoNote: "டெமோ கற்பனைக் கடையில் இயங்கி, உங்கள் உலாவியிலேயே இருக்கும்.",
-  notConfigured: "இந்த உருவாக்கத்தில் உள்நுழைவு இன்னும் அமைக்கப்படவில்லை, எனவே டெமோ கடை மட்டுமே உள்ளது.",
+  notConfigured: "இந்தப் பதிப்பில் Google உள்நுழைவு கிடைக்கவில்லை.",
   back: "முகப்புக்குத் திரும்பு",
   err: {
     cancelled: "உள்நுழைவு ரத்து செய்யப்பட்டது. தயாரானதும் மீண்டும் முயலுங்கள்.",

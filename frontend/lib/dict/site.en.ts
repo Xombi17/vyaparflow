@@ -17,7 +17,6 @@ const en = {
     status: "Today: voice-drafted items on Android and a live catalog on the web. Billing, GST filing and ONDC are on the roadmap.",
   },
   demo: {
-    tag: "Interactive demo",
     title: "Experience voice billing\nin your language",
     sub: "Try a command on a fictional kirana store. Nothing is saved until you confirm.",
     sim: "Interactive simulation. Commands are matched by simple rules in your browser, not by an AI model, and nothing is sent to a server.",
@@ -75,7 +74,7 @@ const en = {
     labels: { item: "Item", price: "Price", stock: "Stock", customer: "Customer", before: "Before", added: "Added", after: "After", synced: "Synced", saving: "Saving…", offline: "Offline" },
     try: "Try it in the demo",
   },
-  how: { tag: "How it works", title: "From a sentence to a saved entry" },
+  how: { title: "From a sentence to a saved entry" },
   steps: [
     { t: "Speak", d: "Tap the mic and say it like you would tell a helper. Use Hindi, Marathi, Tamil, English or a mix." },
     { t: "Check the draft", d: "See the item, price and amount as text. Fix anything before it is saved." },
@@ -83,7 +82,6 @@ const en = {
     { t: "See it everywhere", d: "Confirmed items appear on your laptop dashboard, with a clear sync status." },
   ],
   uses: {
-    tag: "Who it's for",
     title: "Built around how small shops actually work",
     items: [
       { t: "Kirana and grocery", d: "Staples sold by the kilo and litre, packets, dozens and quick udhaar for regulars." },
@@ -92,7 +90,7 @@ const en = {
       { t: "General retail", d: "Any counter that needs a simple catalog, stock levels and customer accounts." },
     ],
   },
-  langs: { tag: "Languages", title: "Speak the way you already do", sub: "The site, the dashboard and the demo commands switch with you. Voice commands are understood in all five.", note: "Interface language and speech language can differ. The phone app uses the language set in your shop profile." },
+  langs: { title: "Speak the way you already do", sub: "The site, the dashboard and the demo commands switch with you. Voice commands are understood in all five.", note: "Interface language and speech language can differ. The phone app uses the language set in your shop profile." },
   status: {
     tag: "Honest status",
     title: "What works today, and what doesn't yet",
@@ -104,7 +102,6 @@ const en = {
     ],
   },
   faq: {
-    tag: "Questions",
     title: "Security, control and what to expect",
     items: [
       { q: "Does anything save without my confirmation?", a: "No. Every voice command becomes a draft first. Your stock, prices and khaata change only after you confirm." },

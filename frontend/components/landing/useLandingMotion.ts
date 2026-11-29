@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { gsap, MOTION_OK, useGSAP } from "@/lib/gsap";
+import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "@/lib/gsap";
 
 const entrance = {
   duration: 0.65,
@@ -20,13 +20,22 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
       if (hero.getBoundingClientRect().bottom > window.innerHeight * 0.35) {
         gsap.timeline({ defaults: entrance })
           .from(find(".nav-inner > *"), { y: -9, duration: 0.5 }, 0)
-          .from(find(".hero-circuit .tr, .hero-circuit .nd"), { y: 0, opacity: 0, stagger: 0.025, clearProps: "opacity" }, 0.18)
-          .fromTo(find(".hero-circuit .glow"),
-            { attr: { "stroke-dashoffset": 100 }, opacity: 0.95 },
-            { attr: { "stroke-dashoffset": -1050 }, opacity: 0, duration: 2.2, stagger: 0.16, ease: "power1.inOut", clearProps: "opacity" },
-            0.28,
-          );
+          .from(find(".hero-circuit .tr, .hero-circuit .nd"), { y: 0, opacity: 0, stagger: 0.025, clearProps: "opacity" }, 0.18);
       }
+
+      // One full dash and gap makes the start and end of the loop identical.
+      const pulseOffset = (distance: number) => (index: number, path: SVGPathElement) => {
+        const phase = index * 300 + distance;
+        return path.closest("[data-mirrored]") ? phase - 1000 : 185 - phase;
+      };
+
+      gsap.timeline({
+        repeat: -1,
+        scrollTrigger: { trigger: hero, start: "top bottom", end: "bottom top", toggleActions: "play pause resume pause" },
+      }).fromTo(find(".hero-circuit .glow"),
+        { attr: { "stroke-dashoffset": pulseOffset(0) }, opacity: 0.82 },
+        { attr: { "stroke-dashoffset": pulseOffset(1200) }, duration: 3.2, ease: "none" },
+      );
 
       const entrances = new Map<Element, () => void>();
       const observer = new IntersectionObserver((entries) => {
@@ -104,37 +113,48 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
         if (status) timeline.fromTo(status, { opacity: 0, y: 6 }, { opacity: 1, y: 0, ease: "none" });
       }
 
-      reveal(find(".dm-stage > *"));
+      const demo = find("#demo")[0];
+      if (demo) {
+        gsap.from(find(".dm-console, .dm-view"), {
+          ...entrance,
+          y: 26,
+          opacity: 0.25,
+          scale: 0.975,
+          immediateRender: false,
+          scrollTrigger: {
+            trigger: find(".dm-stage")[0],
+            start: "top 86%",
+            once: true,
+            onEnter: () => demo.classList.add("motion-entered"),
+          },
+        });
+      }
+      find(".use-card").forEach((card) => {
+        observe(card, () => { gsap.from(card, { ...entrance, y: 30, opacity: 0, duration: 0.85 }); });
+      });
       reveal(find(".dm-foot > *"));
-      reveal(find(".hw-phone, .hw-rail"));
-      reveal(find(".ring-scene, .ring-dots"), find(".ring-scene")[0]);
-      const uses = find(".uses")[0];
-      if (uses) observe(uses, () => { uses.classList.add("motion-entered"); });
+      reveal(find(".hw-stage"));
       reveal(find(".lg > *"));
       reveal(find(".sx-tabs, .sx-panel"));
       reveal(find(".footer-pitch > *, .footer-actions"));
       reveal(find(".ft-brand, .ft-group"));
       reveal(find(".ft-bot > *"));
 
-      find(".fc-card").forEach((card) => reveal([card]));
+      find(".fc-card").forEach((card) => {
+        gsap.fromTo(card, { opacity: 0, y: 22, scale: 0.985 }, {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          ease: "none",
+          scrollTrigger: { trigger: card, start: "top 88%", end: "top 58%", scrub: true },
+        });
+      });
       find(".pb-slips > li").forEach((card) => {
         observe(card, () => {
           card.classList.add("motion-entered");
           gsap.from(card, entrance);
         });
       });
-      find(".fq-list > details").forEach((card) => reveal([card]));
-
-      const wave = find(".footer-wave path")[0];
-      if (wave) {
-        observe(find(".footer-cta")[0], () => {
-          gsap.fromTo(wave, { attr: { "stroke-dasharray": 100, "stroke-dashoffset": 100 } }, {
-            attr: { "stroke-dashoffset": 0 },
-            duration: 1.25,
-            ease: "power2.out",
-          });
-        });
-      }
 
       return () => {
         observer.disconnect();
@@ -147,7 +167,7 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
       if (!about) return;
       about.dataset.motion = "";
       gsap.to(find(".launch-word"), {
-        color: "#fff9eb",
+        color: "#fffdf7",
         stagger: 0.045,
         ease: "none",
         scrollTrigger: {
@@ -158,6 +178,8 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
           invalidateOnRefresh: true,
         },
       });
+      // The About scroll space shifts the triggers below it.
+      ScrollTrigger.refresh();
       return () => about.removeAttribute("data-motion");
     });
     return () => media.revert();

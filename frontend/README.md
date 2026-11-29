@@ -12,7 +12,7 @@ npm run build    # production build
 npm run lint     # type check
 ```
 
-Without Firebase values the site runs on a labeled fictional sample shop (`/dashboard?demo=1`). To use real sign-in and live data, copy `.env.example` to `.env.local` and fill in the shared web config from Varad. Never commit `.env*` files.
+The dashboard requires Google sign-in and reads the signed-in shop’s products, ledger, and orders from the shared named Firestore database. Copy `.env.example` to `.env.local` and use the shared web config from Varad. The landing page has a standalone voice demo at `/#demo`. Never commit `.env*` files.
 
 ## Layout
 

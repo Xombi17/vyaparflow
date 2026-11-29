@@ -8,6 +8,10 @@ export type LedgerRow = {
   description?: string;
   amountInr: number;
   settled: boolean;
+  gstAmountInr?: number;
+  hsnCode?: string;
+  invoiceNumber?: string;
+  paymentMode?: string;
   createdAtMs?: number;
 };
 
@@ -41,4 +45,39 @@ export function matchParty(name: string, parties: string[]): string | undefined 
   const n = norm(name);
   if (!n) return undefined;
   return parties.find((p) => norm(p) === n);
+}
+
+export const PAYMENT_METHODS = ["CASH", "UPI", "BANK"] as const;
+export type KhaataPayment = (typeof PAYMENT_METHODS)[number];
+export type CreditChange =
+  | { kind: "edit"; partyName: string; description: string; amountInr: number }
+  | { kind: "paid"; paymentMode: KhaataPayment }
+  | { kind: "delete" };
+
+export const isCredit = (row: Pick<LedgerRow, "entryType">) =>
+  row.entryType === "UDHAAR_GIVEN" || row.entryType === "UDHAAR_RECEIVED";
+
+export function creditWrite(expected: LedgerRow, current: LedgerRow | undefined, change: CreditChange) {
+  if (!current || !isCredit(current) || (["entryType", "partyName", "description", "amountInr", "settled", "paymentMode"] as const)
+    .some((key) => current[key] !== expected[key])) throw new Error("credit-changed");
+
+  if (change.kind === "delete") return null;
+  if (change.kind === "paid") {
+    if (current.settled || !PAYMENT_METHODS.includes(change.paymentMode)) throw new Error("credit-changed");
+    return { settled: true, paymentMode: change.paymentMode };
+  }
+
+  const partyName = change.partyName.trim();
+  const description = change.description.trim();
+  if (!partyName || partyName.length > 80 || !description || description.length > 240) throw new Error("credit-invalid");
+  // Paid entries retain the amount already recorded as received.
+  if (current.settled) {
+    if (change.amountInr !== current.amountInr) throw new Error("credit-changed");
+    return { partyName, description };
+  }
+  const amountInr = change.amountInr;
+  if (!Number.isFinite(amountInr) || amountInr <= 0 || amountInr > 100_000_000 || round2(amountInr) !== amountInr) {
+    throw new Error("credit-invalid");
+  }
+  return { partyName, description, amountInr };
 }

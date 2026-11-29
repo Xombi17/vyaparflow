@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { collection, deleteDoc, deleteField, doc, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { useAuth } from "./auth";
 import { api, type Locale, type ProfileInput } from "./api";
 import { getFirebase } from "./firebase";
 import { DEFAULT_LOW_STOCK_AT } from "./inventory";
-import type { LedgerRow } from "./khaata";
-import { SAMPLE_LEDGER, SAMPLE_PRODUCTS, SAMPLE_PROFILE } from "./sample";
+import { creditWrite, type CreditChange, type LedgerRow } from "./khaata";
+import type { ShopDetails } from "./shop-settings";
+import type { ShopOrder } from "./dashboard";
 
 export type Product = {
   id: string;
@@ -17,6 +18,9 @@ export type Product = {
   stockQty: number;
   unit: string;
   category: string;
+  skuCode?: string;
+  hsnCode?: string;
+  gstRatePercent?: number;
   /** Localised or colloquial names used by search and the voice demo (sample data only; not stored in Firestore). */
   aliases?: string[];
   /** Per-product low-stock threshold (Android Product.lowStockThreshold). Defaults to 5. */
@@ -24,13 +28,21 @@ export type Product = {
   /** Only the sample shop knows where a row came from; Firestore products do not carry this. */
   source?: "voice" | "web" | "sample";
 };
-export type Profile = { shopName: string; ownerName: string; city: string; preferredDialect: Locale; onboardingCompleted: boolean };
+export type Profile = ShopDetails & { onboardingCompleted: boolean };
 export type ProductDraft = Pick<Product, "nameEnglish" | "nameRegional" | "priceInr" | "stockQty" | "unit" | "category"> & { lowStockThreshold?: number };
 
 /** loading: first server snapshot not yet received · synced · pending: local writes awaiting server · stale: cached data while offline · error */
-export type SyncStatus = "loading" | "synced" | "pending" | "stale" | "offline" | "error" | "sample";
+export type SyncStatus = "loading" | "synced" | "pending" | "stale" | "offline" | "error";
 
-export const CATALOG_LIMIT = 50;
+type Feed = "profile" | "products" | "ledger" | "orders";
+type FeedState = "waiting" | "cache" | "server" | "error";
+const initialFeeds: Record<Feed, FeedState> = { profile: "waiting", products: "waiting", ledger: "waiting", orders: "waiting" };
+const newestFirst = (a: { createdAtMs?: number }, b: { createdAtMs?: number }) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
+
+function millis(value: unknown) {
+  const timestamp = value as { toMillis?: () => number } | undefined;
+  return typeof timestamp?.toMillis === "function" ? timestamp.toMillis() : undefined;
+}
 export const LOW_STOCK_AT = DEFAULT_LOW_STOCK_AT;
 
 /** Firestore rejects `undefined` field values; drop them before writing. */
@@ -38,19 +50,27 @@ const clean = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.
 const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
 
-/**
- * One source of truth for the dashboard. Signed in: Firestore snapshot listeners on the owner's profile and a bounded
- * catalog query. Sample: local fictional fixtures. State is cleared whenever the account changes or signs out.
- */
+function readLedger(id: string, d: Record<string, unknown>): LedgerRow {
+  const gst = num(d.gstAmountInr, NaN);
+  return {
+    id, entryType: str(d.entryType), partyName: str(d.partyName),
+    description: str(d.description), amountInr: num(d.amountInr), settled: d.settled === true,
+    gstAmountInr: Number.isFinite(gst) ? gst : undefined, hsnCode: str(d.hsnCode),
+    invoiceNumber: str(d.invoiceNumber), paymentMode: str(d.paymentMode), createdAtMs: millis(d.createdAt),
+  };
+}
+
+/** Dashboard owns one instance per signed-in account. */
 export function useMerchant() {
   const { mode, user } = useAuth();
   const uid = mode === "user" ? user?.uid ?? null : null;
 
-  const [profile, setProfile] = useState<Profile | null | undefined>(undefined); // undefined = not yet received
+  const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [items, setItems] = useState<Product[]>([]);
-  const [meta, setMeta] = useState({ profileServer: false, productsServer: false, pending: false, error: false });
-  const sample = useRef({ profile: SAMPLE_PROFILE, items: SAMPLE_PRODUCTS, ledger: SAMPLE_LEDGER });
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
+  const [orders, setOrders] = useState<ShopOrder[]>([]);
+  const [feeds, setFeeds] = useState(initialFeeds);
+  const [pending, setPending] = useState<Partial<Record<Feed, boolean>>>({});
   const [online, setOnline] = useState(true);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
 
@@ -64,111 +84,116 @@ export function useMerchant() {
   }, []);
 
   useEffect(() => {
-    // Account switch or sign-out: drop everything from the previous merchant before subscribing.
-    setItems([]);
-    setLedger([]);
-    setLastSyncedAt(null);
-    setProfile(undefined);
-    setMeta({ profileServer: false, productsServer: false, pending: false, error: false });
-
-    if (mode === "sample") {
-      setProfile(sample.current.profile);
-      setItems(sample.current.items);
-      setLedger(sample.current.ledger);
-      return;
-    }
     if (!uid) return;
 
     const { db } = getFirebase();
-    const unsubProfile = onSnapshot(
-      doc(db, "users", uid),
-      { includeMetadataChanges: true },
-      (snap) => {
-        const d = snap.data();
-        setProfile(
-          snap.exists() && d
-            ? {
-                shopName: str(d.shopName),
-                ownerName: str(d.ownerName),
-                city: str(d.city),
-                preferredDialect: (str(d.preferredDialect, "hi-IN") as Locale),
-                onboardingCompleted: d.onboardingCompleted === true,
-              }
-            : null,
-        );
-        setMeta((m) => ({ ...m, profileServer: !snap.metadata.fromCache }));
-      },
-      () => setMeta((m) => ({ ...m, error: true })),
-    );
-    const unsubProducts = onSnapshot(
-      query(collection(db, "users", uid, "products"), orderBy("createdAt", "desc"), limit(CATALOG_LIMIT)),
-      { includeMetadataChanges: true },
-      (snap) => {
-        setItems(
-          snap.docs.map((s) => {
-            const d = s.data();
-            return {
-              id: s.id,
-              nameEnglish: str(d.nameEnglish),
-              nameRegional: str(d.nameRegional),
-              priceInr: num(d.priceInr),
-              stockQty: num(d.stockQty),
-              unit: str(d.unit, "piece"),
-              category: str(d.category, "General"),
-              lowStockThreshold: typeof d.lowStockThreshold === "number" ? d.lowStockThreshold : undefined,
-            };
-          }),
-        );
-        setMeta((m) => ({ ...m, productsServer: !snap.metadata.fromCache, pending: snap.metadata.hasPendingWrites }));
-        if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) setLastSyncedAt(Date.now());
-      },
-      () => setMeta((m) => ({ ...m, error: true })),
-    );
-    // Read-only khaata feed. Entries are created on the phone; the web never writes the ledger.
-    const unsubLedger = onSnapshot(
-      query(collection(db, "users", uid, "ledger"), orderBy("createdAt", "desc"), limit(200)),
-      (snap) =>
-        setLedger(
-          snap.docs.map((s) => {
-            const d = s.data();
-            const ts = d.createdAt as { toMillis?: () => number } | undefined;
-            return { id: s.id, entryType: str(d.entryType), partyName: str(d.partyName), description: str(d.description), amountInr: num(d.amountInr), settled: d.settled === true, createdAtMs: ts?.toMillis?.() };
-          }),
-        ),
-      () => setMeta((m) => ({ ...m, error: true })),
-    );
-    return () => {
-      unsubProfile();
-      unsubProducts();
-      unsubLedger();
+    const options = { includeMetadataChanges: true } as const;
+    const synced = (feed: Feed, metadata: { fromCache: boolean; hasPendingWrites?: boolean }, hasData: boolean) => {
+      const { fromCache, hasPendingWrites = false } = metadata;
+      setPending((previous) => previous[feed] === hasPendingWrites ? previous : { ...previous, [feed]: hasPendingWrites });
+      setFeeds((previous) => ({
+        ...previous,
+        [feed]: !fromCache ? "server" : hasData || previous[feed] !== "waiting" ? "cache" : "waiting",
+      }));
+      if (!fromCache && !hasPendingWrites) setLastSyncedAt(Date.now());
     };
-  }, [mode, uid]);
+    const failed = (feed: Feed) => () => setFeeds((previous) => ({ ...previous, [feed]: "error" }));
+    const unsubProfile = onSnapshot(doc(db, "users", uid), options, (snap) => {
+      const d = snap.data();
+      if (d || !snap.metadata.fromCache) {
+        setProfile(d ? {
+          shopName: str(d.shopName),
+          ownerName: str(d.ownerName),
+          city: str(d.city), businessCategory: str(d.businessCategory),
+          gstin: str(d.gstin), udyamNumber: str(d.udyamNumber), upiId: str(d.upiId),
+          preferredDialect: str(d.preferredDialect, "hi-IN") as Locale,
+          onboardingCompleted: d.onboardingCompleted === true,
+        } : null);
+      }
+      synced("profile", snap.metadata, snap.exists());
+    }, failed("profile"));
 
-  const status: SyncStatus = useMemo(() => {
-    if (mode === "sample") return "sample";
-    if (meta.error) return "error";
-    if (!online) return "offline";
-    if (!meta.productsServer && profile === undefined) return "loading";
-    if (!meta.productsServer || !meta.profileServer) return "stale";
-    return meta.pending ? "pending" : "synced";
-  }, [mode, meta, profile, online]);
+    const unsubProducts = onSnapshot(collection(db, "users", uid, "products"), options, (snap) => {
+      setItems(snap.docs.map((row) => {
+        const d = row.data();
+        return {
+          id: row.id,
+          nameEnglish: str(d.nameEnglish), nameRegional: str(d.nameRegional),
+          priceInr: num(d.priceInr), stockQty: num(d.stockQty),
+          unit: str(d.unit, "piece"), category: str(d.category, "General"),
+          skuCode: str(d.skuCode), hsnCode: str(d.hsnCode),
+          gstRatePercent: num(d.gstRatePercent, NaN),
+          lowStockThreshold: Number.isInteger(d.lowStockThreshold) ? d.lowStockThreshold : undefined,
+        };
+      }));
+      synced("products", snap.metadata, snap.docs.length > 0);
+    }, failed("products"));
+
+    const unsubLedger = onSnapshot(collection(db, "users", uid, "ledger"), options, (snap) => {
+      setLedger(snap.docs.map((row) => readLedger(row.id, row.data({ serverTimestamps: "estimate" }))).sort(newestFirst));
+      synced("ledger", snap.metadata, snap.docs.length > 0);
+    }, failed("ledger"));
+
+    const unsubOrders = onSnapshot(collection(db, "users", uid, "orders"), options, (snap) => {
+      setOrders(snap.docs.map((row): ShopOrder => {
+        const d = row.data({ serverTimestamps: "estimate" });
+        return {
+          id: row.id, orderNumber: str(d.orderNumber), buyerName: str(d.buyerName), buyerCity: str(d.buyerCity),
+          productName: str(d.productName), channel: str(d.channel), quantity: num(d.quantity),
+          totalAmountInr: num(d.totalAmountInr), paymentMode: str(d.paymentMode), status: str(d.status),
+          courierPartner: str(d.courierPartner), pickupSlot: str(d.pickupSlot), trackingId: str(d.trackingId),
+          createdAtMs: millis(d.createdAt),
+        };
+      }).sort(newestFirst));
+      synced("orders", snap.metadata, snap.docs.length > 0);
+    }, failed("orders"));
+
+    return () => { unsubProfile(); unsubProducts(); unsubLedger(); unsubOrders(); };
+  }, [uid]);
+
+  const states = Object.values(feeds);
+  const status: SyncStatus = states.includes("error") ? "error"
+    : !online ? "offline"
+    : states.includes("waiting") ? "loading"
+    : states.includes("cache") ? "stale"
+    : Object.values(pending).some(Boolean) ? "pending" : "synced";
 
   const productRef = useCallback((id: string) => doc(getFirebase().db, "users", uid!, "products", id), [uid]);
 
   const actions = useMemo(
     () => ({
-      async setStock(id: string, qty: number) {
-        const q = Math.max(0, Math.min(1_000_000, Math.round(qty)));
-        if (mode === "sample") return setItems((xs) => xs.map((x) => (x.id === id ? { ...x, stockQty: q, source: "web" } : x)));
-        // Rules allow a stock-only update: affected keys are stockQty + updatedAt.
-        await updateDoc(productRef(id), { stockQty: q, updatedAt: serverTimestamp() });
+      async adjustStock(id: string, delta: 1 | -1) {
+        const ref = productRef(id);
+        await runTransaction(getFirebase().db, async (tx) => {
+          const current = (await tx.get(ref)).data();
+          if (!current) throw new Error("product-missing");
+          const qty = Math.max(0, Math.min(1_000_000, Math.round(num(current.stockQty) + delta)));
+          if (qty !== current.stockQty) tx.update(ref, { stockQty: qty, updatedAt: serverTimestamp() });
+        });
       },
-      async updateProduct(id: string, d: ProductDraft) {
-        if (mode === "sample") return setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...d, source: "web" } : x)));
-        await updateDoc(productRef(id), { ...clean(d), nameRegional: d.nameRegional || d.nameEnglish, updatedAt: serverTimestamp() });
+      async changeCredit(row: LedgerRow, change: CreditChange) {
+        if (!uid) throw new Error("sign-in-required");
+        const { db } = getFirebase();
+        const ref = doc(db, "users", uid, "ledger", row.id);
+        await runTransaction(db, async (tx) => {
+          const data = (await tx.get(ref)).data();
+          const patch = creditWrite(row, data ? readLedger(row.id, data) : undefined, change);
+          if (patch) tx.update(ref, { ...patch, updatedAt: serverTimestamp() });
+          else tx.delete(ref);
+        });
+      },
+      async updateShop(patch: Partial<ShopDetails>) {
+        if (!uid) throw new Error("sign-in-required");
+        await updateDoc(doc(getFirebase().db, "users", uid), { ...patch, updatedAt: serverTimestamp() });
+      },
+      async updateProduct(item: Product, d: ProductDraft) {
+        const desired = { ...d, nameRegional: d.nameRegional || d.nameEnglish };
+        const patch = Object.fromEntries(Object.entries(desired)
+          .filter(([key, value]) => item[key as keyof ProductDraft] !== value)
+          .map(([key, value]) => [key, value ?? deleteField()]));
+        if (Object.keys(patch).length) await updateDoc(productRef(item.id), { ...patch, updatedAt: serverTimestamp() });
       },
       async createProduct(d: ProductDraft) {
-        if (mode === "sample") return setItems((xs) => [{ id: "n" + Date.now(), ...d, source: "web" }, ...xs]);
         // Client-generated id keeps a retried write idempotent (no duplicate row). Defaults satisfy the Android-compatible rules.
         const ref = doc(collection(getFirebase().db, "users", uid!, "products"));
         await setDoc(ref, {
@@ -187,23 +212,16 @@ export function useMerchant() {
           updatedAt: serverTimestamp(),
         });
       },
-      /** Sample-only: the simulated phone capture. Live mode never invents rows. */
-      addSimulatedVoice(d: ProductDraft) {
-        if (mode !== "sample") return;
-        setItems((xs) => [{ id: "v" + Date.now(), ...d, source: "voice" }, ...xs]);
-      },
       async deleteProduct(id: string) {
-        if (mode === "sample") return setItems((xs) => xs.filter((x) => x.id !== id));
         await deleteDoc(productRef(id));
       },
       async saveProfile(p: ProfileInput) {
-        if (mode === "sample") return setProfile((old) => ({ ...(old ?? SAMPLE_PROFILE), ...p, onboardingCompleted: true }));
         // FastAPI owns the web profile write (users/{uid}); the snapshot listener then delivers the result.
         await api.putProfile(p);
       },
     }),
-    [mode, uid, productRef],
+    [uid, productRef],
   );
 
-  return { mode, user, status, profile, items, ledger, lastSyncedAt, actions, live: mode === "user" };
+  return { status, profile, items, ledger, orders, feeds, lastSyncedAt, actions };
 }

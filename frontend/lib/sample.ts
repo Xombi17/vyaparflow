@@ -1,15 +1,6 @@
-// One fictional kirana store, used by the landing-page demo, the hero phone and the sample dashboard so the
-// marketing story and the product match. Every name and number here is invented. Never present it as real data.
-import type { Product, Profile } from "./merchant";
+// Fictional records for the landing-page demo.
+import type { Product } from "./merchant";
 import type { LedgerRow } from "./khaata";
-
-export const SAMPLE_PROFILE: Profile = {
-  shopName: "Sharma General Store (Sample)",
-  ownerName: "Rakesh Sharma",
-  city: "Pune, Maharashtra",
-  preferredDialect: "hi-IN",
-  onboardingCompleted: true,
-};
 
 export const SAMPLE_PRODUCTS: Product[] = [
   { id: "s1", nameEnglish: "Sugar", nameRegional: "चीनी", aliases: ["cheeni", "chini", "shakkar", "साखर", "சர்க்கரை"], priceInr: 45, stockQty: 38, unit: "kg", category: "Staples", source: "sample" },
