@@ -4,8 +4,7 @@
 .idea/
 *.iml
 
-.env
-.env.*
+.env*
 !.env.example
 local.properties
 google-services.json
@@ -31,7 +30,6 @@ coverage/
 __pycache__/
 .pytest_cache/
 .vercel
-.env*
 
 # Vercel
 .vercel
