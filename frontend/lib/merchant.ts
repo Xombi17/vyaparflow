@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { collection, deleteDoc, doc, increment, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { useAuth } from "./auth";
 import { api, type Locale, type ProfileInput } from "./api";
 import { getFirebase } from "./firebase";
@@ -96,7 +96,7 @@ export function useMerchant() {
               }
             : null,
         );
-        setMeta((m) => ({ ...m, profileServer: !snap.metadata.fromCache, pending: m.pending, error: false }));
+        setMeta((m) => ({ ...m, profileServer: !snap.metadata.fromCache }));
       },
       () => setMeta((m) => ({ ...m, error: true })),
     );
@@ -119,7 +119,7 @@ export function useMerchant() {
             };
           }),
         );
-        setMeta((m) => ({ ...m, productsServer: !snap.metadata.fromCache, pending: snap.metadata.hasPendingWrites, error: false }));
+        setMeta((m) => ({ ...m, productsServer: !snap.metadata.fromCache, pending: snap.metadata.hasPendingWrites }));
         if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) setLastSyncedAt(Date.now());
       },
       () => setMeta((m) => ({ ...m, error: true })),
@@ -163,16 +163,6 @@ export function useMerchant() {
         // Rules allow a stock-only update: affected keys are stockQty + updatedAt.
         await updateDoc(productRef(id), { stockQty: q, updatedAt: serverTimestamp() });
       },
-      /**
-       * Relative stock change. Uses an atomic server-side increment, so a phone sale and a web click that happen
-       * together both count instead of the later write overwriting the earlier one with a stale absolute number.
-       */
-      async adjustStock(id: string, delta: number) {
-        const step = Math.trunc(delta);
-        if (!step) return;
-        if (mode === "sample") return setItems((xs) => xs.map((x) => (x.id === id ? { ...x, stockQty: Math.max(0, x.stockQty + step), source: "web" } : x)));
-        await updateDoc(productRef(id), { stockQty: increment(step), updatedAt: serverTimestamp() });
-      },
       async updateProduct(id: string, d: ProductDraft) {
         if (mode === "sample") return setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...d, source: "web" } : x)));
         await updateDoc(productRef(id), { ...clean(d), nameRegional: d.nameRegional || d.nameEnglish, updatedAt: serverTimestamp() });
@@ -199,6 +189,7 @@ export function useMerchant() {
       },
       /** Sample-only: the simulated phone capture. Live mode never invents rows. */
       addSimulatedVoice(d: ProductDraft) {
+        if (mode !== "sample") return;
         setItems((xs) => [{ id: "v" + Date.now(), ...d, source: "voice" }, ...xs]);
       },
       async deleteProduct(id: string) {

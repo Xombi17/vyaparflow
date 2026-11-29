@@ -6,6 +6,8 @@
 
 ## Hackathon baseline
 
+**Integration review, 29 November:** `codex/main-shreysh-integration` combines the main baseline with Shreyesh's presentation. Signed Android 1003 is installed; a reported Firestore permission denial and the live cross-device flow remain under investigation. Existing verification claims below need a fresh device check for this candidate.
+
 | ID | Feature | Status | Owner | Acceptance evidence |
 | --- | --- | --- | --- | --- |
 | VF-01 | Landing page and sample dashboard | Verified | Shreyesh | Hosted Next.js 16 site on Vercel (https://vyaparflow-frontend.vercel.app) with GSAP 3.15 landing view, 5-language switcher (en, hi, mr, ta, hinglish), sample workspace, and responsive dashboard. `npm run build` passes. Landing page now has a browser-only interactive demo (a labelled simulation, no AI and no server), a unit-aware inventory summary, a read-only khaata tab and a "what works today" status section. 95 unit tests; see [frontend/AUDIT.md](frontend/AUDIT.md) for findings and what is not verified (no browser run). |

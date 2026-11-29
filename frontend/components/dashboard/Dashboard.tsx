@@ -562,9 +562,9 @@ export default function Dashboard() {
                         <td className="r num" data-label={x.th.price}>{formatInr(i.priceInr)}<small> / {un}</small></td>
                         <td data-label={x.th.stock}>
                           <div className="d-step">
-                            <button aria-label={fmt(x.minusAria, { name: i.nameEnglish, unit: un })} disabled={i.stockQty <= 0} onClick={() => guard(() => actions.adjustStock(i.id, -1))}><Icon d={I.minus} size={14} /></button>
+                            <button aria-label={fmt(x.minusAria, { name: i.nameEnglish, unit: un })} disabled={i.stockQty <= 0} onClick={() => guard(() => actions.setStock(i.id, i.stockQty - 1))}><Icon d={I.minus} size={14} /></button>
                             <span className="d-qty num">{i.stockQty} {un}</span>
-                            <button aria-label={fmt(x.plusAria, { name: i.nameEnglish, unit: un })} onClick={() => guard(() => actions.adjustStock(i.id, 1))}><Icon d={I.plus} size={14} /></button>
+                            <button aria-label={fmt(x.plusAria, { name: i.nameEnglish, unit: un })} onClick={() => guard(() => actions.setStock(i.id, i.stockQty + 1))}><Icon d={I.plus} size={14} /></button>
                           </div>
                         </td>
                         <td className="hide-md" data-label={x.th.status}><span className={`d-st ${st}`}>{x.status[st]}</span></td>
@@ -646,7 +646,7 @@ export default function Dashboard() {
             const ok = await guard(() => actions.deleteProduct(removed.id));
             if (ok) {
               setModal(null);
-              say(x.removed, { label: x.undo, run: () => { setToast(null); guard(() => actions.createProduct({ nameEnglish: removed.nameEnglish, nameRegional: removed.nameRegional, priceInr: removed.priceInr, stockQty: removed.stockQty, unit: removed.unit, category: removed.category, lowStockThreshold: removed.lowStockThreshold }), d.added); } });
+              say(x.removed);
             }
           }}
         />
