@@ -184,12 +184,18 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
 
+      - name: Provision ARM64 offline speech runtime
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;27.2.12479018'
+          cd android
+          ./scripts/provision_cactus_shruti.sh
+
       - name: Build Debug APK & Run Unit Tests
         env:
-          VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: "1.0.${{ github.run_number }}"
         run: |
           cd android
+          export VERSION_CODE=$((1004 + GITHUB_RUN_NUMBER))
           ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Upload APK Artifact

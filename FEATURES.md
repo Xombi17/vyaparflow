@@ -52,7 +52,7 @@
 | VF-19 | Reliable offline capture and retry | Backlog | Persist confirmed commands and retry safely after network loss or restart. |
 | VF-20 | Merchant roles and review | Backlog | Allow staff capture, owner approvals, and scoped accountant exports. |
 | VF-21 | Inventory and accounting integrity | Backlog | Add variant stock, atomic sales, idempotency, audit history, returns, reconciliation, and exports. |
-| VF-22 | Offline Hindi and Hinglish speech | Verified | Phase 4.1 integrates Cactus Needle JNI, Shruti 29.5 MB model, and VyaparSemanticNormalizer for model-driven intent parsing, QR generation, Devanagari numerals, and phonetic Hinglish slot extraction. |
+| VF-22 | Offline Hindi and Hinglish speech | Prototype | Android version 1004 bundles the ARM64 Cactus runtime and reports the cached Shruti model ready. Verify real speech in airplane mode, including an editable draft and confirmation, before promoting. |
 | VF-23 | Verified partner integrations | Backlog | Test partner access before live ONDC, courier, UPI settlement, WhatsApp Business, GST filing, or credit integrations. |
 | VF-24 | Public pilot hardening | Backlog | Add privacy controls, account deletion, monitoring, physical-device coverage, and merchant pilot evidence. |
 | VF-26 | Automatic low-stock alerts | Backlog | One alert per crossing of the merchant’s SKU threshold, cleared after restock. Use reliable sales and restock movements from VF-21 and verify deduplication before enabling device delivery. |
