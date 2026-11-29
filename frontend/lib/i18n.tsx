@@ -6,6 +6,7 @@ import hi from "./dict/hi";
 import hinglish from "./dict/hinglish";
 import mr from "./dict/mr";
 import ta from "./dict/ta";
+import { SITE } from "./dict/site";
 
 export type Lang = "en" | "hi" | "hinglish" | "mr" | "ta";
 
@@ -37,7 +38,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const meta = LANGS.find((l) => l.code === lang)!;
     document.documentElement.lang = meta.html;
     document.documentElement.dataset.lang = lang;
-    document.title = DICTS[lang].meta.title;
+    document.title = SITE[lang].meta.title;
   }, [lang]);
 
   const setLang = useCallback((l: Lang) => {

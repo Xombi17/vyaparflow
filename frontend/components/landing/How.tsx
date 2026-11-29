@@ -2,17 +2,20 @@
 
 import { useRef } from "react";
 import { useI18n } from "@/lib/i18n";
+import { SITE } from "@/lib/dict/site";
 import { gsap, useGSAP, MOTION_OK } from "@/lib/gsap";
 
 const ICONS = [
   <path key="a" d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />,
   <path key="b" d="M4 6h16M4 12h10M4 18h7M17 15l2 2 3-4" />,
+  <path key="d" d="M5 12.5l4.5 4.5L19 7.5" />,
   <path key="c" d="M3 6h18v10H3zM8 20h8M12 16v4" />,
 ];
 
 /** Three boxed nodes joined by connectors; a pulse travels node to node on a loop. */
 export default function How() {
-  const { t, lang } = useI18n();
+  const { lang } = useI18n();
+  const h = SITE[lang];
   const root = useRef<HTMLElement>(null);
 
   useGSAP(
@@ -37,7 +40,7 @@ export default function How() {
         nodes.forEach((n, i) => {
           loop.to(n, { boxShadow: "0 0 0 6px rgba(110,44,51,0.18), 0 24px 50px -28px rgba(58,21,23,0.6)", borderColor: "#6e2c33", duration: 0.35 })
             .to(n.querySelector(".ico"), { scale: 1.12, rotate: 8, duration: 0.3, ease: "back.out(3)" }, "<");
-          if (dots[i]) loop.fromTo(dots[i], { [horizontal ? "x" : "y"]: 0, opacity: 1 }, { [horizontal ? "x" : "y"]: horizontal ? 60 : 56, duration: 0.6, ease: "power1.inOut" }, "-=0.05")
+          if (dots[i]) loop.fromTo(dots[i], { [horizontal ? "x" : "y"]: 0, opacity: 1 }, { [horizontal ? "x" : "y"]: horizontal ? 34 : 56, duration: 0.6, ease: "power1.inOut" }, "-=0.05")
             .set(dots[i], { opacity: 0 });
           loop.to(n, { boxShadow: "0 0 0 0 rgba(110,44,51,0), 0 24px 50px -28px rgba(58,21,23,0.25)", borderColor: "rgba(29,18,16,0.12)", duration: 0.4 }, "-=0.1")
             .to(n.querySelector(".ico"), { scale: 1, rotate: 0, duration: 0.3 }, "<");
@@ -52,13 +55,11 @@ export default function How() {
     <section className="how card" id="how" ref={root}>
       <div className="wrap">
         <div className="sec-head">
-          <span className="tag"><i /> {t.how.tag}</span>
-          <h2 className="h-display h-section">
-            {t.how.a} <span className="muted">{t.how.b}</span>
-          </h2>
+          <span className="tag"><i /> {h.how.tag}</span>
+          <h2 className="h-display h-section">{h.how.title}</h2>
         </div>
         <ol className="flow">
-          {t.how.steps.map((s, i) => (
+          {h.steps.map((s, i) => (
             <li className="flow-item" key={i}>
               <article className="node">
                 <span className="ico" aria-hidden>
@@ -68,7 +69,7 @@ export default function How() {
                 <h3>{s.t}</h3>
                 <p>{s.d}</p>
               </article>
-              {i < t.how.steps.length - 1 && (
+              {i < h.steps.length - 1 && (
                 <div className="link" aria-hidden><i /><b /></div>
               )}
             </li>

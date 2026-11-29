@@ -16,9 +16,9 @@ const hinglish: Dict = {
   },
   phone: {
     listening: "Sun raha hoon…",
-    caption: "Sharmaji ke khaate mein 20rs",
+    caption: "Sharmaji ke khaate mein 200rs",
     saved: "Khaate mein save hua",
-    entry: "Sharmaji · +₹20",
+    entry: "Sharmaji · +₹200",
     tap: "Bolne ke liye tap karo",
     confirm: "Confirm",
   },

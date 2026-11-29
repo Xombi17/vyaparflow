@@ -1,0 +1,135 @@
+import type { Lang } from "../i18n";
+
+// Login page copy. Marathi and Tamil need native-speaker review (see AUDIT.md).
+const en = {
+  title: "Log in or create your account",
+  sub: "One Google account is all it takes. If it is new, we set up your shop on first sign-in.",
+  why: [
+    "See your shop's catalog and customer khaata on a laptop, live.",
+    "Use the same Google account as the VyaparFlow Android app, so the phone and dashboard show the same shop.",
+    "Your data is visible only to your account.",
+  ],
+  google: "Continue with Google",
+  signingIn: "Opening Google…",
+  or: "or",
+  demo: "Explore the demo shop, no account needed",
+  demoNote: "The demo uses a fictional shop and stays in your browser.",
+  notConfigured: "Sign-in isn't set up in this build yet, so only the demo shop is available.",
+  back: "Back to home",
+  err: {
+    cancelled: "Sign-in was cancelled. You can try again whenever you're ready.",
+    blocked: "Your browser blocked the Google sign-in window. Allow pop-ups for this site, then try again.",
+    network: "Couldn't reach Google. Check your connection and try again.",
+    domain: "This web address isn't authorised for sign-in yet. Please use the official VyaparFlow link.",
+    generic: "Sign-in didn't complete. Please try again.",
+  },
+};
+export type LoginDict = typeof en;
+
+const hi: LoginDict = {
+  title: "लॉग इन करें या अकाउंट बनाएँ",
+  sub: "बस एक Google अकाउंट काफ़ी है। नया हो तो पहली बार साइन इन पर आपकी दुकान बन जाती है।",
+  why: [
+    "लैपटॉप पर अपनी दुकान का कैटलॉग और ग्राहकों का खाता लाइव देखें।",
+    "VyaparFlow Android ऐप वाला ही Google अकाउंट इस्तेमाल करें, ताकि फ़ोन और डैशबोर्ड पर एक ही दुकान दिखे।",
+    "आपका डेटा सिर्फ़ आपके अकाउंट को दिखता है।",
+  ],
+  google: "Google से जारी रखें",
+  signingIn: "Google खुल रहा है…",
+  or: "या",
+  demo: "डेमो दुकान देखें, अकाउंट नहीं चाहिए",
+  demoNote: "डेमो काल्पनिक दुकान पर चलता है और आपके ब्राउज़र में ही रहता है।",
+  notConfigured: "इस बिल्ड में साइन-इन अभी चालू नहीं है, इसलिए सिर्फ़ डेमो दुकान उपलब्ध है।",
+  back: "होम पर वापस",
+  err: {
+    cancelled: "साइन-इन रद्द हुआ। जब चाहें दोबारा कोशिश करें।",
+    blocked: "आपके ब्राउज़र ने Google साइन-इन विंडो रोक दी। इस साइट के लिए पॉप-अप की अनुमति दें और फिर कोशिश करें।",
+    network: "Google तक नहीं पहुँच सके। कनेक्शन जाँचकर दोबारा कोशिश करें।",
+    domain: "यह वेब पता अभी साइन-इन के लिए अधिकृत नहीं है। कृपया VyaparFlow का आधिकारिक लिंक इस्तेमाल करें।",
+    generic: "साइन-इन पूरा नहीं हुआ। कृपया दोबारा कोशिश करें।",
+  },
+};
+
+const hinglish: LoginDict = {
+  title: "Log in karo ya account banao",
+  sub: "Bas ek Google account kaafi hai. Naya ho to pehli baar sign in par aapki dukaan ban jaati hai.",
+  why: [
+    "Laptop par apni dukaan ka catalog aur customers ka khaata live dekho.",
+    "VyaparFlow Android app wala hi Google account use karo, taaki phone aur dashboard par ek hi dukaan dikhe.",
+    "Aapka data sirf aapke account ko dikhta hai.",
+  ],
+  google: "Google se continue karo",
+  signingIn: "Google khul raha hai…",
+  or: "ya",
+  demo: "Demo dukaan dekho, account nahi chahiye",
+  demoNote: "Demo kaalpanik dukaan par chalta hai aur aapke browser mein hi rehta hai.",
+  notConfigured: "Is build mein sign-in abhi chalu nahi hai, isliye sirf demo dukaan available hai.",
+  back: "Home par wapas",
+  err: {
+    cancelled: "Sign-in cancel hua. Jab chaho dobara try karo.",
+    blocked: "Aapke browser ne Google sign-in window rok di. Is site ke liye pop-ups allow karo aur phir try karo.",
+    network: "Google tak nahi pahunch sake. Connection check karke dobara try karo.",
+    domain: "Yeh web address abhi sign-in ke liye authorised nahi hai. Kripya VyaparFlow ka official link use karo.",
+    generic: "Sign-in poora nahi hua. Kripya dobara try karo.",
+  },
+};
+
+const mr: LoginDict = {
+  title: "लॉग इन करा किंवा खाते तयार करा",
+  sub: "फक्त एक Google खाते पुरेसे आहे. नवीन असल्यास पहिल्या साइन इनवर तुमचे दुकान तयार होते.",
+  why: [
+    "लॅपटॉपवर तुमच्या दुकानाचा कॅटलॉग आणि ग्राहकांचे खाते लाइव्ह पाहा.",
+    "VyaparFlow Android अ‍ॅपचेच Google खाते वापरा, म्हणजे फोन आणि डॅशबोर्डवर एकच दुकान दिसेल.",
+    "तुमचा डेटा फक्त तुमच्या खात्याला दिसतो.",
+  ],
+  google: "Google ने पुढे जा",
+  signingIn: "Google उघडत आहे…",
+  or: "किंवा",
+  demo: "डेमो दुकान पाहा, खाते नको",
+  demoNote: "डेमो काल्पनिक दुकानावर चालतो आणि तुमच्या ब्राउझरमध्येच राहतो.",
+  notConfigured: "या बिल्डमध्ये साइन-इन अजून सुरू नाही, म्हणून फक्त डेमो दुकान उपलब्ध आहे.",
+  back: "मुख्यपृष्ठावर परत",
+  err: {
+    cancelled: "साइन-इन रद्द झाले. तयार असाल तेव्हा पुन्हा प्रयत्न करा.",
+    blocked: "तुमच्या ब्राउझरने Google साइन-इन विंडो रोखली. या साइटसाठी पॉप-अप परवानगी द्या आणि पुन्हा प्रयत्न करा.",
+    network: "Google पर्यंत पोहोचता आले नाही. कनेक्शन तपासून पुन्हा प्रयत्न करा.",
+    domain: "हा वेब पत्ता अजून साइन-इनसाठी अधिकृत नाही. कृपया VyaparFlow ची अधिकृत लिंक वापरा.",
+    generic: "साइन-इन पूर्ण झाले नाही. कृपया पुन्हा प्रयत्न करा.",
+  },
+};
+
+const ta: LoginDict = {
+  title: "உள்நுழையுங்கள் அல்லது கணக்கை உருவாக்குங்கள்",
+  sub: "ஒரு Google கணக்கு போதும். புதியதாக இருந்தால் முதல் உள்நுழைவில் உங்கள் கடை அமைக்கப்படும்.",
+  why: [
+    "லேப்டாப்பில் உங்கள் கடைப் பட்டியலையும் வாடிக்கையாளர் கணக்கையும் நேரடியாகப் பாருங்கள்.",
+    "VyaparFlow Android செயலியில் பயன்படுத்தும் அதே Google கணக்கையே பயன்படுத்துங்கள், அப்போது தொலைபேசியிலும் டாஷ்போர்டிலும் ஒரே கடை தெரியும்.",
+    "உங்கள் தரவு உங்கள் கணக்குக்கு மட்டுமே தெரியும்.",
+  ],
+  google: "Google மூலம் தொடருங்கள்",
+  signingIn: "Google திறக்கிறது…",
+  or: "அல்லது",
+  demo: "டெமோ கடையைப் பாருங்கள், கணக்கு தேவையில்லை",
+  demoNote: "டெமோ கற்பனைக் கடையில் இயங்கி, உங்கள் உலாவியிலேயே இருக்கும்.",
+  notConfigured: "இந்த உருவாக்கத்தில் உள்நுழைவு இன்னும் அமைக்கப்படவில்லை, எனவே டெமோ கடை மட்டுமே உள்ளது.",
+  back: "முகப்புக்குத் திரும்பு",
+  err: {
+    cancelled: "உள்நுழைவு ரத்து செய்யப்பட்டது. தயாரானதும் மீண்டும் முயலுங்கள்.",
+    blocked: "உங்கள் உலாவி Google உள்நுழைவு சாளரத்தைத் தடுத்தது. இந்தத் தளத்துக்குப் பாப்-அப்களை அனுமதித்து மீண்டும் முயலுங்கள்.",
+    network: "Google-ஐ அடைய முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயலுங்கள்.",
+    domain: "இந்த வலை முகவரி உள்நுழைவுக்கு இன்னும் அங்கீகரிக்கப்படவில்லை. VyaparFlow-இன் அதிகாரப்பூர்வ இணைப்பைப் பயன்படுத்துங்கள்.",
+    generic: "உள்நுழைவு முடியவில்லை. மீண்டும் முயலுங்கள்.",
+  },
+};
+
+export const LOGIN: Record<Lang, LoginDict> = { en, hi, hinglish, mr, ta };
+
+/** Maps a Firebase Auth error code to a message key. Cancelling is not an error to alarm the user about. */
+export function loginErrorKey(e: unknown): keyof LoginDict["err"] {
+  const code = (e as { code?: string })?.code ?? "";
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") return "cancelled";
+  if (code === "auth/popup-blocked") return "blocked";
+  if (code === "auth/network-request-failed") return "network";
+  if (code === "auth/unauthorized-domain") return "domain";
+  return "generic";
+}

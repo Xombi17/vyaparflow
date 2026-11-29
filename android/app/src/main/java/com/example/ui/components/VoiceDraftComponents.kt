@@ -97,31 +97,31 @@ fun VoiceStageStatusPill(
         VoiceCaptureStage.LISTENING -> Quadruple(
             stringResource(R.string.voice_stage_listening),
             SaffronPrimary.copy(alpha = 0.28f),
-            Color(0xFFFFD8B0),
+            Color(0xFFEBCFC9),
             false
         )
         VoiceCaptureStage.TRANSCRIBING -> Quadruple(
             stringResource(R.string.voice_stage_transcribing),
-            Color(0xFFFFC107).copy(alpha = 0.24f),
-            Color(0xFFFFE58F),
+            Color(0xFFE0B25A).copy(alpha = 0.24f),
+            Color(0xFFF3E1AA),
             true
         )
         VoiceCaptureStage.REVIEW_DRAFT -> Quadruple(
             stringResource(R.string.voice_stage_review_draft),
-            Color(0xFF2EA075).copy(alpha = 0.30f),
-            Color(0xFF9AF0C7),
+            Color(0xFF3F7D58).copy(alpha = 0.30f),
+            Color(0xFF9CD3B1),
             false
         )
         VoiceCaptureStage.SAVED -> Quadruple(
             stringResource(R.string.voice_stage_saved),
-            Color(0xFF2EA075).copy(alpha = 0.34f),
-            Color(0xFF9AF0C7),
+            Color(0xFF3F7D58).copy(alpha = 0.34f),
+            Color(0xFF9CD3B1),
             false
         )
         VoiceCaptureStage.WAITING_TO_SYNC -> Quadruple(
             stringResource(R.string.voice_stage_waiting_sync),
             SaffronPrimary.copy(alpha = 0.30f),
-            Color(0xFFFFD8B0),
+            Color(0xFFEBCFC9),
             false
         )
         VoiceCaptureStage.RETRY -> Quadruple(
@@ -133,7 +133,7 @@ fun VoiceStageStatusPill(
         VoiceCaptureStage.IDLE -> Quadruple(
             stringResource(R.string.voice_stage_ready),
             Color.White.copy(alpha = 0.14f),
-            Color(0xFFCDE9DD),
+            Color(0xFFD9E1D2),
             false
         )
     }
@@ -833,7 +833,7 @@ fun VoiceSaveStatusCard(
                     VoiceDraftSyncStatus.WAITING_TO_SYNC -> {
                         Button(
                             onClick = onSyncNow,
-                            colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
+                            colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF2B0F11)),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -962,7 +962,7 @@ fun MicPermissionRecoveryCard(
             ) {
                 Button(
                     onClick = if (permanentlyDenied) onOpenSettings else onRequestPermission,
-                    colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
+                    colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF2B0F11)),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -1086,7 +1086,7 @@ fun VoiceErrorRecoveryCard(
                     Button(
                         onClick = onSpeakAgain,
                         enabled = !processingVoice,
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF2B0F11)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1111,7 +1111,7 @@ fun VoiceErrorRecoveryCard(
                     Button(
                         onClick = onRetryCommand,
                         enabled = !processingVoice,
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF2B0F11)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)

@@ -213,7 +213,7 @@ fun KhataGstScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.linearGradient(listOf(EmeraldDeep, EmeraldMedium, Color(0xFF153D33))))
+                    .background(Brush.linearGradient(listOf(EmeraldDeep, EmeraldMedium, Color(0xFF4B1D21))))
                     .border(
                         width = 1.dp,
                         color = Color.White.copy(alpha = 0.22f),
@@ -231,7 +231,7 @@ fun KhataGstScreen(
                             Text(
                                 text = "NET CASHFLOW PROFIT",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFAAD8C7),
+                                color = Color(0xFFB9CDB8),
                                 fontWeight = FontWeight.Bold
                             )
                             AnimatedInrText(
@@ -251,7 +251,7 @@ fun KhataGstScreen(
                                 Text(
                                     text = "GST COLLECTED",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFFFE4D6)
+                                    color = Color(0xFFEADBD6)
                                 )
                                 Text(
                                     text = GstInvoicePdfGenerator.formatInr(metrics.totalGstCollectedInr),
@@ -262,7 +262,7 @@ fun KhataGstScreen(
                                 Text(
                                     text = "CGST ₹${halfGst.toInt()} • SGST ₹${halfGst.toInt()}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFD0EBE0)
+                                    color = Color(0xFFDAE2D4)
                                 )
                             }
                         }
@@ -595,7 +595,7 @@ private fun CashflowMiniStat(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFC5E3D6)
+                color = Color(0xFFD4DDCE)
             )
             Text(
                 text = value,

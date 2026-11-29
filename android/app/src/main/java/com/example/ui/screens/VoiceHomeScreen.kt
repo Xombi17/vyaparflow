@@ -1517,11 +1517,11 @@ private fun VoiceCommandOrbCard(
 ) {
     val orbInteraction = remember { MutableInteractionSource() }
     val cardBgBrush = remember {
-        Brush.linearGradient(colors = listOf(EmeraldDeep, EmeraldMedium, Color(0xFF143C32)))
+        Brush.linearGradient(colors = listOf(EmeraldDeep, EmeraldMedium, Color(0xFF4B1D21)))
     }
     val cardBorderBrush = remember {
         Brush.verticalGradient(
-            colors = listOf(Color.White.copy(alpha = 0.34f), Color(0xFF6DD4A5).copy(alpha = 0.16f))
+            colors = listOf(Color.White.copy(alpha = 0.34f), Color(0xFF7BC49A).copy(alpha = 0.16f))
         )
     }
     val orbFillBrush = remember {
@@ -1530,8 +1530,8 @@ private fun VoiceCommandOrbCard(
 
     val ringColor = when {
         speechState.listening -> SaffronBright
-        processing -> Color(0xFFFFD382)
-        speechState.speaking -> Color(0xFF7BE8B8)
+        processing -> Color(0xFFF0D79B)
+        speechState.speaking -> Color(0xFF7BC49A)
         else -> SaffronBright
     }
 
@@ -1554,7 +1554,7 @@ private fun VoiceCommandOrbCard(
                 Text(
                     text = "JARVIS VOICE OS • ${dialect.nativeLabel}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFA7D7C5),
+                    color = Color(0xFFB6CBB5),
                     fontWeight = FontWeight.Bold
                 )
                 Surface(
@@ -1573,7 +1573,7 @@ private fun VoiceCommandOrbCard(
                         Icon(
                             imageVector = Icons.Filled.Memory,
                             contentDescription = stringResource(R.string.cd_cycle_ai_mode),
-                            tint = Color(0xFF7BE8B8),
+                            tint = Color(0xFF7BC49A),
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
@@ -1596,7 +1596,7 @@ private fun VoiceCommandOrbCard(
             // Interactive "Hey Vyapar" Hands-Free Wake-Word Toggle Pill
             Surface(
                 color = if (speechState.wakeWordEnabled) {
-                    Color(0xFF1F6E52)
+                    Color(0xFF6E2C33)
                 } else {
                     Color.White.copy(alpha = 0.12f)
                 },
@@ -1605,7 +1605,7 @@ private fun VoiceCommandOrbCard(
                     .border(
                         width = 1.dp,
                         color = if (speechState.wakeWordEnabled) {
-                            Color(0xFF7BE8B8).copy(alpha = 0.72f)
+                            Color(0xFF7BC49A).copy(alpha = 0.72f)
                         } else {
                             Color.White.copy(alpha = 0.22f)
                         },
@@ -1625,13 +1625,13 @@ private fun VoiceCommandOrbCard(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF7BE8B8))
+                                .background(Color(0xFF7BC49A))
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Filled.RecordVoiceOver,
                             contentDescription = stringResource(R.string.cd_hey_vyapar_toggle),
-                            tint = Color(0xFFC9E3D8),
+                            tint = Color(0xFFD6DECF),
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -1732,7 +1732,7 @@ private fun VoiceCommandOrbCard(
                     Text(
                         text = if (processing) "Transcribing: “$capturedTranscript”" else "“$capturedTranscript”",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFFFF3E6),
+                        color = Color(0xFFF3E6E2),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
@@ -1746,7 +1746,7 @@ private fun VoiceCommandOrbCard(
                 color = Color.White.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
-                    .border(1.dp, Color(0xFF7BE8B8).copy(alpha = 0.36f), RoundedCornerShape(14.dp))
+                    .border(1.dp, Color(0xFF7BC49A).copy(alpha = 0.36f), RoundedCornerShape(14.dp))
                     .clip(RoundedCornerShape(14.dp))
                     .clickable(enabled = !processing, onClick = onTrySampleUtterance)
                     .testTag("try_kurta_sample_chip")
@@ -1754,7 +1754,7 @@ private fun VoiceCommandOrbCard(
                 Text(
                     text = "Tap to try: “$sampleHint”",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFE0F5EC),
+                    color = Color(0xFFE0E8DB),
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
@@ -2313,7 +2313,7 @@ private fun JarvisActiveConversationCard(
                 } else {
                     Button(
                         onClick = onSpeakReply,
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF281608)),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary, contentColor = Color(0xFF2B0F11)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)

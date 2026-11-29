@@ -534,8 +534,8 @@ fun VoiceWaveformEqualizer(
 
     val activeColor = when {
         listening -> SaffronBright
-        speaking -> Color(0xFF7BE8B8)
-        processing -> Color(0xFFFFD382)
+        speaking -> Color(0xFF7BC49A)
+        processing -> Color(0xFFF0D79B)
         else -> Color.White.copy(alpha = 0.34f)
     }
 
@@ -738,14 +738,14 @@ fun LiveSoundboxSpeakingPill(
             .padding(horizontal = 18.dp, vertical = 6.dp)
     ) {
         Surface(
-            color = Color(0xEB10241E),
+            color = Color(0xEB2B0F11),
             shape = CircleShape,
             shadowElevation = 10.dp,
             modifier = Modifier
                 .border(
                     width = 1.dp,
                     brush = Brush.horizontalGradient(
-                        listOf(Color(0xFF7BE8B8), SaffronBright.copy(alpha = 0.7f))
+                        listOf(Color(0xFF7BC49A), SaffronBright.copy(alpha = 0.7f))
                     ),
                     shape = CircleShape
                 )
@@ -759,7 +759,7 @@ fun LiveSoundboxSpeakingPill(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = null,
-                    tint = Color(0xFF7BE8B8),
+                    tint = Color(0xFF7BC49A),
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
@@ -849,7 +849,7 @@ fun InAppGlassAlertBanner(
             contentAlignment = Alignment.TopCenter
         ) {
             Surface(
-                color = Color(0xF2122620),
+                color = Color(0xF23A1517),
                 shape = RoundedCornerShape(18.dp),
                 shadowElevation = 10.dp,
                 modifier = Modifier
@@ -901,7 +901,7 @@ fun InAppGlassAlertBanner(
                         Text(
                             text = current.subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFD5E6DF),
+                            color = Color(0xFFDBE0D5),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -935,7 +935,7 @@ fun InAppGlassAlertBanner(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = stringResource(R.string.cd_close_banner),
-                            tint = Color(0xFFB5CEC4),
+                            tint = Color(0xFFC4CBBF),
                             modifier = Modifier.size(16.dp)
                         )
                     }

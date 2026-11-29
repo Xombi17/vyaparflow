@@ -3,41 +3,59 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { useI18n } from "@/lib/i18n";
+import { SITE } from "@/lib/dict/site";
 import { gsap, useGSAP, MOTION_OK } from "@/lib/gsap";
 import Nav from "./Nav";
 import Hero from "./Hero";
-import Features from "./Features";
+import Demo from "./Demo";
 import How from "./How";
 import Languages from "./Languages";
+import { Faq, Problems, ProductStory, Status, UseCases } from "./Sections";
 
 function Cta() {
-  const { t } = useI18n();
-  const root = useRef<HTMLElement>(null);
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-      mm.add(MOTION_OK, () => {
-        gsap.from(root.current!.children, { y: 36, opacity: 0, stagger: 0.12, duration: 0.9, ease: "power3.out", scrollTrigger: { trigger: root.current, start: "top 78%", once: true } });
-      });
-    },
-    { scope: root },
-  );
+  const { lang } = useI18n();
+  const c = SITE[lang].cta;
+  const d = SITE[lang].demo;
   return (
-    <section className="cta card on-dark" ref={root}>
-      <h2 className="h-display">
-        {t.cta.a} <span className="muted">{t.cta.b}</span>
+    <section className="cta card on-dark" aria-labelledby="cta-h">
+      <h2 className="h-display" id="cta-h">
+        {c.a} <span className="muted">{c.b}</span>
       </h2>
-      <p>{t.cta.sub}</p>
+      <p>{c.sub}</p>
       <div className="row-btns">
-        <Link href="/dashboard?demo=1" className="btn btn-primary" data-magnetic>{t.cta.b1}</Link>
-        <Link href="/login" className="btn btn-ghost" data-magnetic>{t.cta.b2}</Link>
+        <a href="#demo" className="btn btn-primary" data-magnetic>{c.b1}</a>
+        <Link href="/dashboard?demo=1" className="btn btn-ghost" data-magnetic>{d.openDash}</Link>
+        <Link href="/login" className="btn btn-ghost" data-magnetic>{c.b2}</Link>
       </div>
     </section>
   );
 }
 
+function Footer() {
+  const { lang } = useI18n();
+  const f = SITE[lang].footer;
+  return (
+    <footer className="footer">
+      <div className="ft-top">
+        <Link href="/" className="logo" aria-label="VyaparFlow">VyaparFlow</Link>
+        <nav aria-label={f.product}>
+          <a href="#demo">{f.demo}</a>
+          <a href="#how">{f.how}</a>
+          <a href="#status">{f.status}</a>
+          <a href="#faq">{f.faq}</a>
+          <Link href="/login">{f.login}</Link>
+        </nav>
+      </div>
+      <div className="ft-bot">
+        <span>{f.rights}</span>
+        <span>{f.note}</span>
+      </div>
+    </footer>
+  );
+}
+
 export default function Landing() {
-  const { t } = useI18n();
+  const { lang } = useI18n();
   const root = useRef<HTMLDivElement>(null);
 
   // Magnetic buttons (fine pointers, motion allowed)
@@ -51,16 +69,13 @@ export default function Landing() {
           const y = gsap.quickTo(el, "y", { duration: 0.5, ease: "elastic.out(1, 0.5)" });
           const move = (e: PointerEvent) => {
             const b = el.getBoundingClientRect();
-            x((e.clientX - (b.left + b.width / 2)) * 0.25);
-            y((e.clientY - (b.top + b.height / 2)) * 0.35);
+            x((e.clientX - (b.left + b.width / 2)) * 0.2);
+            y((e.clientY - (b.top + b.height / 2)) * 0.3);
           };
           const leave = () => (x(0), y(0));
           el.addEventListener("pointermove", move);
           el.addEventListener("pointerleave", leave);
-          off.push(() => {
-            el.removeEventListener("pointermove", move);
-            el.removeEventListener("pointerleave", leave);
-          });
+          off.push(() => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerleave", leave); });
         });
         return () => off.forEach((f) => f());
       });
@@ -70,19 +85,21 @@ export default function Landing() {
 
   return (
     <div ref={root}>
-      <a className="skip" href="#features">{t.a11y.skip}</a>
+      <a className="skip" href="#main">{SITE[lang].a11y.skip}</a>
       <Nav />
-      <main>
+      <main id="main">
         <Hero />
-        <Features />
+        <Demo />
+        <Problems />
+        <ProductStory />
         <How />
+        <UseCases />
         <Languages />
+        <Status />
+        <Faq />
         <Cta />
       </main>
-      <footer className="footer">
-        <span>{t.footer.rights}</span>
-        <span>{t.footer.note}</span>
-      </footer>
+      <Footer />
     </div>
   );
 }

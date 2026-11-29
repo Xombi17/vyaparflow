@@ -346,8 +346,8 @@ fun LiveFpsHudOverlay(
     }
 
     val statusDotColor = when {
-        currentFps >= (displayHz * 0.82f) && jankPercent <= 5 -> Color(0xFF4ADE80)
-        currentFps >= 48 -> Color(0xFFFBBF24)
+        currentFps >= (displayHz * 0.82f) && jankPercent <= 5 -> Color(0xFF7BC49A)
+        currentFps >= 48 -> Color(0xFFE0B25A)
         else -> Color(0xFFF87171)
     }
 
@@ -356,7 +356,7 @@ fun LiveFpsHudOverlay(
             .statusBarsPadding()
             .padding(top = 6.dp, end = 12.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(Color(0xD90A1613))
+            .background(Color(0xD92B0F11))
             .border(1.dp, statusDotColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
             .padding(horizontal = 10.dp, vertical = 4.dp)
             .testTag("live_fps_hud_badge"),
@@ -373,7 +373,7 @@ fun LiveFpsHudOverlay(
         Text(
             text = "$currentFps FPS • ${displayHz}Hz • ${String.format("%.1f", avgFrameMs)}ms • $hwTag",
             style = TabularMonoCodeStyle.copy(fontSize = 10.sp, lineHeight = 13.sp),
-            color = Color(0xFFE7F7F0),
+            color = Color(0xFFE3EADF),
             fontWeight = FontWeight.Bold
         )
     }

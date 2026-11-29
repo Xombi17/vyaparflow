@@ -16,9 +16,9 @@ const en = {
   },
   phone: {
     listening: "Listening…",
-    caption: "Add ₹20 to Sharmaji's khaata",
+    caption: "Add ₹200 to Sharmaji's khaata",
     saved: "Saved to khaata",
-    entry: "Sharmaji · +₹20",
+    entry: "Sharmaji · +₹200",
     tap: "Tap to speak",
     confirm: "Confirm",
   },
