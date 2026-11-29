@@ -20,6 +20,13 @@ const ref = (db, kind, id) => doc(db, 'users', uid, kind, id);
 const product = {userId:uid,skuCode:'example',nameEnglish:'Cotton',nameRegional:'Cotton',category:'Goods',priceInr:2.5,stockQty:5,unit:'piece',variants:[],hsnCode:'6205',gstRatePercent:5,seoDescriptionEn:'Cotton',seoDescriptionRegional:'Cotton',ondcPublished:false,whatsappPublished:false,createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
 const entry = {userId:uid,entryType:'SALE',partyName:'Fixture',description:'Cotton',amountInr:2.5,gstAmountInr:0.12,paymentMode:'CASH',settled:true};
 const denied = p => assert.rejects(p, e => e.code === 'permission-denied');
+test('legacy profile with null businessCategory can update onboarding', async () => {
+  const profile = doc(a, 'users', uid);
+  await setDoc(profile, {userId:uid,shopName:'Shop',ownerName:'Owner',city:'Pune',businessCategory:null,preferredDialect:'hi-IN',ondcSellerEnabled:false,whatsappCatalogEnabled:false,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await updateDoc(profile, {onboardingCompleted:true,updatedAt:serverTimestamp()});
+  assert.equal((await getDocFromServer(profile)).data().onboardingCompleted, true);
+});
+
 test('direct SDK access: owner only, no undeclared collection, no invalid money, stock or oversized image', async () => {
   await setDoc(ref(a,'products','bounds'),product);
   for (const other of [b,anon]) for (const kind of ['products','orders','ledger']) {

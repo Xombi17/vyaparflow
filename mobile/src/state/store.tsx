@@ -6,6 +6,7 @@ import { splitInclusiveGst } from '../data/gst';
 import { FIREBASE_CONFIGURED } from '../config';
 import { getFirebase } from '../data/firebase';
 import * as repo from '../data/repo';
+import { invoiceNumberForPosting } from '../data/posting';
 import type { LedgerEntry, MerchantProfile, Order, OrderStatus, Product, TabKey } from '../types';
 
 export interface ChatTurn { id: number; from: 'merchant' | 'assistant'; text: string }
@@ -167,7 +168,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const entry: NewEntry = {
       entryType: s.paymentMode === 'UDHAAR' ? 'UDHAAR_GIVEN' : 'SALE', partyName: s.partyName || 'Walk-in customer', description: s.description,
       amountInr: s.amountInr, gstAmountInr: s.paymentMode === 'UDHAAR' ? 0 : gst, hsnCode: s.hsnCode, paymentMode: s.paymentMode,
-      settled: s.paymentMode !== 'UDHAAR', invoiceNumber: s.paymentMode === 'UDHAAR' ? undefined : s.postingId ? `INV-${s.postingId}` : invoiceNo(),
+      settled: s.paymentMode !== 'UDHAAR', invoiceNumber: s.paymentMode === 'UDHAAR' ? undefined : s.postingId ? invoiceNumberForPosting(s.postingId) : invoiceNo(),
     };
     const prod = s.productId ? products.find((p) => p.id === s.productId) : undefined;
     const stock = s.productId ? [{ productId: s.productId, delta: -(s.quantity ?? 1) }] : [];

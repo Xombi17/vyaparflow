@@ -2,6 +2,8 @@ import { collection, doc, runTransaction, serverTimestamp, type Firestore, type 
 
 export const postingId = (db: Firestore, uid: string) => doc(collection(db, 'users', uid, 'ledger')).id;
 
+export const invoiceNumberForPosting = (id: string) => id.slice(0, 16);
+
 // Keep id across retries of the same reviewed draft. Fail offline rather than confirm a payment not recorded.
 export async function postLedger(db: Firestore, uid: string, id: string, data: DocumentData, stock: { productId: string; delta: number }[]) {
   const ref = doc(db, 'users', uid, 'ledger', id);

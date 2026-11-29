@@ -12,7 +12,12 @@ mock.module('firebase/firestore', { namedExports: {
     queue = run.catch(() => {}); return run;
   },
 }});
-const {postLedger} = await import('../src/data/posting.ts');
+const {postLedger, invoiceNumberForPosting} = await import('../src/data/posting.ts');
+test('invoice display number is stable and at most 16 characters', () => {
+  const id = 'AbCdEfGhIjKlMnOpQrSt';
+  assert.equal(invoiceNumberForPosting(id), 'AbCdEfGhIjKlMnOp');
+});
+
 test('two distinct sales, one retry, rejected overdraw: no lost stock or double debit', async () => {
   const path = 'users/a/products/p'; rows.set(path,{stockQty:3});
   const post = (id, n=-1) => postLedger({},'a',id,{amountInr:3},[{productId:'p',delta:n}]);
