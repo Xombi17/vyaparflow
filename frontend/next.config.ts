@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 
+const captcha = process.env.NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY ? " https://www.google.com https://recaptcha.google.com" : "";
 const securityHeaders = [
   {
     key: "X-DNS-Prefetch-Control",
@@ -29,12 +30,12 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://apis.google.com https://www.gstatic.com",
+      `script-src 'self'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""} 'unsafe-inline' https://apis.google.com https://www.gstatic.com${captcha}`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: https: blob:",
-      "connect-src 'self' https://*.firebaseio.com https://*.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://vyaparflow-api.vercel.app wss://*.firebaseio.com",
-      "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
+      "connect-src 'self' https://*.firebaseio.com https://*.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://vyaparflow-api.vercel.app wss://*.firebaseio.com" + captcha,
+      "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com" + captcha,
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, mounted: false, mode: "user", listeners: [] as { success: (value: any) => void; error: () => void }[], update: vi.fn(), remove: vi.fn(), record: undefined as Record<string, unknown> | undefined }));
+const state = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, mounted: false, effectCursor: 0, effects: [] as { deps: unknown[]; cleanup?: () => void }[], mode: "user", listeners: [] as { success: (value: any) => void; error: () => void; unsubscribe: ReturnType<typeof vi.fn> }[], update: vi.fn(), remove: vi.fn(), record: undefined as Record<string, unknown> | undefined }));
 
 vi.mock("react", () => ({
   useState: (initial: unknown) => {
@@ -9,7 +9,14 @@ vi.mock("react", () => ({
     return [state.values[i], (next: any) => { state.values[i] = typeof next === "function" ? next(state.values[i]) : next; }];
   },
   useRef: (value: unknown) => ({ current: value }),
-  useEffect: (effect: () => void) => { if (!state.mounted) effect(); },
+  useEffect: (effect: () => void | (() => void), deps: unknown[]) => {
+    const i = state.effectCursor++;
+    const previous = state.effects[i];
+    if (!previous || deps.some((dep, index) => dep !== previous.deps[index])) {
+      previous?.cleanup?.();
+      state.effects[i] = { deps, cleanup: effect() || undefined };
+    }
+  },
   useMemo: (fn: () => unknown) => fn(),
   useCallback: (fn: unknown) => fn,
 }));
@@ -22,18 +29,21 @@ vi.mock("firebase/firestore", () => ({
     get: async () => ({ data: () => state.record }), update: state.update, delete: state.remove,
   }),
   onSnapshot: (...args: any[]) => {
-    state.listeners.push({ success: args.at(-2), error: args.at(-1) });
-    return () => {};
+    const unsubscribe = vi.fn();
+    state.listeners.push({ success: args.at(-2), error: args.at(-1), unsubscribe });
+    return unsubscribe;
   },
 }));
 
+import { liveFeed, selectLiveOwner } from "../live-cache";
 import { useMerchant } from "../merchant";
 
-function render() { state.cursor = 0; const result = useMerchant(); state.mounted = true; return result; }
+function render() { state.cursor = 0; state.effectCursor = 0; const result = useMerchant(); state.mounted = true; return result; }
 
 describe("live merchant state", () => {
   beforeEach(() => {
-    state.values = []; state.cursor = 0; state.mounted = false; state.mode = "user"; state.listeners = []; state.update.mockReset(); state.remove.mockReset(); state.record = undefined;
+    selectLiveOwner(null);
+    state.values = []; state.cursor = 0; state.mounted = false; state.effects = []; state.mode = "user"; state.listeners = []; state.update.mockReset(); state.remove.mockReset(); state.record = undefined;
     vi.stubGlobal("navigator", { onLine: true });
     vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
   });
@@ -43,6 +53,21 @@ describe("live merchant state", () => {
     state.listeners[2].error();
     state.listeners[0].success({ exists: () => false, data: () => null, metadata: { fromCache: false } });
     expect(render().status).toBe("error");
+  });
+
+  it("clears terminal errors and waits for fresh snapshots on retry", () => {
+    render();
+    state.listeners[2].error();
+    expect(render().status).toBe("error");
+    render().retry();
+    expect(render()).toMatchObject({ status: "loading", feeds: { profile: "waiting", products: "waiting", ledger: "waiting", orders: "waiting" } });
+    // Healthy feeds remain attached; only the terminal ledger stream restarts.
+    expect(state.listeners).toHaveLength(5);
+    expect(state.listeners[2].unsubscribe).toHaveBeenCalledTimes(1);
+    const metadata = { fromCache: false };
+    state.listeners[0].success({ exists: () => false, data: () => null, metadata });
+    for (const index of [1, 3, 4]) state.listeners[index].success({ docs: [], metadata });
+    expect(render().status).toBe("synced");
   });
 
   it("waits for each feed and reads the Android order and GST fields", () => {
@@ -60,6 +85,24 @@ describe("live merchant state", () => {
       ledger: [{ id: "sale", hsnCode: "1234", gstAmountInr: 0, invoiceNumber: "INV-1", createdAtMs: 123 }],
       orders: [{ id: "order", orderNumber: "1", status: "DISPATCHED", trackingId: "123" }],
     });
+  });
+
+  it("reuses four live feeds across navigation and replays the latest mutation, not the old snapshot", () => {
+    const metadata = { fromCache: false };
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    render();
+    state.listeners[1].success({ docs: [{ id: 'p', data: () => ({ stockQty: 3 }) }], metadata });
+    state.effects.forEach(e => e.cleanup?.());
+    state.values = []; state.effects = [];
+    state.listeners[1].success({ docs: [{ id: 'p', data: () => ({ stockQty: 2 }) }], metadata });
+    clock.mockReturnValue(2000);
+    render();
+    expect(state.listeners).toHaveLength(4);
+    expect(render().items[0].stockQty).toBe(2);
+    expect(render().lastSyncedAt).toBe(1000);
+    clock.mockRestore();
+    selectLiveOwner('other');
+    expect(state.listeners.every(l => l.unsubscribe.mock.calls.length === 1)).toBe(true);
   });
 
   it("opens no listeners and exposes no shop records without a signed-in user", () => {
@@ -95,5 +138,24 @@ describe("live merchant state", () => {
     state.record = row;
     await actions.changeCredit(row, { kind: "delete" });
     expect(state.remove).toHaveBeenCalledWith("users/merchant/ledger/entry");
+  });
+});
+
+
+describe('live cache policy', () => {
+  it('deduplicates, evicts after five seconds, ignores late old-account callbacks', () => {
+    vi.useFakeTimers(); selectLiveOwner(null);
+    try {
+      let emit!: (v: number) => void;
+      const stop = vi.fn(), attach = vi.fn((next: (v:number) => void) => { emit = next; return stop; });
+      const a = vi.fn(), b = vi.fn();
+      const off = liveFeed('A','ledger',attach,a,vi.fn());
+      const off2 = liveFeed('A','ledger',attach,a,vi.fn());
+      expect(attach).toHaveBeenCalledTimes(1); emit(1); off(); off2();
+      vi.advanceTimersByTime(4999); expect(stop).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1); expect(stop).toHaveBeenCalledTimes(1);
+      const old = emit; liveFeed('B','ledger',attach,b,vi.fn()); old(99);
+      expect(b).not.toHaveBeenCalled(); emit(2); expect(b).toHaveBeenCalledExactlyOnceWith(2, expect.any(Number));
+    } finally { selectLiveOwner(null); vi.useRealTimers(); }
   });
 });

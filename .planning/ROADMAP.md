@@ -24,6 +24,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 - [x] **Phase 5: Polish and rehearse** (completed 2026-11-29)
 - [x] **Phase 5.1: Cloud deployment & Vercel serverless integration**
 - [ ] **Phase 6: Freeze and submit**
+- [ ] **Phase 6.1: Production readiness for real users**
 - [ ] **Phase 7: Final-year pilot**
 - [ ] **Phase 8: Production and partner integrations**
 
@@ -183,12 +184,28 @@ Provision Cactus Needle and Shruti on supported devices, use Android TTS for off
 
 Fresh-clone smoke, CI run, APK install, live URLs and public repository scan. Label demo-only paths. Freeze the tested commit, produce the recording and complete portal submission with time to spare.
 
+### Phase 6.1: Production readiness for real users (INSERTED)
+
+**Goal**: Close the [production-readiness audit](PRODUCTION-READINESS.md) release blockers before onboarding a real merchant. Preserve the Phase 6 submission candidate.
+
+- **Depends on**: Phase 6
+- **Requirements**: AUTH-01, API-01, SYNC-01, WEB-02, PRIV-01; transaction integrity prerequisite for INV-02.
+- **Owners**: Varad for Firebase, API, reviewed AI Studio Android exports and device evidence; Shreyesh for web verification. Coordinate Expo compatibility with Varad.
+
+**Success Criteria** (evidence required):
+1. Two fictional accounts verify permitted edits, denied cross-shop reads/writes, and legacy profile compatibility in an approved isolated test project. Use the phone test app, not an emulator or production merchant data.
+2. Concurrent sales, duplicate confirmation, reconnect and process restart produce one ledger/order posting and the correct stock, or an explicit failure with no partial writes. Verify on the candidate Android build, not just transaction doubles.
+3. Browser refresh, navigation, mutation and account switching preserve freshness without exposing the previous shop. Paginated details reconcile to complete report totals. Record observed operations separately from quota estimates.
+4. Verify named-database free quota, App Check rollout compatibility, debug-token remediation and dependency dispositions. Record quota monitoring, backup limitations, rollback procedure and a go/no-go decision. No billing, paid infrastructure or unapproved deployment.
+
+**Plans**: 0 plans. Run `/gsd-plan-phase 6.1`.
+
 ### Phase 7: Final-year pilot
 
 **Goal**: Make inventory and accounting dependable for a merchant pilot.
 
 - **Time**: After submission
-- **Depends on**: Phase 6
+- **Depends on**: Phase 6.1
 - **Requirements**: INV-02, Pilot backlog
 
 **Success Criteria** (what must be TRUE):

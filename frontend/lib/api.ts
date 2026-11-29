@@ -27,7 +27,7 @@ async function call<T>(path: string, init?: RequestInit & { auth?: boolean }): P
   if (init?.body) headers.set("Content-Type", "application/json");
   let res: Response;
   try {
-    res = await fetch(API_BASE_URL + path, { ...init, headers });
+    res = await fetch(API_BASE_URL + path, { ...init, headers, cache: "no-store", signal: init?.signal ?? AbortSignal.timeout(15000) });
   } catch {
     throw new ApiError(0, "Network error");
   }

@@ -76,3 +76,11 @@ async def test_profile_rejects_invalid_dialect(async_client, user_a_headers):
     }
     response = await async_client.put("/v1/profile", json=payload, headers=user_a_headers)
     assert response.status_code == 422
+
+
+async def test_profile_accepts_web_locale_and_prevents_shared_caching(async_client, user_a_headers):
+    r = await async_client.put('/v1/profile', headers=user_a_headers, json={
+        'shopName':'Shop', 'ownerName':'Owner', 'city':'Pune', 'preferredDialect':'hi-IN',
+    })
+    assert r.status_code == 200
+    assert 'no-store' in r.headers['cache-control']

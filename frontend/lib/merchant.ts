@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { collection, deleteDoc, deleteField, doc, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { liveFeed } from "./live-cache";
+import type { DocumentSnapshot, QuerySnapshot } from "firebase/firestore";
 import { useAuth } from "./auth";
 import { api, type Locale, type ProfileInput } from "./api";
 import { getFirebase } from "./firebase";
@@ -73,32 +75,38 @@ export function useMerchant() {
   const [pending, setPending] = useState<Partial<Record<Feed, boolean>>>({});
   const [online, setOnline] = useState(true);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setFeeds(initialFeeds);
+    setPending({});
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     setOnline(navigator.onLine);
-    const on = () => setOnline(true);
+    const on = () => { setOnline(true); if (Object.values(feeds).includes("error")) retry(); };
     const off = () => setOnline(false);
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
     return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
-  }, []);
+  }, [feeds, retry]);
 
   useEffect(() => {
     if (!uid) return;
 
     const { db } = getFirebase();
     const options = { includeMetadataChanges: true } as const;
-    const synced = (feed: Feed, metadata: { fromCache: boolean; hasPendingWrites?: boolean }, hasData: boolean) => {
+    const synced = (feed: Feed, metadata: { fromCache: boolean; hasPendingWrites?: boolean }, hasData: boolean, receivedAt: number) => {
       const { fromCache, hasPendingWrites = false } = metadata;
       setPending((previous) => previous[feed] === hasPendingWrites ? previous : { ...previous, [feed]: hasPendingWrites });
       setFeeds((previous) => ({
         ...previous,
         [feed]: !fromCache ? "server" : hasData || previous[feed] !== "waiting" ? "cache" : "waiting",
       }));
-      if (!fromCache && !hasPendingWrites) setLastSyncedAt(Date.now());
+      if (!fromCache && !hasPendingWrites) setLastSyncedAt(previous => Math.max(previous ?? 0, receivedAt));
     };
     const failed = (feed: Feed) => () => setFeeds((previous) => ({ ...previous, [feed]: "error" }));
-    const unsubProfile = onSnapshot(doc(db, "users", uid), options, (snap) => {
+    const unsubProfile = liveFeed<DocumentSnapshot>(uid, "profile", (next, error) => onSnapshot(doc(db, "users", uid), options, next, error), (snap, receivedAt) => {
       const d = snap.data();
       if (d || !snap.metadata.fromCache) {
         setProfile(d ? {
@@ -110,10 +118,10 @@ export function useMerchant() {
           onboardingCompleted: d.onboardingCompleted === true,
         } : null);
       }
-      synced("profile", snap.metadata, snap.exists());
+      synced("profile", snap.metadata, snap.exists(), receivedAt);
     }, failed("profile"));
 
-    const unsubProducts = onSnapshot(collection(db, "users", uid, "products"), options, (snap) => {
+    const unsubProducts = liveFeed<QuerySnapshot>(uid, "products", (next, error) => onSnapshot(collection(db, "users", uid, "products"), options, next, error), (snap, receivedAt) => {
       setItems(snap.docs.map((row) => {
         const d = row.data();
         return {
@@ -126,15 +134,15 @@ export function useMerchant() {
           lowStockThreshold: Number.isInteger(d.lowStockThreshold) ? d.lowStockThreshold : undefined,
         };
       }));
-      synced("products", snap.metadata, snap.docs.length > 0);
+      synced("products", snap.metadata, snap.docs.length > 0, receivedAt);
     }, failed("products"));
 
-    const unsubLedger = onSnapshot(collection(db, "users", uid, "ledger"), options, (snap) => {
+    const unsubLedger = liveFeed<QuerySnapshot>(uid, "ledger", (next, error) => onSnapshot(collection(db, "users", uid, "ledger"), options, next, error), (snap, receivedAt) => {
       setLedger(snap.docs.map((row) => readLedger(row.id, row.data({ serverTimestamps: "estimate" }))).sort(newestFirst));
-      synced("ledger", snap.metadata, snap.docs.length > 0);
+      synced("ledger", snap.metadata, snap.docs.length > 0, receivedAt);
     }, failed("ledger"));
 
-    const unsubOrders = onSnapshot(collection(db, "users", uid, "orders"), options, (snap) => {
+    const unsubOrders = liveFeed<QuerySnapshot>(uid, "orders", (next, error) => onSnapshot(collection(db, "users", uid, "orders"), options, next, error), (snap, receivedAt) => {
       setOrders(snap.docs.map((row): ShopOrder => {
         const d = row.data({ serverTimestamps: "estimate" });
         return {
@@ -145,11 +153,11 @@ export function useMerchant() {
           createdAtMs: millis(d.createdAt),
         };
       }).sort(newestFirst));
-      synced("orders", snap.metadata, snap.docs.length > 0);
+      synced("orders", snap.metadata, snap.docs.length > 0, receivedAt);
     }, failed("orders"));
 
     return () => { unsubProfile(); unsubProducts(); unsubLedger(); unsubOrders(); };
-  }, [uid]);
+  }, [uid, attempt]);
 
   const states = Object.values(feeds);
   const status: SyncStatus = states.includes("error") ? "error"
@@ -223,5 +231,5 @@ export function useMerchant() {
     [uid, productRef],
   );
 
-  return { status, profile, items, ledger, orders, feeds, lastSyncedAt, actions };
+  return { status, profile, items, ledger, orders, feeds, lastSyncedAt, actions, retry };
 }

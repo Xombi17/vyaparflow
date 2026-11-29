@@ -2,6 +2,7 @@ from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ALLOWED_DIALECTS = {
+    "hi-IN", "mr-IN", "ta-IN", "en-IN",
     "Hinglish (hi-IN / en-IN)",
     "Hindi (hi-IN)",
     "Marathi (mr-IN)",

@@ -52,6 +52,21 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    function validProfileEdit(d) {
+      return d.shopName is string && d.shopName.size() > 0 && d.shopName.size() <= 80 &&
+             d.ownerName is string && d.ownerName.size() > 0 && d.ownerName.size() <= 80 &&
+             d.city is string && d.city.size() > 0 && d.city.size() <= 60 &&
+             (d.get('businessCategory', null) == null ||
+              (d.businessCategory is string && d.businessCategory.size() <= 60)) &&
+             (d.get('gstin',null) == null || (d.gstin is string && d.gstin.size() <= 20)) &&
+             (d.get('udyamNumber',null) == null || (d.udyamNumber is string && d.udyamNumber.size() <= 32)) &&
+             (d.get('upiId',null) == null || (d.upiId is string && d.upiId.size() <= 64)) &&
+             d.get('ondcSellerEnabled',false) is bool && d.get('whatsappCatalogEnabled',false) is bool &&
+             d.get('onboardingCompleted',false) is bool && d.get('walkthroughCompleted',false) is bool &&
+             (d.preferredDialect == resource.data.preferredDialect || d.preferredDialect in ['hi-IN','mr-IN','ta-IN','en-IN']) &&
+             isValidTimestamp(d.updatedAt);
+    }
+
     function isValidProduct(data) {
       return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
              data.skuCode is string && data.skuCode.size() >= 1 && data.skuCode.size() <= 40 &&
@@ -110,6 +125,7 @@ service cloud.firestore {
              data.gstAmountInr is number && data.gstAmountInr >= 0 && data.gstAmountInr <= 100000000 &&
              (!('hsnCode' in data) || data.hsnCode == null || (data.hsnCode is string && data.hsnCode.size() <= 12)) &&
              data.paymentMode is string && data.paymentMode in ['UPI', 'CASH', 'UDHAAR', 'BANK'] &&
+             (!('movements' in data) || (data.movements is string && data.movements.size() <= 16000)) &&
              data.settled is bool &&
              (!('invoiceNumber' in data) || data.invoiceNumber == null || (data.invoiceNumber is string && data.invoiceNumber.size() <= 40)) &&
              isValidTimestamp(data.createdAt) &&
@@ -137,17 +153,14 @@ service cloud.firestore {
                        ]) &&
                        isValidMerchantProfile(incoming());
 
+      // FastAPI-created profiles use uid/category/publishTo* instead of the
+      // Android create schema. Preserve legacy fields; authorize only client edits.
       allow update: if isOwner(userId) &&
-                       isValidId(userId) &&
-                       isValidMerchantProfile(incoming()) &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'shopName', 'ownerName', 'gstin', 'udyamNumber',
-                         'city', 'businessCategory', 'preferredDialect', 'upiId',
-                         'ondcSellerEnabled', 'whatsappCatalogEnabled',
+                         'shopName', 'ownerName', 'city', 'businessCategory', 'preferredDialect',
+                         'upiId', 'gstin', 'udyamNumber', 'ondcSellerEnabled', 'whatsappCatalogEnabled',
                          'onboardingCompleted', 'walkthroughCompleted', 'updatedAt'
-                       ]);
+                       ]) && validProfileEdit(incoming());
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
@@ -216,7 +229,7 @@ service cloud.firestore {
                            'paymentMode', 'upiRef', 'status', 'courierPartner', 'pickupSlot', 'trackingId',
                            'createdAt', 'updatedAt'
                          ]) &&
-                         isValidOrder(incoming());
+                         incoming().status == 'NEW' && isValidOrder(incoming());
 
         allow update: if isOwner(userId) &&
                          isValidId(orderId) &&
@@ -264,7 +277,7 @@ service cloud.firestore {
                          incoming().keys().hasOnly([
                            'userId', 'entryType', 'partyName', 'description',
                            'amountInr', 'gstAmountInr', 'hsnCode', 'paymentMode',
-                           'settled', 'invoiceNumber', 'createdAt', 'updatedAt'
+                           'settled', 'invoiceNumber', 'movements', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidLedgerEntry(incoming());
 
@@ -274,9 +287,12 @@ service cloud.firestore {
                          incoming().userId == existing().userId &&
                          incoming().entryType == existing().entryType &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly([
-                           'settled', 'paymentMode', 'description', 'updatedAt'
-                         ]);
+                         existing().entryType in ['UDHAAR_GIVEN', 'UDHAAR_RECEIVED'] &&
+                         ((existing().settled == false && incoming().settled == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['settled','paymentMode','updatedAt'])) ||
+                          (incoming().diff(existing()).affectedKeys().hasOnly(['partyName','description','updatedAt'])) ||
+                          (!existing().settled && incoming().amountInr > 0 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['partyName','description','amountInr','updatedAt'])));
 
         allow delete: if isOwner(userId) && isValidId(entryId);
       }

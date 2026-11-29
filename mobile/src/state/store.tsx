@@ -6,6 +6,7 @@ import { splitInclusiveGst } from '../data/gst';
 import { FIREBASE_CONFIGURED } from '../config';
 import { getFirebase } from '../data/firebase';
 import * as repo from '../data/repo';
+import { invoiceNumberForPosting } from '../data/posting';
 import type { LedgerEntry, MerchantProfile, Order, OrderStatus, Product, TabKey } from '../types';
 
 export interface ChatTurn { id: number; from: 'merchant' | 'assistant'; text: string }
@@ -13,10 +14,12 @@ export type Mode = 'signedOut' | 'demo' | 'live';
 export type SyncState = 'demo' | 'connecting' | 'live' | 'offline' | 'saving' | 'error';
 
 export interface SaleInput {
+  postingId?: string;
   partyName: string; description: string; amountInr: number; gstRatePercent: number; hsnCode?: string;
   paymentMode: 'UPI' | 'CASH' | 'UDHAAR' | 'BANK'; productId?: string; quantity?: number;
 }
 export interface PurchaseInput {
+  postingId?: string;
   supplierName: string; invoiceNumber: string; description: string; totalInr: number; itcInr: number;
   stock: { productId: string; qty: number }[];
 }
@@ -90,16 +93,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSyncError(null);
   }, []);
 
-  const stopListening = useCallback(() => { unsub.current?.(); unsub.current = null; }, []);
+  const generation = useRef(0);
+  const stopListening = useCallback(() => { generation.current++; unsub.current?.(); unsub.current = null; }, []);
 
   // Firebase auth drives live mode. Without config the app runs on the fictional demo shop only.
   useEffect(() => {
     if (!FIREBASE_CONFIGURED) return;
     const { auth } = getFirebase();
-    return onAuthStateChanged(auth, async (user) => {
+    const off = onAuthStateChanged(auth, async (user) => {
       stopListening();
+      const ticket = generation.current;
+      const current = () => generation.current === ticket && auth.currentUser?.uid === user?.uid;
       if (!user) {
-        if (modeRef.current === 'live') { clearAll(); setMode('signedOut'); setUid(null); }
+        if (modeRef.current !== 'demo') { clearAll(); setMode('signedOut'); setUid(null); }
         return;
       }
       clearAll();
@@ -107,17 +113,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         await repo.ensureMerchantProfile(user.uid, user.displayName ?? '');
       } catch (e) {
+        if (!current()) return;
         setSync('error'); setSyncError((e as Error).message);
       }
+      if (!current()) return;
       const track = (m: repo.SyncMeta) => setSync(m.pending ? 'saving' : m.fromCache ? 'offline' : 'live');
       unsub.current = repo.subscribeAll(user.uid, {
-        profile: (p, m) => { setProfile(p); track(m); },
-        products: (r, m) => { setProducts(r); track(m); },
-        orders: (r, m) => { setOrders(r); track(m); },
-        ledger: (r, m) => { setLedger(r); track(m); },
-        error: (e) => { setSync('error'); setSyncError(e.message); },
+        profile: (p, m) => { if (!current()) return; setProfile(p); track(m); },
+        products: (r, m) => { if (!current()) return; setProducts(r); track(m); },
+        orders: (r, m) => { if (!current()) return; setOrders(r); track(m); },
+        ledger: (r, m) => { if (!current()) return; setLedger(r); track(m); },
+        error: (e) => { if (!current()) return; setSync('error'); setSyncError(e.message); },
       });
     });
+    return () => { off(); stopListening(); };
   }, [clearAll, stopListening]);
 
   const startGuestDemo = useCallback(() => {
@@ -150,21 +159,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [isLive, uid, live]);
 
   const updateStock = useCallback((id: string, delta: number) => {
-    const cur = products.find((p) => p.id === id);
-    if (cur) setStockTo(id, cur.stockQty + delta);
-  }, [products, setStockTo]);
+    if (isLive) { live(repo.adjustProductStock(uid!, id, delta)).catch(() => {}); return; }
+    setProducts((rows) => rows.map((p) => p.id === id ? { ...p, stockQty: Math.max(0, p.stockQty + delta) } : p));
+  }, [isLive, uid, live]);
 
   const recordSale = useCallback(async (s: SaleInput): Promise<LedgerEntry> => {
     const [, gst] = splitInclusiveGst(s.amountInr, s.gstRatePercent);
     const entry: NewEntry = {
       entryType: s.paymentMode === 'UDHAAR' ? 'UDHAAR_GIVEN' : 'SALE', partyName: s.partyName || 'Walk-in customer', description: s.description,
       amountInr: s.amountInr, gstAmountInr: s.paymentMode === 'UDHAAR' ? 0 : gst, hsnCode: s.hsnCode, paymentMode: s.paymentMode,
-      settled: s.paymentMode !== 'UDHAAR', invoiceNumber: s.paymentMode === 'UDHAAR' ? undefined : invoiceNo(),
+      settled: s.paymentMode !== 'UDHAAR', invoiceNumber: s.paymentMode === 'UDHAAR' ? undefined : s.postingId ? invoiceNumberForPosting(s.postingId) : invoiceNo(),
     };
     const prod = s.productId ? products.find((p) => p.id === s.productId) : undefined;
-    const stock = prod ? [{ productId: prod.id, stockQty: prod.stockQty - (s.quantity ?? 1) }] : [];
+    const stock = s.productId ? [{ productId: s.productId, delta: -(s.quantity ?? 1) }] : [];
     if (isLive) {
-      await live(repo.createLedgerWithStock(uid!, entry, stock));
+      await live(repo.createLedgerWithStock(uid!, entry, stock, s.postingId));
     } else {
       setLedger((prev) => [{ ...entry, id: `led_${uid8()}`, createdAtMs: Date.now() }, ...prev]);
       if (prod) setProducts((prev) => prev.map((p) => (p.id === prod.id ? { ...p, stockQty: Math.max(0, p.stockQty - (s.quantity ?? 1)) } : p)));
@@ -177,8 +186,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       entryType: 'PURCHASE', partyName: p.supplierName || 'Supplier', description: p.description, amountInr: p.totalInr,
       gstAmountInr: p.itcInr, paymentMode: 'BANK', settled: true, invoiceNumber: p.invoiceNumber,
     };
+    if (isLive) return live(repo.createLedgerWithStock(uid!, entry, p.stock.map((s) => ({ productId: s.productId, delta: s.qty })), p.postingId));
     const stock = p.stock.map((s) => ({ productId: s.productId, stockQty: (products.find((x) => x.id === s.productId)?.stockQty ?? 0) + s.qty }));
-    if (isLive) return live(repo.createLedgerWithStock(uid!, entry, stock));
     setLedger((prev) => [{ ...entry, id: `led_${uid8()}`, createdAtMs: Date.now() }, ...prev]);
     setProducts((prev) => prev.map((x) => { const s = stock.find((y) => y.productId === x.id); return s ? { ...x, stockQty: s.stockQty } : x; }));
   }, [isLive, uid, products, live]);
@@ -209,7 +218,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setProfile((cur) => (cur ? { ...cur, ...p, preferredDialect: p.preferredDialect as MerchantProfile['preferredDialect'] } : cur));
   }, [isLive, uid, live]);
 
+  const draftIds = useRef(new WeakMap<PendingDraft, string>());
   const apply = useCallback((d: PendingDraft): string => {
+    let postingId = draftIds.current.get(d);
+    if (uid && !postingId && ["ADD_SALE", "ADD_UDHAAR", "ADD_EXPENSE"].includes(d.action)) {
+      postingId = repo.newPostingId(uid); draftIds.current.set(d, postingId);
+    }
     switch (d.action) {
       case 'ADD_PRODUCT':
         addProduct({
@@ -221,24 +235,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return `Added ${d.productName} to catalog`;
       case 'UPDATE_STOCK': {
         const cur = products.find((p) => p.id === d.productId);
-        if (cur) setStockTo(cur.id, d.absoluteStock != null ? d.absoluteStock : cur.stockQty + (d.stockDelta ?? 0));
+        if (cur && d.absoluteStock != null) setStockTo(cur.id, d.absoluteStock);
+        else if (cur) updateStock(cur.id, d.stockDelta ?? 0);
         return `Stock updated for ${d.productName}`;
       }
       case 'ADD_SALE':
         recordSale({
-          partyName: d.partyName ?? '', description: `${d.quantity ?? 1}x ${d.productName || 'items'}`, amountInr: d.amountInr ?? 0,
+          postingId, partyName: d.partyName ?? '', description: `${d.quantity ?? 1}x ${d.productName || 'items'}`, amountInr: d.amountInr ?? 0,
           gstRatePercent: d.gstRatePercent ?? 5, hsnCode: d.hsnCode, paymentMode: ledgerMode(d.paymentMode), productId: d.productId, quantity: d.quantity,
         }).catch(() => {});
         return `Sale of ₹${d.amountInr} recorded`;
       case 'ADD_UDHAAR':
-        recordSale({ partyName: d.partyName ?? '', description: d.description ?? 'Udhaar', amountInr: d.amountInr ?? 0, gstRatePercent: 0, paymentMode: 'UDHAAR' }).catch(() => {});
+        recordSale({ postingId, partyName: d.partyName ?? '', description: d.description ?? 'Udhaar', amountInr: d.amountInr ?? 0, gstRatePercent: 0, paymentMode: 'UDHAAR' }).catch(() => {});
         return `Udhaar added for ${d.partyName}`;
       case 'SETTLE_UDHAAR':
         if (d.ledgerId) settleUdhaar(d.ledgerId);
         return `${d.partyName}'s udhaar settled`;
       case 'ADD_EXPENSE': {
         const e: NewEntry = { entryType: 'EXPENSE', partyName: 'Shop expense', description: d.description ?? 'Expense', amountInr: d.amountInr ?? 0, gstAmountInr: 0, paymentMode: 'UPI', settled: true };
-        if (isLive) live(repo.createLedgerEntry(uid!, e)).catch(() => {});
+        if (isLive) live(repo.createLedgerEntry(uid!, e, postingId)).catch(() => {});
         else setLedger((prev) => [{ ...e, id: `led_${uid8()}`, createdAtMs: Date.now() }, ...prev]);
         return 'Expense logged';
       }
@@ -248,16 +263,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       default:
         return '';
     }
-  }, [addProduct, products, setStockTo, recordSale, settleUdhaar, changeOrder, isLive, uid, live]);
+  }, [addProduct, products, setStockTo, updateStock, recordSale, settleUdhaar, changeOrder, isLive, uid, live]);
 
   const submitCommand = useCallback((text: string): AgentOutcome => {
     const out = processTurn(text, { products, orders, ledger, pending });
     setTurns((t) => [...t, { id: seq++, from: 'merchant', text }, { id: seq++, from: 'assistant', text: out.reply }]);
-    if (out.execute) { setReceipt(apply(out.execute)); setPending(null); }
+    if (out.execute) {
+      const receipt = apply(out.execute);
+      setReceipt(isLive ? 'Submitted. Check sync status before relying on this entry.' : receipt);
+      setPending(null);
+    }
     else setPending(out.pending ?? null);
     if (out.tab) setTab(out.tab);
     return out;
-  }, [products, orders, ledger, pending, apply]);
+  }, [products, orders, ledger, pending, apply, isLive]);
 
   const value = useMemo<Store>(() => ({
     mode, uid, signedIn: mode !== 'signedOut', sync, syncError, profile, products, orders, ledger, pending, turns, lastReceipt, tab, setTab,
