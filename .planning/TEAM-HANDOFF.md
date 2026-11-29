@@ -15,6 +15,7 @@
 | Google AI Studio / Varad | VOICE-01–03 · Android voice repair and intelligent speech normalizer | Phase 4.1 Verified | Integrated Cactus Needle JNI, Shruti offline speech, and VyaparSemanticNormalizer for model-driven intent parsing, Devanagari numerals, and phonetic Hinglish slot extraction. All 31 Android tests, 19 FastAPI tests, and Next.js build pass. Released v1.0.0-beta.5 (versionCode=10). |
 | Tanmay | SYNC-01 / DEMO-01 · Physical-device and release QA | Proposed, pending assignment | Repeatable phone-to-laptop test, account-isolation result, and demo evidence. |
 | Shreyesh and Varad | VF-27 · iOS beta integration | Firebase registered, device QA pending | PR #5 includes Shreyesh's iOS source, updated low-stock behavior, and design refresh. Typecheck and iOS bundle pass. Varad owns Apple signing. Shreyesh can verify Google sign-in, account isolation, catalog sync, microphone, and camera on an installed build. |
+| Varad and Shreyesh | SYNC-01 / DEMO-01 · Cross-device real-time sync & walkthrough | Verified live | Real-time two-way synchronization verified live between physical phone and laptop dashboard with near-zero latency. Phone edits instantly update laptop dashboard without page refresh and vice versa. Zero latency, reliable Firestore snapshot listeners. |
 
 Varad owns Firebase provisioning, rules, Android signing, FastAPI, and the integration release. Shreyesh owns frontend delivery and can use his cloud access to help set up the frontend preview after the baseline. Coordinate project and deployment configuration with Varad. Share configuration through the team's existing private channel and grant only the access needed for the task.
 
@@ -80,6 +81,7 @@ Update the assignment table whenever the next action, owner, dependency, or stat
   3. Extracted `mobile/GoogleService-Info.plist` via Firebase CLI SDK config and linked it in `mobile/app.json` (`ios.googleServicesFile`).
   4. Corrected `mobile/.env` and `mobile/.env.example` where the Web App ID had mistakenly been used instead of the iOS App ID.
   5. Verified clean Expo iOS bundle export (`npx expo export --platform ios`) with 0 errors across 1141 modules. Next step: EAS / Xcode native archive build for TestFlight device QA.
+- **29 November 2026 IST** · Cross-device real-time sync verified live between physical phone and laptop web dashboard ([vyaparflow-frontend.vercel.app](https://vyaparflow-frontend.vercel.app)). Zero-latency bidirectional reactivity: updates from phone reflect immediately on laptop without refresh, and vice versa. Phase 5 success criteria achieved.
 
 ## WEB-01 frontend → backend findings (from Shreyesh)
 

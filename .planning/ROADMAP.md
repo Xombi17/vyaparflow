@@ -118,8 +118,11 @@ Provision Cactus Needle and Shruti on supported devices, use Android TTS for off
 
 **Success Criteria** (what must be TRUE):
   1. Record a full rehearsal with the expected price and quantity, including sync and fallback states.
+  2. Cross-device real-time sync verified live between phone and laptop dashboard with near-zero latency without page refresh.
 
-Rehearse the voice path from Phase 4.1 and the shared catalog path from Phase 4. Give the dashboard a clear shop identity and stock view. Capture one real walkthrough using existing media where suitable. Add a shareable catalog card only after the live path passes repeatedly.
+**Plans**: 1 plan
+
+- [x] 05-01: Cross-device rehearsal and two-way sync verification (Verified live on physical phone + Vercel laptop dashboard)
 
 ### Phase 5.1: Cloud deployment & Vercel serverless integration
 

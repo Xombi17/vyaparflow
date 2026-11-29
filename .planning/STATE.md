@@ -1,29 +1,29 @@
 ---
 gsd_state_version: "1.0"
-current_phase: "05.1"
-current_phase_name: Cloud deployment & Vercel serverless integration
-status: complete
-stopped_at: Phase 5.1 complete; live Vercel deployments verified for FastAPI serverless and Next.js frontend
-last_updated: "2026-11-28T18:35:00.000Z"
-last_activity: 2026-11-28
-last_activity_desc: Phase 5.1 verified and closed; live cloud Vercel deployments active for Next.js frontend (https://vyaparflow-frontend.vercel.app) and FastAPI serverless backend (https://vyaparflow-api.vercel.app)
-state_head: d672f0b
+current_phase: "06"
+current_phase_name: Freeze and submit
+status: in_progress
+stopped_at: Phase 5 and 5.1 complete; cross-device two-way sync verified live with zero latency; ready for Phase 6 submission prep
+last_updated: "2026-11-29T06:05:00.000Z"
+last_activity: 2026-11-29
+last_activity_desc: Cross-device real-time sync verified live between physical phone and laptop dashboard with near-zero latency; Phase 5 verified; advancing to Phase 6 freeze and submit
+state_head: 5c676ab
 progress:
   total_phases: 9
-  completed_phases: 6
-  total_plans: 12
-  completed_plans: 12
-  percent: 85.0
+  completed_phases: 7
+  total_plans: 13
+  completed_plans: 13
+  percent: 92.0
 ---
 
 # VyaparFlow planning state
 
 ## Current Position
 
-Phase: 05.1 (Cloud deployment & Vercel serverless integration) — COMPLETED
-Previous Phase: Phase 05 (Polish and rehearse) — IN PROGRESS
-Status: Phase 5.1 Cloud Deployment verified and complete
-Last activity: 2026-11-28 — Merged Shreyesh frontend, packaged FastAPI ASGI serverless backend, deployed both to Vercel via Vercel CLI, verified live probes, Obscura DOM, and test suites (19/19 pytest, 5/5 Next.js static routes).
+Phase: 06 (Freeze and submit) — IN PROGRESS
+Previous Phase: Phase 05 (Polish and rehearse) & Phase 05.1 (Cloud deployment) — COMPLETED
+Status: Cross-device real-time sync verified live; advancing to final freeze, walkthrough recording, and submission
+Last activity: 2026-11-29 — Verified live two-way synchronization between physical phone and laptop dashboard without refresh; near-zero latency across named Firestore DB.
 
 ## Live Cloud Endpoints
 

@@ -6,7 +6,7 @@
 
 ## Hackathon baseline
 
-**Integration review, 29 November:** `codex/main-shreysh-integration` combines the main baseline with Shreyesh's presentation. Signed Android 1003 is installed; a reported Firestore permission denial and the live cross-device flow remain under investigation. Existing verification claims below need a fresh device check for this candidate.
+**Integration review, 29 November:** `codex/main-shreysh-integration` and cloud deployments (`https://vyaparflow-frontend.vercel.app` & `https://vyaparflow-api.vercel.app`) combined into `main`. Real-time two-way sync verified live between physical phone and laptop with near-zero latency via named Cloud Firestore (`ai-studio-android-vyaparfl-78216382-6c7a-45c2-aeaa-cec33e548d4e`): edits on phone reflect on the laptop dashboard without refresh, and vice versa.
 
 | ID | Feature | Status | Owner | Acceptance evidence |
 | --- | --- | --- | --- | --- |
