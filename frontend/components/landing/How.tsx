@@ -12,7 +12,6 @@ const ICONS = [
   <path key="c" d="M3 6h18v10H3zM8 20h8M12 16v4" />,
 ];
 
-/** Three boxed nodes joined by connectors; a pulse travels node to node on a loop. */
 export default function How() {
   const { lang } = useI18n();
   const h = SITE[lang];
@@ -21,31 +20,19 @@ export default function How() {
   useGSAP(
     () => {
       const mm = gsap.matchMedia();
-      mm.add(MOTION_OK, (ctx) => {
-        const horizontal = window.matchMedia("(min-width: 900px)").matches;
-        const nodes = gsap.utils.toArray<HTMLElement>(".node");
-        const links = gsap.utils.toArray<HTMLElement>(".link");
-        const dots = gsap.utils.toArray<HTMLElement>(".link b");
-
-        // Reveal: node, line draws, next node
-        const reveal = gsap.timeline({ scrollTrigger: { trigger: ".flow", start: "top 80%", once: true } });
-        reveal.from(".how .sec-head > *", { y: 28, opacity: 0, stagger: 0.1, duration: 0.8, ease: "power3.out" });
-        nodes.forEach((n, i) => {
-          reveal.from(n, { y: 40, opacity: 0, scale: 0.94, duration: 0.7, ease: "power3.out" }, i * 0.45 + 0.2);
-          if (links[i]) reveal.from(links[i].querySelector("i"), { [horizontal ? "scaleX" : "scaleY"]: 0, transformOrigin: horizontal ? "left center" : "center top", duration: 0.45, ease: "none" }, i * 0.45 + 0.55);
+      mm.add(MOTION_OK, () => {
+        gsap.utils.toArray<HTMLElement>(".node").forEach((node, i) => {
+          gsap.from(node, {
+            y: 55, scale: 0.94, opacity: 0.5, duration: 0.9, delay: i * 0.12, ease: "power4.out",
+            scrollTrigger: { trigger: node, start: "top 88%", toggleActions: "play none none reverse" },
+          });
         });
-
-        // Looping pulse: ring on a node, then a dot travels the connector to the next one
-        const loop = gsap.timeline({ repeat: -1, repeatDelay: 0.8, delay: 2.2, scrollTrigger: { trigger: ".flow", start: "top 80%" } });
-        nodes.forEach((n, i) => {
-          loop.to(n, { boxShadow: "0 0 0 6px rgba(110,44,51,0.18), 0 24px 50px -28px rgba(58,21,23,0.6)", borderColor: "#6e2c33", duration: 0.35 })
-            .to(n.querySelector(".ico"), { scale: 1.12, rotate: 8, duration: 0.3, ease: "back.out(3)" }, "<");
-          if (dots[i]) loop.fromTo(dots[i], { [horizontal ? "x" : "y"]: 0, opacity: 1 }, { [horizontal ? "x" : "y"]: horizontal ? 34 : 56, duration: 0.6, ease: "power1.inOut" }, "-=0.05")
-            .set(dots[i], { opacity: 0 });
-          loop.to(n, { boxShadow: "0 0 0 0 rgba(110,44,51,0), 0 24px 50px -28px rgba(58,21,23,0.25)", borderColor: "rgba(29,18,16,0.12)", duration: 0.4 }, "-=0.1")
-            .to(n.querySelector(".ico"), { scale: 1, rotate: 0, duration: 0.3 }, "<");
+        gsap.utils.toArray<HTMLElement>(".link i").forEach((line) => {
+          gsap.from(line, {
+            scale: 0.2, opacity: 0.2, duration: 0.8, ease: "power4.out",
+            scrollTrigger: { trigger: line, start: "top 88%", toggleActions: "play none none reverse" },
+          });
         });
-        ctx.add(() => {});
       });
     },
     { scope: root, dependencies: [lang] },
@@ -70,7 +57,7 @@ export default function How() {
                 <p>{s.d}</p>
               </article>
               {i < h.steps.length - 1 && (
-                <div className="link" aria-hidden><i /><b /></div>
+                <div className="link" aria-hidden><i /></div>
               )}
             </li>
           ))}

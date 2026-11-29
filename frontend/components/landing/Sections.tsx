@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+import { gsap, useGSAP, MOTION_OK } from "@/lib/gsap";
 import { useI18n } from "@/lib/i18n";
 import { SITE } from "@/lib/dict/site";
 import { formatInr } from "@/lib/inventory";
@@ -39,8 +41,23 @@ export function ProductStory() {
   const { lang } = useI18n();
   const s = SITE[lang].product;
   const L = s.labels;
+  const root = useRef<HTMLElement>(null);
+  useGSAP(() => {
+    const mm = gsap.matchMedia();
+    mm.add(MOTION_OK, () => {
+      gsap.utils.toArray<HTMLElement>(".st-row").forEach((row) => {
+        const timeline = gsap.timeline({
+          scrollTrigger: { trigger: row, start: "top 85%", toggleActions: "play none none reverse" },
+          defaults: { ease: "power4.out" },
+        });
+        timeline.from(row.querySelector(".st-ui"), { y: 55, scale: 0.94, opacity: 0.45, duration: 1 })
+          .from(row.querySelector(".st-cmd"), { x: -30, opacity: 0.35, duration: 0.7 }, 0.15)
+          .from(row.querySelectorAll(".st-r"), { y: 22, opacity: 0.35, stagger: 0.15, duration: 0.7 }, 0.55);
+      });
+    });
+  }, { scope: root });
   return (
-    <section className="story card" id="product" aria-labelledby="story-h">
+    <section ref={root} className="story card" id="product" aria-labelledby="story-h">
       <div className="wrap">
         <div className="sec-head">
           <span className="tag"><i /> {s.tag}</span>

@@ -22,7 +22,6 @@ export default function Hero() {
   const dl = SITE[lang].demo.dash;
   const owed = totalOutstanding(khaataBalances(SAMPLE_LEDGER));
   const root = useRef<HTMLElement>(null);
-  const tilt = useRef<HTMLDivElement>(null);
 
   // Entrance sequence (once)
   useGSAP(
@@ -47,31 +46,6 @@ export default function Hero() {
     { scope: root },
   );
 
-  // Pointer tilt (fine pointers only)
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-      mm.add(`${MOTION_OK} and (hover: hover) and (pointer: fine)`, () => {
-        const el = root.current!;
-        const rx = gsap.quickTo(tilt.current, "rotationX", { duration: 0.8, ease: "power3" });
-        const ry = gsap.quickTo(tilt.current, "rotationY", { duration: 0.8, ease: "power3" });
-        const move = (e: PointerEvent) => {
-          const b = el.getBoundingClientRect();
-          ry(((e.clientX - b.left) / b.width - 0.5) * 10);
-          rx(-((e.clientY - b.top) / b.height - 0.5) * 6);
-        };
-        const leave = () => (rx(0), ry(0));
-        el.addEventListener("pointermove", move);
-        el.addEventListener("pointerleave", leave);
-        return () => {
-          el.removeEventListener("pointermove", move);
-          el.removeEventListener("pointerleave", leave);
-        };
-      });
-    },
-    { scope: root },
-  );
-
   return (
     <section className="hero card card-cream" ref={root} id="top">
       <div className="hero-bg" aria-hidden />
@@ -90,8 +64,8 @@ export default function Hero() {
         </h1>
         <p className="hero-sub">{h.sub}</p>
         <div className="hero-cta">
-          <a className="btn btn-primary" href="#demo" data-magnetic>{h.cta1}</a>
-          <a className="btn btn-light" href="#how" data-magnetic>{h.cta2}</a>
+          <a className="btn btn-primary" href="#demo">{h.cta1}</a>
+          <a className="btn btn-light" href="#how">{h.cta2}</a>
         </div>
         <p className="hero-note">{h.note}</p>
         <p className="hero-side">
@@ -101,7 +75,7 @@ export default function Hero() {
       </div>
 
       <div className="hero-stage-wrap">
-        <div className="hero-stage-tilt" ref={tilt}>
+        <div className="hero-stage-tilt">
           <PhoneMock />
         </div>
       <div className="hero-widgets" aria-hidden>

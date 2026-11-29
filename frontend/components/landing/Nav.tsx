@@ -164,7 +164,7 @@ export default function Nav() {
         <div className="nav-right">
           <LangSwitcher />
           <Link href="/login" className="btn btn-light btn-sm nav-login">{n.login}</Link>
-          <a href="#demo" className="btn btn-primary btn-sm nav-demo" data-magnetic>{n.demo}</a>
+          <a href="#demo" className="btn btn-primary btn-sm nav-demo">{n.demo}</a>
           <button ref={opener} className="icon-btn nav-burger" aria-label={n.menu} aria-expanded={open} aria-controls="menu-panel" onClick={() => setOpen(true)}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 8h16M4 16h16" /></svg>
           </button>
