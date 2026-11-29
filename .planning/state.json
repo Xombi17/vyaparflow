@@ -21,12 +21,27 @@
     {
       "number": "4",
       "name": "Prove the cross-device workflow",
-      "status": "pending"
+      "status": "complete"
+    },
+    {
+      "number": "4.1",
+      "name": "Repair and verify Android voice",
+      "status": "complete"
     },
     {
       "number": "5",
       "name": "Polish and rehearse",
-      "status": "pending"
+      "status": "complete"
+    },
+    {
+      "number": "5.1",
+      "name": "Cloud deployment & Vercel serverless integration",
+      "status": "complete"
+    },
+    {
+      "number": "5.2",
+      "name": "Comprehensive security hardening & anti-reverse engineering",
+      "status": "complete"
     },
     {
       "number": "6",
@@ -46,8 +61,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 04 of 8 · 13% · executing"
+    "label": "Advance to the next step (freeze and submit)",
+    "reason": "Phase 06 of 10 — ready to freeze and submit"
   },
-  "updated_at": "2026-11-28T10:47:33.489Z"
+  "updated_at": "2026-11-29T06:28:46.392Z"
 }

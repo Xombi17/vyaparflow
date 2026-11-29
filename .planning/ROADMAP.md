@@ -21,7 +21,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 - [x] **Phase 3: Get the web and API online**
 - [x] **Phase 4: Prove the cross-device workflow**
 - [x] **Phase 4.1: Repair and verify Android voice**
-- [ ] **Phase 5: Polish and rehearse**
+- [x] **Phase 5: Polish and rehearse** (completed 2026-11-29)
 - [x] **Phase 5.1: Cloud deployment & Vercel serverless integration**
 - [ ] **Phase 6: Freeze and submit**
 - [ ] **Phase 7: Final-year pilot**
@@ -120,7 +120,7 @@ Provision Cactus Needle and Shruti on supported devices, use Android TTS for off
   1. Record a full rehearsal with the expected price and quantity, including sync and fallback states.
   2. Cross-device real-time sync verified live between phone and laptop dashboard with near-zero latency without page refresh.
 
-**Plans**: 1 plan
+**Plans**: 1/1 plans complete
 
 - [x] 05-01: Cross-device rehearsal and two-way sync verification (Verified live on physical phone + Vercel laptop dashboard)
 
