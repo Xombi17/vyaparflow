@@ -22,6 +22,8 @@
 | VF-27 | iOS beta | Prototype | Shreyesh and Varad | Expo companion with Google sign-in, Firestore sync, voice, camera, bill scanning, UPI QR, and GST PDFs. Typecheck and iOS bundle pass. Verify sign-in, two-account isolation, and catalog sync to the dashboard on an installed iPhone build. See the [mobile README](mobile/README.md). |
 | VF-28 | Live laptop reporting and shop management | Prototype | Shreyesh | Google sign-in with the shared project. Stock filters and atomic stock adjustments, sales and expense reports, Khaata corrections and settlement, order tracking, GST, shared shop details and browser-specific preferences. Unit tests cover the owner-scoped writes, concurrent credit changes, report totals and preferences. See WEB-02 for connected-device checks. |
 
+VF-01 Docker judging run, 29 November. The public baseline plus the submission Docker files started on port 3000 with no `.env` or API keys. Obscura verified the fictional inventory updated only after confirmation. See [run instructions](README.md#run-the-hackathon-prototype).
+
 VF-01 local update, 29 November. The About Vyapar Flow and Core Features labels use React Bits SpecularButton with a highlight that moves without hover. Obscura checked the static fallback at desktop and phone widths, and an OpenGL ES check verified the moving edge highlight. Idle animation and pointer tracking await browser verification.
 
 [Release scope and implementation contract](.planning/ROADMAP.md) · [Acceptance requirements](.planning/REQUIREMENTS.md) · [Team ownership and assignments](.planning/TEAM-HANDOFF.md)
