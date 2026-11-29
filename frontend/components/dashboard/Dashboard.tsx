@@ -453,7 +453,7 @@ export default function Dashboard() {
 
   return (
     <div className="dash" ref={root}>
-      <aside className="d-side">
+      <aside className="d-side" data-lenis-prevent>
         <div className="d-brand">
           <Link href="/" className="logo" aria-label="VyaparFlow"><Mark />VyaparFlow</Link>
           <Link href="/" className="d-home"><Icon d={I.back} size={14} /> {d.home}</Link>
@@ -478,7 +478,7 @@ export default function Dashboard() {
         </div>
       </aside>
 
-      <section className="d-main">
+      <section className="d-main" data-lenis-prevent tabIndex={0} aria-label={shopName}>
         {!live && (
           <div className="d-banner" role="note">
             <span>{x.demoBanner}</span>
