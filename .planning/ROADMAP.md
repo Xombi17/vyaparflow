@@ -144,6 +144,26 @@ Provision Cactus Needle and Shruti on supported devices, use Android TTS for off
 
 [Phase 5.1 Plan](phases/05.1-cloud-deployment/05.1-01-PLAN.md) · [Phase 5.1 Summary](phases/05.1-cloud-deployment/05.1-01-SUMMARY.md)
 
+### Phase 5.2: Comprehensive security hardening & anti-reverse engineering
+
+**Goal**: Protect the application, API, database, and client bundles against injections, denial of service / rate limiting, AI-based code reverse engineering, and data leaks.
+
+- **Time**: H20–H22
+- **Depends on**: Phase 5.1
+- **Requirements**: SEC-01, API-01, WEB-01, ANDROID-01
+
+**Success Criteria** (what must be TRUE):
+  1. FastAPI backend enforces sliding-window rate limiting, input sanitation, and OWASP security headers.
+  2. Next.js production builds disable source maps, strip framework fingerprints, set strict CSP / anti-clickjacking headers, and block AI scraper decompilers in `robots.txt`.
+  3. Android release builds configure R8/ProGuard obfuscation, resource shrinking, and symbol stripping to prevent AI/JEB decompilation.
+  4. Cloud Firestore rules enforce strict data-type checking, value bounds, and owner-only mutation guards.
+
+**Plans**: 1 plan
+
+- [x] 05.2-01: Cross-stack security hardening, rate limiting, and anti-reverse engineering
+
+[Phase 5.2 Plan](phases/05.2-security-hardening/05.2-01-PLAN.md) · [Phase 5.2 Summary](phases/05.2-security-hardening/05.2-01-SUMMARY.md)
+
 ### Phase 6: Freeze and submit
 
 **Goal**: Freeze the verified revision and submit the required artifacts.

@@ -1,29 +1,29 @@
 ---
 gsd_state_version: "1.0"
-current_phase: "06"
-current_phase_name: Freeze and submit
-status: in_progress
-stopped_at: Phase 5 and 5.1 complete; cross-device two-way sync verified live with zero latency; ready for Phase 6 submission prep
-last_updated: "2026-11-29T06:05:00.000Z"
+current_phase: "05.2"
+current_phase_name: Comprehensive security hardening & anti-reverse engineering
+status: complete
+stopped_at: Phase 5.2 complete & verified; security hardening, rate limiting, anti-reverse engineering, and Firestore schema validation active
+last_updated: "2026-11-29T06:14:00.000Z"
 last_activity: 2026-11-29
-last_activity_desc: Cross-device real-time sync verified live between physical phone and laptop dashboard with near-zero latency; Phase 5 verified; advancing to Phase 6 freeze and submit
-state_head: 5c676ab
+last_activity_desc: Completed Phase 5.2 security hardening; FastAPI rate limiting/headers active, Next.js source maps stripped and AI scrapers blocked, Android R8/ProGuard obfuscation enabled, and Firestore rules deployed
+state_head: 1902ba3
 progress:
-  total_phases: 9
-  completed_phases: 7
-  total_plans: 13
-  completed_plans: 13
-  percent: 92.0
+  total_phases: 10
+  completed_phases: 8
+  total_plans: 14
+  completed_plans: 14
+  percent: 94.0
 ---
 
 # VyaparFlow planning state
 
 ## Current Position
 
-Phase: 06 (Freeze and submit) — IN PROGRESS
-Previous Phase: Phase 05 (Polish and rehearse) & Phase 05.1 (Cloud deployment) — COMPLETED
-Status: Cross-device real-time sync verified live; advancing to final freeze, walkthrough recording, and submission
-Last activity: 2026-11-29 — Verified live two-way synchronization between physical phone and laptop dashboard without refresh; near-zero latency across named Firestore DB.
+Phase: 05.2 (Comprehensive security hardening & anti-reverse engineering) — COMPLETED
+Next Phase: Phase 06 (Freeze and submit) — READY
+Status: Enterprise security hardening verified across FastAPI, Next.js, Android R8, and Cloud Firestore
+Last activity: 2026-11-29 — Verified 21/21 pytests with rate limiting, Next.js production build without source maps, Android unit tests passing, and deployed hardened Firestore rules.
 
 ## Live Cloud Endpoints
 

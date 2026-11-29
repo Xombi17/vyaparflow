@@ -12,6 +12,7 @@ from app.models import (
 from app.auth import verify_firebase_token
 from app.firestore import get_store
 from app.voice import router as voice_router
+from app.security import SecurityHeadersMiddleware, RateLimiterMiddleware
 
 app = FastAPI(
     title="VyaparFlow API",
@@ -19,6 +20,10 @@ app = FastAPI(
     version="0.1.0",
 )
 app.include_router(voice_router)
+
+# Security headers & Rate limiting middlewares
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RateLimiterMiddleware, max_requests=100, window_seconds=60)
 
 # CORS configuration for Next.js frontend (including local LAN IPs for mobile device testing)
 app.add_middleware(

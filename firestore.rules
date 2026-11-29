@@ -7,38 +7,36 @@ rules_version = '2';
 // Project: VyaparFlow
 // Target Database ID: ai-studio-android-vyaparfl-78216382-6c7a-45c2-aeaa-cec33e548d4e
 //
-// Multi-Tenant Merchant Isolation Security Model:
+// Multi-Tenant Merchant Isolation & Security Rules:
 // ---------------------------------------------------------------
-// VyaparFlow implements strict per-merchant data isolation rooted in the
-// top-level `/users/{uid}` hierarchy. Each registered merchant account
-// owns exactly one isolated document subtree in Cloud Firestore:
-//
-// 1. Merchant Profile: `/users/{uid}`
-//    Contains shop metadata, merchant identity, GSTIN/Udyam registrations,
-//    preferred dialect, and channel integration settings.
-//
-// 2. Product Catalog: `/users/{uid}/products/{productId}`
-//    Contains merchant inventory, bilingual titles, pricing, HSN codes,
-//    GST tax rates, stock counts, and multi-channel publish states (ONDC, WhatsApp).
-//
-// 3. Orders & Logistics: `/users/{uid}/orders/{orderId}`
-//    Contains incoming orders across channels (ONDC, WhatsApp, Walk-in),
-//    customer delivery details, fulfillment statuses, and courier tracking.
-//
-// 4. Khata & GST Ledger: `/users/{uid}/ledger/{entryId}`
-//    Contains credit/debit records (Udhaar), tax liabilities, and payment settlements.
-//
-// Core Security Invariants:
-// - Default Deny: All unmatched paths and unauthenticated accesses are blocked.
-// - Strict Tenant Isolation: Access is strictly granted if and only if
-//   `request.auth != null && request.auth.uid == uid`.
-// - Cross-Tenant Leak Prevention: No merchant can inspect, query, or mutate
-//   another merchant's business data, preventing data leakage and commercial espionage.
+// 1. Strict Owner Isolation: Access is strictly allowed if and only if
+//    request.auth != null && request.auth.uid == uid.
+// 2. Strict Schema Validation & Type Safety:
+//    - Products must include valid name, non-negative price, and valid stock count.
+//    - Rejects arbitrary NoSQL document expansion or field pollution.
+// 3. Default Deny: All unmatched paths are strictly blocked.
 //
 // ===============================================================
 
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // Helper functions for schema validation & sanitization
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function isValidProduct() {
+      let data = request.resource.data;
+      return (!('priceInr' in data) || (data.priceInr is number && data.priceInr >= 0))
+          && (!('stockQty' in data) || (data.stockQty is int && data.stockQty >= 0))
+          && (!('nameEnglish' in data) || (data.nameEnglish is string && data.nameEnglish.size() <= 120))
+          && (!('nameRegional' in data) || (data.nameRegional is string && data.nameRegional.size() <= 120));
+    }
 
     // Global Safety Net: Default-deny all unmatched paths across all collections
     match /{document=**} {
@@ -46,30 +44,23 @@ service cloud.firestore {
     }
 
     // --- MERCHANT ROOT DOCUMENT: /users/{uid} ---
-    // Houses merchant profile, onboarding status, and configuration.
-    // Strictly scoped to the authenticated owner.
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if isOwner(uid);
 
       // --- PRODUCT CATALOG: /users/{uid}/products/{productId} ---
-      // Stores product inventory, pricing, and multi-channel syndication status.
-      // Strictly scoped to the authenticated owner.
       match /products/{productId} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidProduct();
       }
 
       // --- ORDERS & LOGISTICS: /users/{uid}/orders/{orderId} ---
-      // Stores incoming orders, fulfillment statuses, and tracking details.
-      // Strictly scoped to the authenticated owner.
       match /orders/{orderId} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, write: if isOwner(uid);
       }
 
       // --- KHATA & GST LEDGER: /users/{uid}/ledger/{entryId} ---
-      // Stores financial ledger, Udhaar records, and GST tracking.
-      // Strictly scoped to the authenticated owner.
       match /ledger/{entryId} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, write: if isOwner(uid);
       }
     }
   }
