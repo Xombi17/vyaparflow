@@ -1,6 +1,20 @@
 # VyaparFlow
 
-VyaparFlow helps small shopkeepers record sales, restock inventory, and track customer credit without stopping to type. Merchants can speak a command, review the draft before saving, and manage the same shop from a web dashboard when connected.
+**A voice-first shop assistant for kiranas and small retailers.** Record stock changes and customer credit at the counter, then review the shop on a laptop.
+
+[Run the Docker demo](#run-the-hackathon-prototype) · [Try the hosted demo](https://vyaparflow-frontend.vercel.app/#demo)
+
+## Why VyaparFlow?
+
+Typing stock changes and customer credit into a form interrupts checkout. Writing them down for later means entering the same information twice. VyaparFlow lets merchants record what happened while serving customers, without saving a misheard command automatically.
+
+## How it works
+
+1. **Speak at the counter.** On Android, say a command such as “Add 20 kg of sugar at ₹45 per kg.” The app supports Hindi, Hinglish, and English voice commands.
+2. **Review before saving.** Check the detected item, quantity, and price. Correct any field, then confirm.
+3. **Check the same shop on the web.** With the same Google account and a connection, the dashboard shows synced catalog updates, low-stock items, and the khata (customer credit ledger).
+
+The connected prototype uses Firebase Auth and Firestore for shared shop data. Android supports on-device speech on compatible devices after setup; typed entry remains available if speech is unavailable. FastAPI handles authenticated profile operations and optional Deepgram speech services.
 
 ## Run the hackathon prototype
 
