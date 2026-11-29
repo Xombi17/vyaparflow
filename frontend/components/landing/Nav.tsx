@@ -3,8 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LANGS, useI18n } from "@/lib/i18n";
+import { usePathname } from "next/navigation";
 import { SITE } from "@/lib/dict/site";
-import { gsap, useGSAP, MOTION_OK } from "@/lib/gsap";
+import { EXTRA } from "@/lib/dict/extra";
+import { useAuth } from "@/lib/auth";
+import { Menu, X } from "lucide-react";
+import * as NavigationMenu from "@radix-ui/react-navigation-menu";
 
 export function Mark() {
   return (
@@ -24,10 +28,6 @@ export function LangSwitcher() {
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const current = LANGS.find((l) => l.code === lang)!;
-
-  useGSAP(() => {
-    gsap.to(list.current, { autoAlpha: open ? 1 : 0, y: open ? 0 : -8, duration: 0.25, ease: "power2.out" });
-  }, [open]);
 
   const close = useCallback((restore: boolean) => {
     setOpen(false);
@@ -65,7 +65,7 @@ export function LangSwitcher() {
         </svg>
         {current.native}
       </button>
-      <ul className="lang-list" role="listbox" ref={list} aria-label={t.a11y.language} onKeyDown={onListKey}>
+      <ul className="lang-list" data-open={open || undefined} inert={!open} role="listbox" ref={list} aria-label={t.a11y.language} onKeyDown={onListKey}>
         {LANGS.map((l) => (
           <li key={l.code} role="presentation">
             <button role="option" aria-selected={l.code === lang} lang={l.html} tabIndex={open ? 0 : -1} onClick={() => { setLang(l.code); close(true); }}>
@@ -84,56 +84,30 @@ const SECTIONS = ["product", "how", "languages", "uses"] as const;
 export default function Nav() {
   const { lang } = useI18n();
   const n = SITE[lang].nav;
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState<string>("");
-  const panel = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLButtonElement>(null);
-  const closer = useRef<HTMLButtonElement>(null);
-  const first = useRef(true);
+  const x = EXTRA[lang].nav;
+  const { mode } = useAuth();
+  const signedIn = mode === "user";
+  const pathname = usePathname();
+  // On the landing page anchors scroll in place; from other pages they go back to the home page first.
+  const home = pathname === "/" ? "" : "/";
+  const [active, setActive] = useState("");
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const trigger = useRef<HTMLElement>(null);
 
-  useGSAP(() => {
-    if (first.current) { first.current = false; return; }
-    const links = panel.current!.querySelectorAll("a");
-    const mm = gsap.matchMedia();
-    mm.add(MOTION_OK, () => {
-      if (open) {
-        gsap.set(panel.current, { visibility: "visible" });
-        gsap.to(panel.current, { clipPath: "inset(0 0 0% 0 round 22px)", duration: 0.5, ease: "expo.out" });
-        gsap.fromTo(links, { y: 24, opacity: 0 }, { y: 0, opacity: 1, stagger: 0.04, duration: 0.4, delay: 0.1, ease: "power3.out" });
-      } else {
-        gsap.to(panel.current, { clipPath: "inset(0 0 100% 0 round 22px)", duration: 0.35, ease: "expo.inOut", onComplete: () => gsap.set(panel.current, { visibility: "hidden" }) });
-      }
-    });
-    mm.add("(prefers-reduced-motion: reduce)", () => {
-      gsap.set(panel.current, { visibility: open ? "visible" : "hidden", clipPath: open ? "inset(0 0 0% 0 round 22px)" : "inset(0 0 100% 0 round 22px)" });
-    });
-  }, [open]);
-
-  // Mobile menu: Escape closes, focus moves in on open and back to the menu button on close, Tab stays inside.
-  useEffect(() => {
-    if (!open) return;
-    closer.current?.focus();
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setOpen(false); opener.current?.focus(); return; }
-      if (e.key !== "Tab") return;
-      const f = panel.current?.querySelectorAll<HTMLElement>("a, button");
-      if (!f?.length) return;
-      const [a, z] = [f[0], f[f.length - 1]];
-      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
-      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [open]);
+  const closeMenu = () => { if (disclosure.current) disclosure.current.open = false; };
 
   // Active section indicator
   useEffect(() => {
     const els = SECTIONS.map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
     if (!els.length || !("IntersectionObserver" in window)) return;
+    const visible = new Set<string>();
     const io = new IntersectionObserver(
       (entries) => {
-        const vis = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (vis) setActive(vis.target.id);
+        entries.forEach(({ target, isIntersecting }) => {
+          if (isIntersecting) visible.add(target.id);
+          else visible.delete(target.id);
+        });
+        setActive(SECTIONS.find((id) => visible.has(id)) ?? "");
       },
       { rootMargin: "-35% 0px -55% 0px", threshold: [0, 0.1, 0.5] },
     );
@@ -150,36 +124,66 @@ export default function Nav() {
     ["uses", n.useCases],
   ];
 
+  const sectionLinks = items.map(([id, label]) => (
+    <a key={id} href={`${home}#${id}`} aria-current={active === id ? "location" : undefined} onClick={closeMenu}>{label}</a>
+  ));
+  const pricing = <Link href="/pricing" aria-current={pathname === "/pricing" ? "page" : undefined} onClick={closeMenu}>{x.pricing}</Link>;
+
   return (
-    <>
-      <header className="nav">
+    <header className="nav">
+      <div className="nav-inner">
         <div className="nav-left">
           <Link href="/" className="logo" aria-label="VyaparFlow"><Mark />VyaparFlow</Link>
         </div>
-        <nav className="nav-center" aria-label={n.main}>
-          {items.map(([id, label]) => (
-            <a key={id} href={`#${id}`} aria-current={active === id ? "location" : undefined}>{label}</a>
-          ))}
-        </nav>
+        <NavigationMenu.Root className="public-menu" aria-label={n.main}>
+          <NavigationMenu.List className="public-menu-list">
+            {sectionLinks.map((link) => (
+              <NavigationMenu.Item key={link.key}>
+                <NavigationMenu.Link asChild>{link}</NavigationMenu.Link>
+              </NavigationMenu.Item>
+            ))}
+            <NavigationMenu.Item><NavigationMenu.Link asChild active={pathname === "/pricing"}>{pricing}</NavigationMenu.Link></NavigationMenu.Item>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
         <div className="nav-right">
           <LangSwitcher />
-          <Link href="/login" className="btn btn-light btn-sm nav-login">{n.login}</Link>
-          <a href="#demo" className="btn btn-primary btn-sm nav-demo">{n.demo}</a>
-          <button ref={opener} className="icon-btn nav-burger" aria-label={n.menu} aria-expanded={open} aria-controls="menu-panel" onClick={() => setOpen(true)}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 8h16M4 16h16" /></svg>
-          </button>
+          {signedIn ? (
+            <Link href="/dashboard" className="btn btn-primary btn-sm nav-demo">{x.dashboard}</Link>
+          ) : (
+            <>
+              <Link href="/login" className="btn btn-light btn-sm nav-login">{n.login}</Link>
+              <a href={`${home}#demo`} className="btn btn-primary btn-sm nav-demo">{n.demo}</a>
+            </>
+          )}
+          <details
+            className="nav-disclosure"
+            ref={disclosure}
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeMenu(); }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && event.currentTarget.open) {
+                closeMenu();
+                trigger.current?.focus();
+              }
+            }}
+          >
+            <summary className="icon-btn nav-burger" ref={trigger} aria-label={n.menu}>
+              <Menu size={19} aria-hidden="true" /><X size={19} aria-hidden="true" />
+            </summary>
+            <nav className="nav-sheet" aria-label={n.main}>
+              {sectionLinks}
+              {pricing}
+              {signedIn ? (
+                <Link href="/dashboard" className="btn btn-primary" onClick={closeMenu}>{x.dashboard}</Link>
+              ) : (
+                <>
+                  <a href={`${home}#demo`} className="btn btn-primary" onClick={closeMenu}>{n.demo}</a>
+                  <Link href="/login" className="btn btn-light" onClick={closeMenu}>{n.login}</Link>
+                </>
+              )}
+            </nav>
+          </details>
         </div>
-      </header>
-      <div className="menu-panel" data-lenis-prevent id="menu-panel" ref={panel} role="dialog" aria-modal="true" aria-label={n.menu} aria-hidden={!open}>
-        <button ref={closer} className="icon-btn menu-close" aria-label={n.close} tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); opener.current?.focus(); }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
-        </button>
-        {items.map(([id, label]) => (
-          <a key={id} href={`#${id}`} tabIndex={open ? 0 : -1} onClick={() => setOpen(false)}>{label}</a>
-        ))}
-        <a href="#demo" tabIndex={open ? 0 : -1} className="menu-cta" onClick={() => setOpen(false)}>{n.demo}</a>
-        <Link href="/login" tabIndex={open ? 0 : -1} className="menu-sub">{n.login}</Link>
       </div>
-    </>
+    </header>
   );
 }

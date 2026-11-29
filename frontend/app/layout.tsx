@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Inter_Tight, Noto_Sans_Devanagari, Noto_Sans_Tamil } from "next/font/google";
+import { Inter, Noto_Sans_Devanagari, Noto_Sans_Tamil } from "next/font/google";
 import { I18nProvider } from "@/lib/i18n";
 import { AuthProvider } from "@/lib/auth";
 import en from "@/lib/dict/site.en";
 import SmoothScroll from "@/components/SmoothScroll";
 import "./globals.css";
+import "./landing.css";
 
-const latin = Inter_Tight({ subsets: ["latin"], variable: "--font-latin", display: "swap" });
+const latin = Inter({ subsets: ["latin"], variable: "--font-latin", display: "swap" });
 const deva = Noto_Sans_Devanagari({ subsets: ["devanagari", "latin"], variable: "--font-deva", display: "swap" });
 const tamil = Noto_Sans_Tamil({ subsets: ["tamil", "latin"], variable: "--font-tamil", display: "swap" });
 

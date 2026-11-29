@@ -31,23 +31,33 @@ export default function SmoothScroll() {
     const onClick = (e: MouseEvent) => {
       const a = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
       const id = a?.getAttribute("href");
-      if (!a || !id || id === "#" || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
+      if (!a || !id || id === "#" || id === "#main" || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
       const target = document.querySelector<HTMLElement>(id);
       if (!target) return;
       e.preventDefault();
-      // Leave room for the sticky nav so the section heading is not hidden under it.
-      scrollToTarget(target, id === "#top" ? 0 : -76);
+      // Lenis reads the same scroll padding as native anchors.
+      scrollToTarget(target);
       history.replaceState(null, "", id);
     };
     document.addEventListener("click", onClick);
 
     // Re-measure when fonts or layout change height.
-    const ro = new ResizeObserver(() => ScrollTrigger.refresh());
+    // Pinned sections add spacers, so only refresh when the height really changed (avoids a refresh loop).
+    let lastH = document.body.offsetHeight;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const h = document.body.offsetHeight;
+        if (Math.abs(h - lastH) > 1) { lastH = h; ScrollTrigger.refresh(); }
+      });
+    });
     ro.observe(document.body);
 
     return () => {
       document.removeEventListener("click", onClick);
       ro.disconnect();
+      cancelAnimationFrame(raf);
       gsap.ticker.remove(tick);
       lenis.destroy();
       setLenis(null);

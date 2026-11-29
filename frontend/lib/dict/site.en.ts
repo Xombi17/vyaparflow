@@ -17,8 +17,8 @@ const en = {
     status: "Today: voice-drafted items on Android and a live catalog on the web. Billing, GST filing and ONDC are on the roadmap.",
   },
   demo: {
-    tag: "Live demo",
-    title: "Say it. Check it. Confirm it.",
+    tag: "Interactive demo",
+    title: "Experience voice billing\nin your language",
     sub: "Try a command on a fictional kirana store. Nothing is saved until you confirm.",
     sim: "Interactive simulation. Commands are matched by simple rules in your browser, not by an AI model, and nothing is sent to a server.",
     shop: "Sharma General Store (Sample)",

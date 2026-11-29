@@ -14,7 +14,7 @@ function graphemes(s: string) {
 const BARS = [38, 55, 46, 72, 60, 90, 66];
 
 /**
- * Phone mockup with three screens (0 voice, 1 draft, 2 synced).
+ * Phone mockup with four screens (voice, draft, saved, synced).
  * `active` crossfades between them; screen 0 types out the spoken caption on a loop.
  */
 export default function PhoneMock({ active = 0, float = true }: { active?: number; float?: boolean }) {
@@ -103,7 +103,7 @@ export default function PhoneMock({ active = 0, float = true }: { active?: numbe
         gsap.to(out, { autoAlpha: 0, yPercent: -4 * dir, filter: "blur(6px)", duration: 0.45, ease: "power2.in" });
         gsap.fromTo(inn, { autoAlpha: 0, yPercent: 6 * dir, filter: "blur(8px)" }, { autoAlpha: 1, yPercent: 0, filter: "blur(0px)", duration: 0.7, delay: 0.25, ease: "power3.out" });
         gsap.from(gsap.utils.toArray(inn[0]?.querySelectorAll("[data-in]") ?? []), { y: 22, opacity: 0, stagger: 0.08, duration: 0.6, delay: 0.4, ease: "power3.out" });
-        if (active === 2) gsap.from(q(".sync-chart span"), { scaleY: 0, stagger: 0.05, duration: 0.7, delay: 0.5, ease: "back.out(1.5)" });
+        if (active === 3) gsap.from(q(".sync-chart span"), { scaleY: 0, stagger: 0.05, duration: 0.7, delay: 0.5, ease: "back.out(1.5)" });
         gsap.fromTo(q(".phone"), { scale: 0.975 }, { scale: 1, duration: 0.8, ease: "elastic.out(1, 0.6)" });
       });
       mm.add("(prefers-reduced-motion: reduce)", () => {
@@ -119,6 +119,16 @@ export default function PhoneMock({ active = 0, float = true }: { active?: numbe
       <div className="phone">
         <div className="notch" />
         <div className="screen">
+          {/* iOS status bar and home indicator (decorative) */}
+          <div className="ios-status" aria-hidden>
+            <span className="ios-time">9:41</span>
+            <span className="ios-icons">
+              <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1" /><rect x="5" y="5.5" width="3" height="6.5" rx="1" /><rect x="10" y="3" width="3" height="9" rx="1" /><rect x="15" y="0" width="3" height="12" rx="1" /></svg>
+              <svg viewBox="0 0 17 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M1.5 4.2a10 10 0 0 1 14 0M4 7a6.4 6.4 0 0 1 9 0" /><circle cx="8.5" cy="10" r="1.2" fill="currentColor" stroke="none" /></svg>
+              <svg viewBox="0 0 27 12" fill="none"><rect x="0.6" y="0.6" width="22" height="10.8" rx="3.2" stroke="currentColor" strokeOpacity=".5" strokeWidth="1.1" /><rect x="2.2" y="2.2" width="17.5" height="7.6" rx="2" fill="currentColor" /><path d="M24.4 4v4c.9-.3 1.5-1.1 1.5-2s-.6-1.7-1.5-2z" fill="currentColor" fillOpacity=".5" /></svg>
+            </span>
+          </div>
+          <div className="ios-home" aria-hidden />
           {/* 0 · voice */}
           <div className="layer" data-layer="0" aria-live="polite">
             <div className="scr-brand"><i /> VyaparFlow</div>
@@ -179,8 +189,17 @@ export default function PhoneMock({ active = 0, float = true }: { active?: numbe
             </div>
           </div>
 
-          {/* 2 · synced */}
           <div className="layer" data-layer="2" aria-hidden={active !== 2}>
+            <div className="scr-brand"><i /> VyaparFlow</div>
+            <div className="phone-saved">
+              <span aria-hidden="true">✓</span>
+              <strong data-in>{t.phone.saved}</strong>
+              <p data-in>{t.phone.entry}</p>
+            </div>
+          </div>
+
+          {/* 3 · synced */}
+          <div className="layer" data-layer="3" aria-hidden={active !== 3}>
             <div className="scr-brand"><i /> VyaparFlow</div>
             <div className="sync-head" data-in>
               <small>{t.widgets.w1}</small>

@@ -1,95 +1,88 @@
 "use client";
 
-import { useRef } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { Languages, MonitorSmartphone, ShieldCheck } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { EXTRA } from "@/lib/dict/extra";
 import { useI18n } from "@/lib/i18n";
-import { SITE } from "@/lib/dict/site";
-import { formatInr } from "@/lib/inventory";
-import { khaataBalances, totalOutstanding } from "@/lib/khaata";
-import { SAMPLE_LEDGER, SAMPLE_PRODUCTS } from "@/lib/sample";
-import { gsap, useGSAP, ScrollTrigger, MOTION_OK } from "@/lib/gsap";
-import PhoneMock from "./PhoneMock";
+import { INTRO } from "./intro-copy";
 
-const words = (s: string) =>
-  s.split(" ").map((w, i, a) => (
-    <span className="line" key={i}>
-      <span>{w}{i < a.length - 1 ? " " : ""}</span>
-    </span>
-  ));
+const CHIP_ICONS = [Languages, ShieldCheck, MonitorSmartphone];
+
+/** Circuit traces behind the hero. One half is drawn and mirrored; the glowing lines pass under the phone. */
+function Circuit() {
+  const half = (
+    <>
+      <path className="tr" pathLength={1} d="M0 238H186l14 14v126" />
+      <path className="tr" pathLength={1} d="M0 292H296v178" />
+      <path className="tr" pathLength={1} d="M0 402H112l22-22h166" />
+      <path className="tr" pathLength={1} d="M0 486H150l20-20h160l20-20h120" />
+      <path className="tr" pathLength={1} d="M0 566H64l24 24h150" />
+      <circle className="nd" cx="137" cy="290" r="9" />
+      <circle className="nd" cx="296" cy="470" r="4" />
+      <circle className="nd" cx="470" cy="446" r="4" />
+      <rect className="nd" x="146" y="378" width="18" height="34" rx="6" />
+    </>
+  );
+  return (
+    <svg className="hero-circuit" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden focusable="false">
+      <g>{half}</g>
+      <g transform="translate(1440 0) scale(-1 1)">{half}</g>
+      <path className="gbase" d="M0 742C300 742 520 656 760 646S1200 566 1440 546" />
+      <path className="gbase" d="M0 812C300 800 600 706 900 696S1250 626 1440 616" />
+      <path className="glow" pathLength={1000} d="M0 742C300 742 520 656 760 646S1200 566 1440 546" />
+      <path className="glow g2" pathLength={1000} d="M0 812C300 800 600 706 900 696S1250 626 1440 616" />
+    </svg>
+  );
+}
 
 export default function Hero() {
-  const { t, lang } = useI18n();
-  const h = SITE[lang].hero;
-  const dl = SITE[lang].demo.dash;
-  const owed = totalOutstanding(khaataBalances(SAMPLE_LEDGER));
-  const root = useRef<HTMLElement>(null);
-
-  // Entrance sequence (once)
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-      mm.add(MOTION_OK, () => {
-        const tl = gsap.timeline({ defaults: { ease: "power4.out" } });
-        tl.from(".hero-badge", { y: 16, opacity: 0, duration: 0.7 })
-          .from(".hero-h1 .line > span", { yPercent: 115, duration: 1.1, stagger: 0.07 }, "-=0.4")
-          .from(".hero-sub, .hero-cta", { y: 18, opacity: 0, duration: 0.8, stagger: 0.1 }, "-=0.7")
-          .from(".hero-stage-tilt", { yPercent: 28, opacity: 0, duration: 1.4, ease: "expo.out" }, "-=1")
-          .from(".hero-glow", { scale: 0.6, opacity: 0, duration: 1.6 }, "<")
-          .from(".hero-side", { y: 24, opacity: 0, duration: 0.9 }, "-=0.8")
-          .from(".widget", { y: 40, opacity: 0, duration: 0.9, stagger: 0.12 }, "<0.1")
-          ;
-        // Scroll parallax: hand drifts up, text drifts slower
-        gsap.to(".hero-stage-wrap", { yPercent: -10, ease: "none", scrollTrigger: { trigger: root.current, start: "top top", end: "bottom top", scrub: true } });
-        gsap.to(".hero-top", { yPercent: 14, opacity: 0.4, ease: "none", scrollTrigger: { trigger: root.current, start: "top top", end: "bottom top", scrub: true } });
-      });
-      return () => ScrollTrigger.refresh();
-    },
-    { scope: root },
-  );
+  const { lang } = useI18n();
+  const { mode } = useAuth();
+  const { badge, headline, summary, actions } = INTRO[lang];
+  const { chips, openDash } = EXTRA[lang].hero;
 
   return (
-    <section className="hero card card-cream" ref={root} id="top">
-      <div className="hero-bg" aria-hidden />
-      <div className="hero-glow" aria-hidden />
-      <div className="hero-top">
-        <p className="hero-badge">
-          <b aria-hidden>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6H22l-6.2 4.5 2.4 7.6L12 17.2 5.8 21.7l2.4-7.6L2 9.6h7.6z" /></svg>
-          </b>
-          {h.badge}
-        </p>
-        <h1 className="h-display hero-h1" key={lang}>
-          {words(h.a)}
-          <br />
-          <span className="muted" style={{ display: "contents" }}>{words(h.b)}</span>
+    <section className="launch-hero" id="top" aria-labelledby="launch-heading">
+      <Circuit />
+      <div className="launch-copy">
+        <p className="launch-credit">{badge}</p>
+        <h1 id="launch-heading">
+          <span>{headline[0]}</span> {headline[1]} <em>{headline[2]}</em>
         </h1>
-        <p className="hero-sub">{h.sub}</p>
-        <div className="hero-cta">
-          <a className="btn btn-primary" href="#demo">{h.cta1}</a>
-          <a className="btn btn-light" href="#how">{h.cta2}</a>
-        </div>
-        <p className="hero-note">{h.note}</p>
-        <p className="hero-side">
-          <small>/ VyaparFlow</small>
-          {h.status}
-        </p>
-      </div>
-
-      <div className="hero-stage-wrap">
-        <div className="hero-stage-tilt">
-          <PhoneMock />
-        </div>
-      <div className="hero-widgets" aria-hidden>
-        <div className="widget">
-          <small>{dl.owed}</small>
-          <strong className="num">{formatInr(owed)}</strong>
-          <span className="sample">{t.widgets.sample}</span>
-        </div>
-        <div className="widget">
-          <small>{dl.items}</small>
-          <strong className="num">{SAMPLE_PRODUCTS.length}</strong>
-          <span className="sample">{t.widgets.sample}</span>
+        <p className="launch-summary">{summary}</p>
+        <div className="launch-actions">
+          {mode === "user" ? (
+            <Link className="btn btn-primary" href="/dashboard">{openDash}</Link>
+          ) : (
+            <a className="btn btn-primary" href="#demo">{actions[0]}</a>
+          )}
+          <a className="btn btn-light" href="https://github.com/Xombi17/vyaparflow/releases/latest">{actions[1]}</a>
         </div>
       </div>
+      <div className="launch-stage">
+        <Image
+          className="launch-device"
+          src="/landing/hero-android-hands.webp"
+          alt="Android phone displaying a gold voice waveform, held in two hands"
+          width={1536}
+          height={1024}
+          sizes="(max-width: 680px) 95vw, 850px"
+          loading="eager"
+          fetchPriority="high"
+        />
+        <ul className="hero-chips">
+          {chips.map(({ t, d }, index) => {
+            const Icon = CHIP_ICONS[index];
+            return (
+              <li key={t} className="chip">
+                <span className="chip-ico"><Icon size={17} aria-hidden="true" /></span>
+                <span className="chip-tx"><b>{t}</b><small>{d}</small></span>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </section>
   );
