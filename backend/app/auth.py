@@ -3,14 +3,9 @@ from typing import Dict, Any, Optional
 from fastapi import Header, HTTPException, status
 
 def _is_mock_auth_enabled() -> bool:
-    val = os.getenv("FIREBASE_AUTH_MOCK", "")
-    if val:
-        return val.lower() in ("true", "1", "yes")
-    return bool(globals().get("FIREBASE_AUTH_MOCK", False))
+    return not os.getenv("VERCEL") and not os.getenv("K_SERVICE") and os.getenv("FIREBASE_AUTH_MOCK", "").lower() in ("true", "1", "yes")
 
-FIREBASE_AUTH_MOCK = _is_mock_auth_enabled()
-
-async def verify_firebase_token(
+def verify_firebase_token(
     authorization: Optional[str] = Header(None, description="Firebase Bearer token")
 ) -> Dict[str, Any]:
     """
@@ -72,9 +67,9 @@ async def verify_firebase_token(
             detail="Firebase Admin SDK unavailable to verify live token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Token verification failed: {str(exc)}",
+            detail="Invalid or expired Firebase ID token",
             headers={"WWW-Authenticate": "Bearer"},
         )

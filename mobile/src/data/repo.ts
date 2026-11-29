@@ -1,9 +1,10 @@
 // Firestore access mirroring android VyaparRepository.kt: same named database, same paths
 // users/{uid}[/products|orders|ledger], same field names, and only writes allowed by android/firestore.rules.
 import {
-  collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, writeBatch,
+  collection, doc, increment, runTransaction, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc,
   type DocumentData, type Firestore, type QueryDocumentSnapshot, type Unsubscribe,
 } from 'firebase/firestore';
+import { postingId, postLedger } from './posting';
 import { getFirebase } from './firebase';
 import type { LedgerEntry, MerchantProfile, Order, OrderStatus, Product } from '../types';
 
@@ -17,22 +18,23 @@ export interface SyncMeta { fromCache: boolean; pending: boolean }
 
 export async function ensureMerchantProfile(uid: string, ownerName: string): Promise<void> {
   const ref = userDoc(uid);
-  const snap = await getDoc(ref);
-  if (snap.exists()) return; // never overwrite a profile created on web or Android
   const owner = (ownerName.trim() || 'Bharat Merchant').slice(0, 80);
-  await setDoc(ref, {
-    userId: uid,
-    shopName: `${owner.split(' ')[0]}'s Vyapar Store`.slice(0, 80),
-    ownerName: owner,
-    city: 'Pune, Maharashtra',
-    businessCategory: 'Handloom & Apparel',
-    preferredDialect: 'hi-IN',
-    ondcSellerEnabled: true,
-    whatsappCatalogEnabled: true,
-    onboardingCompleted: false,
-    walkthroughCompleted: false,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+  await runTransaction(db(), async (tx) => {
+    if ((await tx.get(ref)).exists()) return;
+    tx.set(ref, {
+      userId: uid,
+      shopName: `${owner.split(' ')[0]}'s Vyapar Store`.slice(0, 80),
+      ownerName: owner,
+      city: 'Pune, Maharashtra',
+      businessCategory: 'Handloom & Apparel',
+      preferredDialect: 'hi-IN',
+      ondcSellerEnabled: true,
+      whatsappCatalogEnabled: true,
+      onboardingCompleted: false,
+      walkthroughCompleted: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
   });
 }
 
@@ -83,13 +85,14 @@ export interface Listeners {
 
 /** Live snapshot listeners, same bounded queries as the web dashboard. Returns one unsubscribe. */
 export function subscribeAll(uid: string, l: Listeners): Unsubscribe {
+  const options = { includeMetadataChanges: true };
   const meta = (m: { fromCache: boolean; hasPendingWrites: boolean }): SyncMeta => ({ fromCache: m.fromCache, pending: m.hasPendingWrites });
   const recent = (n: 'products' | 'orders' | 'ledger', max: number) => query(sub(uid, n), orderBy('createdAt', 'desc'), limit(max));
   const offs = [
-    onSnapshot(userDoc(uid), (s) => l.profile(s.exists() ? toProfile(s.id, s.data()) : null, meta(s.metadata)), l.error),
-    onSnapshot(recent('products', 200), (s) => l.products(s.docs.map(toProduct), meta(s.metadata)), l.error),
-    onSnapshot(recent('orders', 100), (s) => l.orders(s.docs.map(toOrder), meta(s.metadata)), l.error),
-    onSnapshot(recent('ledger', 200), (s) => l.ledger(s.docs.map(toLedger), meta(s.metadata)), l.error),
+    onSnapshot(userDoc(uid), options, (s) => l.profile(s.exists() ? toProfile(s.id, s.data()) : null, meta(s.metadata)), l.error),
+    onSnapshot(recent('products', 200), options, (s) => l.products(s.docs.map(toProduct), meta(s.metadata)), l.error),
+    onSnapshot(recent('orders', 100), options, (s) => l.orders(s.docs.map(toOrder), meta(s.metadata)), l.error),
+    onSnapshot(recent('ledger', 200), options, (s) => l.ledger(s.docs.map(toLedger), meta(s.metadata)), l.error),
   ];
   return () => offs.forEach((o) => o());
 }
@@ -145,6 +148,11 @@ export async function createProduct(uid: string, p: NewProduct, skuSeq: number):
 export const setProductStock = (uid: string, productId: string, stockQty: number) =>
   updateDoc(doc(sub(uid, 'products'), productId), { stockQty: Math.max(0, Math.round(stockQty)), updatedAt: serverTimestamp() });
 
+export function adjustProductStock(uid: string, productId: string, delta: number) {
+  if (!Number.isSafeInteger(delta)) throw new Error('Invalid stock adjustment');
+  return updateDoc(doc(sub(uid, 'products'), productId), { stockQty: increment(delta), updatedAt: serverTimestamp() });
+}
+
 export interface NewLedger {
   entryType: LedgerEntry['entryType']; partyName: string; description: string; amountInr: number; gstAmountInr: number;
   hsnCode?: string; paymentMode: 'UPI' | 'CASH' | 'UDHAAR' | 'BANK'; settled: boolean; invoiceNumber?: string;
@@ -154,23 +162,20 @@ function ledgerPayload(uid: string, e: NewLedger): DocumentData {
   const d: DocumentData = {
     userId: uid, entryType: e.entryType, partyName: (e.partyName || 'Walk-in customer').slice(0, 80),
     description: (e.description || e.entryType).slice(0, 240), amountInr: Math.max(0, e.amountInr), gstAmountInr: Math.max(0, e.gstAmountInr),
-    paymentMode: e.paymentMode, settled: e.settled, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    paymentMode: e.paymentMode, settled: e.settled,
   };
   if (e.hsnCode) d.hsnCode = e.hsnCode.slice(0, 12);
   if (e.invoiceNumber) d.invoiceNumber = e.invoiceNumber.slice(0, 40);
   return d;
 }
 
-export async function createLedgerEntry(uid: string, e: NewLedger): Promise<void> {
-  await setDoc(doc(sub(uid, 'ledger')), ledgerPayload(uid, e));
+export const newPostingId = (uid: string) => postingId(db(), uid);
+export async function createLedgerEntry(uid: string, e: NewLedger, id = newPostingId(uid)) {
+  return createLedgerWithStock(uid, e, [], id);
 }
 
-/** Ledger entry plus stock changes in one atomic batch (a voice or QR sale, or a bill restock). */
-export async function createLedgerWithStock(uid: string, e: NewLedger, stock: { productId: string; stockQty: number }[]): Promise<void> {
-  const b = writeBatch(db());
-  b.set(doc(sub(uid, 'ledger')), ledgerPayload(uid, e));
-  for (const s of stock) b.update(doc(sub(uid, 'products'), s.productId), { stockQty: Math.max(0, Math.round(s.stockQty)), updatedAt: serverTimestamp() });
-  await b.commit();
+export async function createLedgerWithStock(uid: string, e: NewLedger, stock: { productId: string; delta: number }[], id = newPostingId(uid)) {
+  return postLedger(db(), uid, id, ledgerPayload(uid, e), stock);
 }
 
 export const settleLedger = (uid: string, entryId: string) =>

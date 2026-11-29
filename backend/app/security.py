@@ -19,6 +19,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        if request.url.path.startswith("/v1/"):
+            response.headers.setdefault("Cache-Control", "private, no-store")
         # Remove server identity fingerprint
         if "server" in response.headers:
             del response.headers["server"]
@@ -28,7 +30,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 class RateLimiterMiddleware(BaseHTTPMiddleware):
     """
     Sliding window in-memory rate limiter per client IP.
-    Protects against DDoS, brute-force enumeration, and quota depletion.
+    Best-effort per-process protection only; not a shared quota.
     - Default: 60 requests per 60 seconds per IP
     - Excludes health check (/healthz) from rate limits to allow monitoring probes.
     """
@@ -42,11 +44,15 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
 
     def _cleanup_and_check(self, client_ip: str, now: float) -> Tuple[bool, int, int]:
         cutoff = now - self.window_seconds
+        if client_ip not in self.clients and len(self.clients) >= 10000:
+            self.clients = {ip: ts for ip, ts in self.clients.items() if ts[-1] > cutoff}
+            if len(self.clients) >= 10000:
+                return False, 0, self.window_seconds
         timestamps = self.clients.get(client_ip, [])
         # filter out expired timestamps
         valid_timestamps = [t for t in timestamps if t > cutoff]
         
-        remaining = max(0, self.max_requests - len(valid_timestamps))
+        remaining = max(0, self.max_requests - len(valid_timestamps) - 1)
         
         if len(valid_timestamps) >= self.max_requests:
             self.clients[client_ip] = valid_timestamps
@@ -61,14 +67,9 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         if request.url.path == "/healthz":
             return await call_next(request)
 
-        # Get client IP (support reverse-proxy headers e.g. Vercel x-forwarded-for)
-        forwarded = request.headers.get("x-forwarded-for")
-        if forwarded:
-            client_ip = forwarded.split(",")[0].strip()
-        else:
-            client_ip = request.client.host if request.client else "unknown"
-
-        now = time.time()
+        # Per-process only; enforce shared quotas at a trusted gateway.
+        client_ip = request.client.host if request.client else "unknown"
+        now = time.monotonic()
         allowed, remaining, reset_in = self._cleanup_and_check(client_ip, now)
 
         if not allowed:
@@ -90,3 +91,32 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         response.headers["X-RateLimit-Limit"] = str(self.max_requests)
         response.headers["X-RateLimit-Remaining"] = str(remaining)
         return response
+
+
+class JsonBodyLimit:
+    """Bound bytes before FastAPI parses JSON, including chunked bodies with no length header."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http' or scope['method'] not in ('POST', 'PUT') or scope['path'] == '/v1/voice/transcribe':
+            return await self.app(scope, receive, send)
+        body = bytearray()
+        while True:
+            event = await receive()
+            if event['type'] == 'http.disconnect':
+                return
+            chunk = event.get('body', b'')
+            if len(body) + len(chunk) > 64 * 1024:
+                return await JSONResponse({'detail': 'Request body too large'}, status_code=413)(scope, receive, send)
+            body.extend(chunk)
+            if not event.get('more_body'):
+                break
+        sent = False
+        async def replay():
+            nonlocal sent
+            if sent:
+                return await receive()
+            sent = True
+            return {'type': 'http.request', 'body': bytes(body), 'more_body': False}
+        return await self.app(scope, replay, send)

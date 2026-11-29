@@ -33,7 +33,6 @@ async def test_profile_unauthorized_when_missing_token(async_client):
 async def test_overview_rejects_mock_token_when_mock_disabled(async_client, monkeypatch):
     import app.auth
     monkeypatch.setenv("FIREBASE_AUTH_MOCK", "false")
-    monkeypatch.setattr(app.auth, "FIREBASE_AUTH_MOCK", False)
     response = await async_client.get(
         "/v1/overview",
         headers={"Authorization": "Bearer mock-token-user_a_101"}

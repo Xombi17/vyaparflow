@@ -94,24 +94,17 @@ class LiveFirestoreAdapter:
     def _get_client(self):
         if self._client is None:
             import firebase_admin
-            from firebase_admin import firestore
             if not firebase_admin._apps:
-                try:
-                    firebase_admin.initialize_app()
-                except Exception:
-                    pass
-            try:
-                from google.cloud import firestore as g_firestore
-                project = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("FIREBASE_PROJECT_ID")
-                self._client = g_firestore.Client(project=project, database=self.database_id)
-            except Exception:
-                self._client = firestore.client()
+                firebase_admin.initialize_app()
+            from google.cloud import firestore as g_firestore
+            project = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("FIREBASE_PROJECT_ID")
+            self._client = g_firestore.Client(project=project, database=self.database_id)
         return self._client
 
     def get_profile(self, uid: str) -> Optional[Dict[str, Any]]:
         client = self._get_client()
         doc_ref = client.collection("users").document(uid)
-        snap = doc_ref.get()
+        snap = doc_ref.get(timeout=8)
         if not snap.exists:
             return None
         data = snap.to_dict() or {}
@@ -125,50 +118,36 @@ class LiveFirestoreAdapter:
         from google.cloud import firestore as g_firestore
         client = self._get_client()
         doc_ref = client.collection("users").document(uid)
-        snap = doc_ref.get()
-        now_iso = utc_now_iso()
-
-        clean_data = {k: v for k, v in data.items() if v is not None}
-        clean_data["updatedAt"] = g_firestore.SERVER_TIMESTAMP
-
-        if snap.exists:
+        @g_firestore.transactional
+        def save(tx):
+            snap = doc_ref.get(transaction=tx, timeout=8)
             existing = snap.to_dict() or {}
-            doc_ref.set(clean_data, merge=True)
-            existing.update(clean_data)
-            existing["updatedAt"] = now_iso
-            for ts_field in ("createdAt", "updatedAt"):
-                val = existing.get(ts_field)
-                if hasattr(val, "isoformat"):
-                    existing[ts_field] = val.isoformat()
-            return existing
-        else:
-            new_profile = {
-                "uid": uid,
-                "shopName": data.get("shopName", "").strip(),
-                "ownerName": data.get("ownerName", "").strip(),
-                "city": data.get("city", "").strip(),
-                "category": data.get("category", "Retail / General"),
-                "preferredDialect": data.get("preferredDialect", "Hinglish (hi-IN / en-IN)"),
-                "onboardingCompleted": True,
-                "walkthroughCompleted": False,
-                "publishToOndc": False,
-                "publishToWhatsApp": False,
-                "createdAt": g_firestore.SERVER_TIMESTAMP,
-                "updatedAt": g_firestore.SERVER_TIMESTAMP,
-            }
-            new_profile.update(clean_data)
-            doc_ref.set(new_profile, merge=True)
-            result = dict(new_profile)
-            result["createdAt"] = now_iso
-            result["updatedAt"] = now_iso
+            patch = {k: v for k, v in data.items() if v is not None and existing.get(k) != v}
+            if not snap.exists:
+                patch.update(userId=uid, businessCategory="Retail / General", ondcSellerEnabled=False,
+                             whatsappCatalogEnabled=False, walkthroughCompleted=False, createdAt=g_firestore.SERVER_TIMESTAMP)
+            if existing.get("onboardingCompleted") is not True:
+                patch["onboardingCompleted"] = True
+            if patch:
+                patch["updatedAt"] = g_firestore.SERVER_TIMESTAMP
+                tx.set(doc_ref, patch, merge=True)
+            result = {**existing, **patch, "uid": uid}
+            for field in ("createdAt", "updatedAt"):
+                value = result.get(field)
+                if value is g_firestore.SERVER_TIMESTAMP:
+                    result[field] = utc_now_iso()
+                elif hasattr(value, "isoformat"):
+                    result[field] = value.isoformat()
             return result
+
+        return save(client.transaction(max_attempts=3))
 
     def get_catalog(self, uid: str, limit: int = 50) -> List[Dict[str, Any]]:
         client = self._get_client()
         products_ref = client.collection("users").document(uid).collection("products")
         from google.cloud import firestore as g_firestore
         query = products_ref.order_by("createdAt", direction=g_firestore.Query.DESCENDING).limit(limit)
-        docs = query.stream()
+        docs = query.select(["nameEnglish", "nameRegional", "priceInr", "stockQty", "category", "unit", "createdAt"]).stream(timeout=8)
         catalog = []
         for doc in docs:
             d = doc.to_dict() or {}
@@ -185,13 +164,10 @@ _in_memory_store = InMemoryFirestoreAdapter()
 _live_store: Optional[LiveFirestoreAdapter] = None
 
 def get_store():
-    if "PYTEST_CURRENT_TEST" in os.environ:
+    # Local fixtures must never acknowledge writes on a deployed instance.
+    if not os.getenv("VERCEL") and not os.getenv("K_SERVICE") and os.getenv("USE_IN_MEMORY_FIRESTORE", "false").lower() in ("true", "1", "yes"):
         return _in_memory_store
-
-    if os.getenv("GOOGLE_APPLICATION_CREDENTIALS") or os.getenv("USE_LIVE_FIRESTORE", "false").lower() in ("true", "1", "yes"):
-        global _live_store
-        if _live_store is None:
-            _live_store = LiveFirestoreAdapter()
-        return _live_store
-
-    return _in_memory_store
+    global _live_store
+    if _live_store is None:
+        _live_store = LiveFirestoreAdapter()
+    return _live_store

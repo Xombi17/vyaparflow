@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { newPostingId } from '../data/repo';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../components/Text';
 import QRCode from 'react-native-qrcode-svg';
@@ -138,7 +139,8 @@ export function CatalogCaptureSheet({ onClose }: { onClose: () => void }) {
 
 // ─── Supplier bill scanner ──────────────────────────────────────────────────────────────────
 export function BillScannerSheet({ onClose }: { onClose: () => void }) {
-  const { profile, products, recordPurchase } = useStore();
+  const { uid, profile, products, recordPurchase } = useStore();
+  const posting = useRef<string | undefined>(undefined);
   const dialect = profile?.preferredDialect ?? 'hi-IN';
   const [cam, setCam] = useState(true);
   const [photo, setPhoto] = useState<Captured | null>(null);
@@ -155,7 +157,7 @@ export function BillScannerSheet({ onClose }: { onClose: () => void }) {
       b = parseOfflineBill(notes);
       if (photo && !notes.trim()) b = { ...b, notes: AI_AVAILABLE ? 'Cloud scan failed, so this is a SAMPLE bill. Type the lines instead.' : 'Photo text reading needs cloud AI, which is off. This is a SAMPLE bill. Type the bill lines to parse them.' };
     }
-    setBill(b); setBusy(false);
+    posting.current = undefined; setSaved(null); setBill(b); setBusy(false);
   };
 
   const matches = bill ? bill.items.map((i) => matchCatalog(i.name, products)) : [];
@@ -165,8 +167,10 @@ export function BillScannerSheet({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       const stock = bill.items.flatMap((i, k) => (matches[k] ? [{ productId: matches[k]!.id, qty: i.quantity }] : []));
+      if (uid) posting.current ??= newPostingId(uid);
       await recordPurchase({
-        supplierName: bill.supplierName, invoiceNumber: bill.invoiceNumber || `SUP-${Date.now().toString().slice(-6)}`,
+        postingId: posting.current,
+        supplierName: bill.supplierName, invoiceNumber: bill.invoiceNumber || `SUP-${posting.current ?? Date.now().toString().slice(-6)}`,
         description: `Supplier bill: ${bill.items.map((i) => `${i.quantity}x ${i.name}`).join(', ')}`.slice(0, 240),
         totalInr: billTotal(bill), itcInr: billItc(bill), stock,
       });
@@ -216,7 +220,8 @@ export function BillScannerSheet({ onClose }: { onClose: () => void }) {
 
 // ─── UPI QR counter POS ─────────────────────────────────────────────────────────────────────
 export function UpiQrSheet({ onClose }: { onClose: () => void }) {
-  const { profile, recordSale } = useStore();
+  const { uid, profile, recordSale } = useStore();
+  const posting = useRef<string | undefined>(undefined);
   const [amount, setAmount] = useState('');
   const [gst, setGst] = useState(5);
   const [item, setItem] = useState('');
@@ -235,7 +240,8 @@ export function UpiQrSheet({ onClose }: { onClose: () => void }) {
     if (amt <= 0) return;
     setBusy(true);
     try {
-      const e = await recordSale({ partyName: 'UPI counter customer', description: item.trim() || 'Counter sale (UPI QR)', amountInr: amt, gstRatePercent: gst, paymentMode: 'UPI' });
+      if (uid) posting.current ??= newPostingId(uid);
+      const e = await recordSale({ postingId: posting.current, partyName: 'UPI counter customer', description: item.trim() || 'Counter sale (UPI QR)', amountInr: amt, gstRatePercent: gst, paymentMode: 'UPI' });
       setDone({ total: amt, invoice: e.invoiceNumber ?? '', ledgerId: e.id });
     } catch (e) { Alert.alert('Could not save', (e as Error).message); } finally { setBusy(false); }
   };
@@ -248,7 +254,7 @@ export function UpiQrSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet visible title="UPI QR counter" onClose={onClose}>
-      <Field label="Amount ₹ (GST inclusive)" value={amount} onChangeText={(t) => { setAmount(t); setDone(null); }} keyboardType="decimal-pad" placeholder="e.g. 850" />
+      <Field label="Amount ₹ (GST inclusive)" value={amount} onChangeText={(t) => { setAmount(t); posting.current = undefined; setDone(null); }} keyboardType="decimal-pad" placeholder="e.g. 850" />
       <Field label="Item (optional)" value={item} onChangeText={setItem} placeholder="Cotton kurta" />
       <Chips label="GST slab" options={SLABS.map((s) => ({ v: s, l: `${s}%` }))} value={gst} onChange={setGst} />
       <View style={styles.qrBox}>

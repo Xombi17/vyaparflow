@@ -1,5 +1,6 @@
 import os
 os.environ["FIREBASE_AUTH_MOCK"] = "true"
+os.environ["USE_IN_MEMORY_FIRESTORE"] = "true"
 
 import pytest
 import httpx

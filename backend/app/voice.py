@@ -1,6 +1,8 @@
 import asyncio
 import os
 import struct
+import time
+from threading import Lock
 from typing import Annotated, Literal
 
 import httpx
@@ -16,12 +18,30 @@ VOICES = {"hi": "flux-anjali-hi", "en": "flux-haley-en"}
 NO_CACHE = {"Cache-Control": "no-store"}
 
 
+# Best effort on this instance; only verified UIDs can consume provider capacity.
+_voice_windows = {}
+_voice_lock = Lock()
+
 def deepgram_key(token: dict = Depends(verify_firebase_token)) -> str:
     if token.get("firebase", {}).get("sign_in_provider") == "anonymous":
         raise HTTPException(403, "Cloud voice requires a signed-in merchant")
     key = os.getenv("DEEPGRAM_API_KEY", "").strip()
     if not key:
         raise HTTPException(503, "Cloud voice is unavailable")
+    now = time.monotonic()
+    uid = token["uid"]
+    with _voice_lock:
+        if uid not in _voice_windows and len(_voice_windows) >= 4096:
+            for expired in [u for u, (end, _) in _voice_windows.items() if end <= now]:
+                del _voice_windows[expired]
+            if len(_voice_windows) >= 4096:
+                raise HTTPException(429, "Voice capacity reached", headers={"Retry-After": "60"})
+        end, count = _voice_windows.get(uid, (now + 60, 0))
+        if now >= end:
+            end, count = now + 60, 0
+        if count >= 12:
+            raise HTTPException(429, "Voice limit reached", headers={"Retry-After": str(max(1, int(end - now) + 1))})
+        _voice_windows[uid] = (end, count + 1)
     return key
 
 
@@ -133,7 +153,10 @@ _PHONETIC_LOANWORDS = {
 
 @router.post("/normalize", response_model=NormalizedResult)
 async def normalize_voice(payload: NormalizeRequest, token: dict = Depends(verify_firebase_token)):
+    import re
     raw = payload.transcript.translate(_DEVANAGARI_DIGITS).strip()
+    if any(len(number) > 12 for number in re.findall(r"\d+", raw)):
+        raise HTTPException(422, "Number is too large")
     words = [w.strip(",.?!:;।") for w in raw.split()]
     normalized_words = [_PHONETIC_LOANWORDS.get(w, _PHONETIC_LOANWORDS.get(w.lower(), w)) for w in words]
     normalized_text = " ".join(normalized_words)
@@ -154,7 +177,7 @@ async def normalize_voice(payload: NormalizeRequest, token: dict = Depends(verif
         if m_amt:
             amount = float(m_amt.group(1))
 
-        reply = f"Generated ₹{int(amount) if amount else 0} UPI QR code" + (f" for {party}" if party else "") + "."
+        reply = "Review the UPI QR request before proceeding."
         return NormalizedResult(
             intent="OPEN_UPI_QR",
             party_name=party,
@@ -178,13 +201,13 @@ async def normalize_voice(payload: NormalizeRequest, token: dict = Depends(verif
         if m_price:
             price = float(m_price.group(1))
 
-        prod = "Cotton Kurta" if "kurta" in lower else "Catalog Item"
-        reply = f"Drafted {prod} at ₹{int(price) if price else 0}, stock {qty or 10}."
+        prod = "Cotton Kurta" if "kurta" in lower else None
+        reply = "Review the product request before proceeding."
         return NormalizedResult(
             intent="ADD_PRODUCT",
             product_name=prod,
-            quantity=qty or 10,
-            price_inr=price or 500.0,
+            quantity=qty,
+            price_inr=price,
             normalized_text=normalized_text,
             spoken_reply=reply,
         )
@@ -199,7 +222,7 @@ async def normalize_voice(payload: NormalizeRequest, token: dict = Depends(verif
         elif "हजार" in raw or "hazaar" in lower:
             amount = 1000.0
 
-        party = "Customer"
+        party = None
         m_party = re.search(r"([\w\u0900-\u097F]+(?:\s+ji|\s+जी)?)\s+(?:ka|ki|का|की)\s+udhaar", raw, re.IGNORECASE)
         if m_party:
             party = m_party.group(1).strip()
@@ -207,9 +230,9 @@ async def normalize_voice(payload: NormalizeRequest, token: dict = Depends(verif
         return NormalizedResult(
             intent="ADD_UDHAAR",
             party_name=party,
-            amount_inr=amount or 500.0,
+            amount_inr=amount,
             normalized_text=normalized_text,
-            spoken_reply=f"Logged ₹{int(amount or 500)} udhaar for {party}.",
+            spoken_reply="Review the udhaar request before proceeding.",
         )
 
     return NormalizedResult(
