@@ -131,7 +131,7 @@ export default function PhoneMock({ active = 0, float = true }: { active?: numbe
           <div className="ios-home" aria-hidden />
           {/* 0 · voice */}
           <div className="layer" data-layer="0" aria-live="polite">
-            <div className="scr-brand"><i /> VyaparFlow</div>
+            <div className="scr-brand"><i /> Vyapar Flow</div>
             <div className="scr-status">
               <span>{t.phone.listening}</span>
             </div>
@@ -174,7 +174,7 @@ export default function PhoneMock({ active = 0, float = true }: { active?: numbe
 
           {/* 1 · draft */}
           <div className="layer" data-layer="1" aria-hidden={active !== 1}>
-            <div className="scr-brand"><i /> VyaparFlow</div>
+            <div className="scr-brand"><i /> Vyapar Flow</div>
             <div className="draft">
               <small data-in>{t.features.ui.heard}</small>
               <p className="q" data-in>“{caption}”</p>
@@ -190,7 +190,7 @@ export default function PhoneMock({ active = 0, float = true }: { active?: numbe
           </div>
 
           <div className="layer" data-layer="2" aria-hidden={active !== 2}>
-            <div className="scr-brand"><i /> VyaparFlow</div>
+            <div className="scr-brand"><i /> Vyapar Flow</div>
             <div className="phone-saved">
               <span aria-hidden="true">✓</span>
               <strong data-in>{t.phone.saved}</strong>
@@ -200,7 +200,7 @@ export default function PhoneMock({ active = 0, float = true }: { active?: numbe
 
           {/* 3 · synced */}
           <div className="layer" data-layer="3" aria-hidden={active !== 3}>
-            <div className="scr-brand"><i /> VyaparFlow</div>
+            <div className="scr-brand"><i /> Vyapar Flow</div>
             <div className="sync-head" data-in>
               <small>{t.widgets.w1}</small>
               <strong>₹1,240</strong>

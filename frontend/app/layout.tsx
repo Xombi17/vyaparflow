@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import { Inter, Noto_Sans_Devanagari, Noto_Sans_Tamil } from "next/font/google";
 import { I18nProvider } from "@/lib/i18n";
-import { AuthProvider } from "@/lib/auth";
+import { AuthProvider, type AuthMode } from "@/lib/auth";
 import en from "@/lib/dict/site.en";
 import SmoothScroll from "@/components/SmoothScroll";
 import "./globals.css";
@@ -18,12 +19,16 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#5a2a2e", width: "device-width", initialScale: 1 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const cookieStore = await cookies();
+  const authCookie = cookieStore.get("vf_auth")?.value;
+  const initialMode: AuthMode | undefined = authCookie === "user" ? "user" : undefined;
+
   return (
     <html lang="en" data-lang="en" className={`${latin.variable} ${deva.variable} ${tamil.variable}`} suppressHydrationWarning>
       <body>
         <I18nProvider>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider initialMode={initialMode}>{children}</AuthProvider>
           <SmoothScroll />
         </I18nProvider>
       </body>

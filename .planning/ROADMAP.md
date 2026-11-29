@@ -175,6 +175,12 @@ Provision Cactus Needle and Shruti on supported devices, use Android TTS for off
 **Success Criteria** (what must be TRUE):
   1. A fresh clone, hosted URLs, APK and recording match the tested commit and applicable portal requirements.
 
+**Plans**: 3 plans
+
+- [ ] 06-01: Select the candidate and audit release evidence
+- [ ] 06-02: Verify the device walkthrough and recording
+- [ ] 06-03: Assemble the submission and record confirmation
+
 Fresh-clone smoke, CI run, APK install, live URLs and public repository scan. Label demo-only paths. Freeze the tested commit, produce the recording and complete portal submission with time to spare.
 
 ### Phase 7: Final-year pilot

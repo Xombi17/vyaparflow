@@ -13,7 +13,8 @@ export default function Footer({ showCta = false }: { showCta?: boolean }) {
   const { lang } = useI18n();
   const { cta, demo, footer, hero, nav } = SITE[lang];
   const extra = EXTRA[lang];
-  const signedIn = useAuth().mode === "user";
+  const { mode } = useAuth();
+  const signedIn = mode === "user";
   const home = usePathname() === "/" ? "" : "/";
   const linkGroups = [
     { title: footer.product, links: [
@@ -24,7 +25,6 @@ export default function Footer({ showCta = false }: { showCta?: boolean }) {
       { href: "/pricing", label: extra.nav.pricing },
     ] },
     { title: extra.footer.resources, links: [
-      { href: `${home}#status`, label: footer.status },
       { href: `${home}#faq`, label: footer.faq },
       { href: "https://github.com/Xombi17/vyaparflow#readme", label: extra.footer.docs },
     ] },
@@ -45,6 +45,8 @@ export default function Footer({ showCta = false }: { showCta?: boolean }) {
             <div className="footer-actions">
               {signedIn ? (
                 <Link href="/dashboard" className="btn btn-primary">{extra.cta.openDash}<ArrowRight size={17} aria-hidden="true" /></Link>
+              ) : mode === "loading" ? (
+                <span className="btn btn-primary" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden="true">{extra.cta.openDash}</span>
               ) : (
                 <>
                   <a href="#demo" className="btn btn-primary">{cta.b1}<ArrowDownRight size={17} aria-hidden="true" /></a>
@@ -56,7 +58,7 @@ export default function Footer({ showCta = false }: { showCta?: boolean }) {
         )}
         <div className="ft-top">
           <div className="ft-brand">
-            <Link href="/" className="footer-logo" aria-label="VyaparFlow"><Mark />VyaparFlow</Link>
+            <Link href="/" className="footer-logo" aria-label="Vyapar Flow"><Mark />Vyapar Flow</Link>
             <p>{hero.badge}</p>
           </div>
           <nav className="ft-links" aria-label={footer.product}>

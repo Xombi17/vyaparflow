@@ -1,8 +1,15 @@
 import type { Lang } from "@/lib/i18n";
 
+export const HERO_TRANSITION: Record<Lang, string> = {
+  en: "Voice billing ✦ Khata ✦ Inventory ✦ Offline-first",
+  hi: "बोलकर बिलिंग ✦ खाता ✦ स्टॉक ✦ ऑफ़लाइन",
+  hinglish: "Bolkar billing ✦ Khata ✦ Stock ✦ Offline",
+  mr: "बोलून बिलिंग ✦ खाते ✦ साठा ✦ ऑफलाइन",
+  ta: "குரல் பில்லிங் ✦ கணக்கு ✦ சரக்கு ✦ ஆஃப்லைன்",
+};
+
 type Feature = { title: [string, string]; description: string };
 type IntroCopy = {
-  badge: string;
   headline: [string, string, string];
   summary: string;
   actions: [string, string];
@@ -14,7 +21,6 @@ type IntroCopy = {
 
 export const INTRO: Record<Lang, IntroCopy> = {
   en: {
-    badge: "Built with Google AI Studio × Cactus",
     headline: ["Smarter Business Flow,", "Powered", "by Voice."],
     summary: "The offline-first, on-device AI assistant for billing, inventory & Khata. Sync when you’re online.",
     actions: ["Try live demo", "Get Android app"],
@@ -34,7 +40,6 @@ export const INTRO: Record<Lang, IntroCopy> = {
     ],
   },
   hi: {
-    badge: "Google AI Studio × Cactus से बनाया गया",
     headline: ["दुकान का काम आसान,", "सिर्फ़", "बोलकर।"],
     summary: "बिल, स्टॉक और खाते के लिए ऑफ़लाइन वॉइस AI। इंटरनेट आने पर रिकॉर्ड सिंक करें।",
     actions: ["लाइव डेमो आज़माएँ", "Android ऐप लें"],
@@ -49,7 +54,6 @@ export const INTRO: Record<Lang, IntroCopy> = {
     ],
   },
   hinglish: {
-    badge: "Google AI Studio × Cactus se bana",
     headline: ["Dukaan ka kaam aasaan,", "Bas", "bolkar."],
     summary: "Billing, stock aur khata ke liye offline voice AI. Online hone par records sync karein.",
     actions: ["Live Demo Try Karein", "Android App Lein"],
@@ -64,7 +68,6 @@ export const INTRO: Record<Lang, IntroCopy> = {
     ],
   },
   mr: {
-    badge: "Google AI Studio × Cactus वापरून बनवले",
     headline: ["दुकानाचे काम सोपे,", "फक्त", "बोलून."],
     summary: "बिल, साठा आणि खात्यासाठी ऑफलाइन वॉइस AI. इंटरनेट आल्यावर नोंदी सिंक करा.",
     actions: ["लाइव्ह डेमो पाहा", "Android अॅप मिळवा"],
@@ -79,7 +82,6 @@ export const INTRO: Record<Lang, IntroCopy> = {
     ],
   },
   ta: {
-    badge: "Google AI Studio × Cactus மூலம் உருவாக்கப்பட்டது",
     headline: ["கடை வேலை எளிதாகும்,", "பேசினாலே", "போதும்."],
     summary: "பில், சரக்கு மற்றும் கணக்குக்கான ஆஃப்லைன் குரல் AI. இணையம் கிடைக்கும்போது பதிவுகளை ஒத்திசைக்கவும்.",
     actions: ["செயல்விளக்கம்", "Android செயலி"],

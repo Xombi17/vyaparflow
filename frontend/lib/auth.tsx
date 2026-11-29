@@ -18,6 +18,9 @@ type Ctx = {
 };
 
 const SAMPLE_KEY = "vf-sample";
+const AUTH_COOKIE = "vf_auth";
+const USER_KEY = "vf_user";
+
 const AuthContext = createContext<Ctx>({ mode: "loading", user: null, configured: false, signIn: async () => {}, signOut: async () => {}, enterSample: () => {} });
 
 const readSample = () => {
@@ -28,9 +31,42 @@ const readSample = () => {
   }
 };
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<AuthMode>("loading");
-  const [user, setUser] = useState<AuthUser | null>(null);
+const setAuthPersistence = (user: AuthUser | null) => {
+  try {
+    if (user) {
+      document.cookie = `${AUTH_COOKIE}=user; path=/; max-age=2592000; SameSite=Lax`;
+      localStorage.setItem(AUTH_COOKIE, "user");
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+    } else {
+      document.cookie = `${AUTH_COOKIE}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`;
+      localStorage.removeItem(AUTH_COOKIE);
+      localStorage.removeItem(USER_KEY);
+    }
+  } catch {}
+};
+
+const getInitialAuth = (initialMode?: AuthMode): { mode: AuthMode; user: AuthUser | null } => {
+  if (initialMode && initialMode !== "loading") {
+    return { mode: initialMode, user: null };
+  }
+  if (typeof window !== "undefined") {
+    try {
+      const hasCookie = document.cookie.split("; ").some((c) => c.trim().startsWith(`${AUTH_COOKIE}=user`));
+      const hasStorage = localStorage.getItem(AUTH_COOKIE) === "user";
+      if (hasCookie || hasStorage) {
+        const stored = localStorage.getItem(USER_KEY);
+        const user = stored ? (JSON.parse(stored) as AuthUser) : null;
+        return { mode: "user", user };
+      }
+    } catch {}
+  }
+  return { mode: initialMode ?? "loading", user: null };
+};
+
+export function AuthProvider({ children, initialMode }: { children: ReactNode; initialMode?: AuthMode }) {
+  const [initial] = useState(() => getInitialAuth(initialMode));
+  const [mode, setMode] = useState<AuthMode>(initial.mode);
+  const [user, setUser] = useState<AuthUser | null>(initial.user);
 
   useEffect(() => {
     if (!FIREBASE_CONFIGURED) {
@@ -40,10 +76,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { auth } = getFirebase();
     return onAuthStateChanged(auth, (u) => {
       if (u) {
-        setUser({ uid: u.uid, email: u.email, name: u.displayName });
+        const authUser: AuthUser = { uid: u.uid, email: u.email, name: u.displayName };
+        setUser(authUser);
         setMode("user");
+        setAuthPersistence(authUser);
       } else {
         setUser(null);
+        setAuthPersistence(null);
         setMode(readSample() ? "sample" : "signedOut");
       }
     });
@@ -54,21 +93,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       sessionStorage.removeItem(SAMPLE_KEY);
     } catch {}
-    await signInWithPopup(auth, new GoogleAuthProvider());
+    const res = await signInWithPopup(auth, new GoogleAuthProvider());
+    if (res.user) {
+      const authUser: AuthUser = { uid: res.user.uid, email: res.user.email, name: res.user.displayName };
+      setUser(authUser);
+      setMode("user");
+      setAuthPersistence(authUser);
+    }
   }, []);
 
   const signOut = useCallback(async () => {
     try {
       sessionStorage.removeItem(SAMPLE_KEY);
     } catch {}
+    setAuthPersistence(null);
+    setUser(null);
+    setMode("signedOut");
     if (FIREBASE_CONFIGURED) await fbSignOut(getFirebase().auth);
-    else setMode("sample");
   }, []);
 
   const enterSample = useCallback(() => {
     try {
       sessionStorage.setItem(SAMPLE_KEY, "1");
     } catch {}
+    setAuthPersistence(null);
     setMode("sample");
   }, []);
 

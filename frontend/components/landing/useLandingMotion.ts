@@ -48,8 +48,60 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
         observe(trigger, () => { gsap.from(targets, entrance); });
       };
 
-      for (const heading of find("main .sec-head, .launch-feature-heading")) {
+      for (const heading of find("main .sec-head")) {
         reveal(Array.from(heading.children), heading);
+      }
+
+      const featureHeading = find(".launch-feature-heading")[0];
+      if (featureHeading) {
+        gsap.fromTo(Array.from(featureHeading.children), { opacity: 0, y: 12 }, {
+          opacity: 1,
+          y: 0,
+          stagger: 0.14,
+          ease: "none",
+          scrollTrigger: { trigger: featureHeading, start: "top 90%", end: "top 58%", scrub: true },
+        });
+      }
+
+      const storyTrigger = (card: Element) => ({ trigger: card, start: "top 84%", end: "top 40%", scrub: true });
+      const voiceCard = find('.fc-card[data-feature-story="0"]')[0];
+      if (voiceCard) {
+        gsap.fromTo(voiceCard.querySelectorAll(".fc-voice p span"), { opacity: 0.08 }, {
+          opacity: 1,
+          stagger: 0.025,
+          ease: "none",
+          scrollTrigger: storyTrigger(voiceCard),
+        });
+      }
+      const billCard = find('.fc-card[data-feature-story="1"]')[0];
+      if (billCard) {
+        const rows = billCard.querySelectorAll(".fc-sheet dl div");
+        const pdf = billCard.querySelector(".fc-pdf");
+        const graph = billCard.querySelector(".fc-graph");
+        const trend = graph?.querySelector(".fc-trend");
+        const timeline = gsap.timeline({ scrollTrigger: storyTrigger(billCard) });
+        timeline.fromTo(rows, { opacity: 0, y: 7 }, { opacity: 1, y: 0, stagger: 0.16, ease: "none" });
+        if (pdf) timeline.fromTo(pdf, { opacity: 0, y: 6 }, { opacity: 1, y: 0, ease: "none" });
+        if (graph) timeline.fromTo(graph, { opacity: 0, y: 7 }, { opacity: 1, y: 0, ease: "none" });
+        if (trend) timeline.fromTo(trend, { strokeDashoffset: 1 }, { strokeDashoffset: 0, ease: "none" });
+      }
+      const catalogCard = find('.fc-card[data-feature-story="2"]')[0];
+      if (catalogCard) {
+        const scan = catalogCard.querySelector(".fc-scan-beam");
+        const receipt = catalogCard.querySelector(".fc-receipt");
+        const stock = catalogCard.querySelectorAll(".fc-stock");
+        const timeline = gsap.timeline({ scrollTrigger: storyTrigger(catalogCard) });
+        if (scan) timeline.fromTo(scan, { yPercent: -110, opacity: 0 }, { yPercent: 280, opacity: 1, duration: 0.7, ease: "none" });
+        if (receipt) timeline.fromTo(receipt, { opacity: 0, y: 6 }, { opacity: 1, y: 0, ease: "none" });
+        timeline.fromTo(stock, { opacity: 0, y: 6 }, { opacity: 1, y: 0, stagger: 0.18, ease: "none" });
+      }
+      const offlineCard = find('.fc-card[data-feature-story="3"]')[0];
+      if (offlineCard) {
+        const chip = offlineCard.querySelector(".fc-chip-art");
+        const status = offlineCard.querySelector(".fc-device-status");
+        const timeline = gsap.timeline({ scrollTrigger: storyTrigger(offlineCard) });
+        if (chip) timeline.fromTo(chip, { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, ease: "none" });
+        if (status) timeline.fromTo(status, { opacity: 0, y: 6 }, { opacity: 1, y: 0, ease: "none" });
       }
 
       reveal(find(".dm-stage > *"));
@@ -95,7 +147,7 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
       if (!about) return;
       about.dataset.motion = "";
       gsap.to(find(".launch-word"), {
-        color: "#fbf0dd",
+        color: "#fff9eb",
         stagger: 0.045,
         ease: "none",
         scrollTrigger: {

@@ -2,7 +2,7 @@
 // Claims here must match FEATURES.md: only "Verified" items appear under "Works today".
 const en = {
   meta: {
-    title: "VyaparFlow — Run your business. Just speak.",
+    title: "Vyapar Flow — Run your business. Just speak.",
     description: "Manage inventory and customer khaata by speaking in Hindi, Hinglish, Marathi, Tamil or English. VyaparFlow drafts it, you confirm it, and it appears on your laptop.",
   },
   nav: { product: "Product", how: "How it works", languages: "Languages", useCases: "Who it's for", login: "Log in", demo: "Try live demo", menu: "Menu", close: "Close menu", main: "Main" },

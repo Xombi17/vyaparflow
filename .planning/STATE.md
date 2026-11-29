@@ -2,8 +2,8 @@
 gsd_state_version: "1.0"
 current_phase: "06"
 current_phase_name: Freeze and submit
-status: ready
-stopped_at: Phase 05, 05.1, and 05.2 complete & verified; ready to freeze and submit (Phase 06)
+status: in_progress
+stopped_at: Phase 06-01 release evidence in progress; CI and provenance blocked
 last_updated: "2026-11-29T06:30:00.000Z"
 last_activity: 2026-11-29
 last_activity_desc: Completed Phase 05 polish & rehearsal verification; all Phase 05, 05.1, and 05.2 plans fully verified and closed
@@ -11,9 +11,9 @@ state_head: 8ad9cb8c2c25ad5e01c891e00e7aadb5b3bd1819
 progress:
   total_phases: 10
   completed_phases: 8
-  total_plans: 15
+  total_plans: 18
   completed_plans: 15
-  percent: 100.0
+  percent: 83.3
 ---
 
 # VyaparFlow planning state
@@ -22,7 +22,7 @@ progress:
 
 Phase: Phase 06 (Freeze and submit) — READY
 Prior Phases: 01, 02, 03, 04, 04.1, 05, 05.1, 05.2 — ALL COMPLETED & VERIFIED
-Status: Verified rehearsal, cloud deployment, and security hardening; ready for final packaging and submission
+Status: Phase 06-01 in progress; candidate CI and artifact provenance blocked
 Last activity: 2026-11-29 — Verified Phase 05 end-to-end rehearsal across physical Android device (6d2e6b9a) and Next.js Web Dashboard, with 31/31 Android unit tests, 21/21 FastAPI pytests, and 6/6 Next.js static routes passing.
 
 ## Live Cloud Endpoints

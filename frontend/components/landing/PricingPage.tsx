@@ -55,6 +55,8 @@ export default function PricingPage() {
                     </ul>
                     {isLogin && signedIn ? (
                       <Link className="btn btn-primary" href="/dashboard">{EXTRA[lang].nav.dashboard}</Link>
+                    ) : isLogin && mode === "loading" ? (
+                      <Link className="btn btn-primary" href="/dashboard" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden="true">{EXTRA[lang].nav.dashboard}</Link>
                     ) : (
                       <Link className={`btn ${i === 0 ? "btn-primary" : "btn-light"}`} href={plan.href}>{plan.cta}</Link>
                     )}

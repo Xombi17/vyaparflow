@@ -40,14 +40,13 @@ function Circuit() {
 export default function Hero() {
   const { lang } = useI18n();
   const { mode } = useAuth();
-  const { badge, headline, summary, actions } = INTRO[lang];
+  const { headline, summary, actions } = INTRO[lang];
   const { chips, openDash } = EXTRA[lang].hero;
 
   return (
     <section className="launch-hero" id="top" aria-labelledby="launch-heading">
       <Circuit />
       <div className="launch-copy">
-        <p className="launch-credit">{badge}</p>
         <h1 id="launch-heading">
           <span>{headline[0]}</span> {headline[1]} <em>{headline[2]}</em>
         </h1>
@@ -55,6 +54,8 @@ export default function Hero() {
         <div className="launch-actions">
           {mode === "user" ? (
             <Link className="btn btn-primary" href="/dashboard">{openDash}</Link>
+          ) : mode === "loading" ? (
+            <Link className="btn btn-primary" href="/dashboard" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden="true">{openDash}</Link>
           ) : (
             <a className="btn btn-primary" href="#demo">{actions[0]}</a>
           )}

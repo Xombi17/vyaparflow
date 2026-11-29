@@ -37,10 +37,12 @@ export function About() {
 const waveHeights = [4, 9, 6, 14, 23, 13, 29, 44, 31, 54, 35, 23, 38, 23, 15, 18, 9, 11, 5];
 
 function VoicePreview() {
+  const phrase = "Ramesh ka ₹500 ka bill banao";
+
   return (
     <div className="fc-device fc-voice" lang="en">
       <Mic className="fc-mic" size={17} />
-      <p>“Ramesh ka ₹500 ka bill banao”</p>
+      <p aria-label={`“${phrase}”`}>“{Array.from(phrase, (character, index) => <span key={index} aria-hidden="true">{character}</span>)}”</p>
       <div className="fc-orb">
         <svg viewBox="0 0 100 60" fill="none" focusable="false">
           {waveHeights.map((height, index) => (
@@ -85,6 +87,7 @@ function InventoryPreview() {
       <div className="fc-device-head"><ChevronLeft size={12} /><span>Catalog</span><ScanLine size={12} /></div>
       <div className="fc-scan">
         <span className="fc-scan-frame" />
+        <span className="fc-scan-beam" />
         <div className="fc-receipt">
           <b>Supplier bill</b><span>Rice <b>12 kg</b></span><span>Mustard oil <b>4 L</b></span>
         </div>
@@ -124,7 +127,7 @@ export function CoreFeatures() {
           {cards.map(({ title, description }, index) => {
             const Preview = PREVIEWS[index];
             return (
-              <article className="fc-card" key={index}>
+              <article className="fc-card" data-feature-story={index} key={index}>
                 <div className="fc-top" aria-hidden="true"><Preview /></div>
                 <div className="fc-body">
                   <h3>{title[0]} <br />{title[1]}</h3>

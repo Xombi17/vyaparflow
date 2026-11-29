@@ -46,7 +46,7 @@ export default function Login() {
     <main className="soon login" ref={root}>
       <div className="login-lang"><LangSwitcher /></div>
       <div className="soon-card login-card">
-        <Link href="/" className="logo" aria-label="VyaparFlow"><Mark />VyaparFlow</Link>
+        <Link href="/" className="logo" aria-label="Vyapar Flow"><Mark />Vyapar Flow</Link>
         <h1 className="h-display" style={{ fontSize: "clamp(1.9rem, 4.5vw, 2.7rem)" }}>{d.title}</h1>
         <p>{d.sub}</p>
         <ul className="login-why">

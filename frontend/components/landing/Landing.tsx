@@ -5,13 +5,15 @@ import { useI18n } from "@/lib/i18n";
 import { SITE } from "@/lib/dict/site";
 import Nav from "./Nav";
 import Hero from "./Hero";
+import TextLoop from "./TextLoop/TextLoop";
+import { HERO_TRANSITION } from "./intro-copy";
 import { About, CoreFeatures } from "./CoreFeatures";
 import Demo from "./Demo";
 import How from "./How";
 import Languages from "./Languages";
 import Footer from "./Footer";
 import { useLandingMotion } from "./useLandingMotion";
-import { Faq, Problems, Status, UseCases } from "./Sections";
+import { Faq, UseCases } from "./Sections";
 
 export default function Landing() {
   const { lang } = useI18n();
@@ -25,14 +27,30 @@ export default function Landing() {
       <Nav />
       <main id="main" tabIndex={-1}>
         <Hero />
+        <TextLoop
+          id="hero-transition"
+          className="landing-text-loop"
+          text={HERO_TRANSITION[lang]}
+          shape="wave"
+          speed={62}
+          pauseOnHover={false}
+          curviness={13}
+          tilt={-1}
+          fontSize={32}
+          fontWeight={650}
+          letterSpacing={0}
+          uppercase={false}
+          ribbonWidth={55}
+          ribbonColor="var(--launch-wine)"
+          lowerFill="var(--launch-about-edge)"
+          color="#fff0dc"
+        />
         <About />
         <CoreFeatures />
         <Demo />
-        <Problems />
         <How />
         <UseCases />
         <Languages />
-        <Status />
         <Faq />
       </main>
       <Footer showCta />
