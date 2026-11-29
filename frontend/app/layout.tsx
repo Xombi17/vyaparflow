@@ -5,6 +5,7 @@ import { AuthProvider } from "@/lib/auth";
 import en from "@/lib/dict/site.en";
 import SmoothScroll from "@/components/SmoothScroll";
 import "./globals.css";
+import "./landing.css";
 
 const latin = Inter_Tight({ subsets: ["latin"], variable: "--font-latin", display: "swap" });
 const deva = Noto_Sans_Devanagari({ subsets: ["devanagari", "latin"], variable: "--font-deva", display: "swap" });

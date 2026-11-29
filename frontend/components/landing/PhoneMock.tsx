@@ -119,6 +119,16 @@ export default function PhoneMock({ active = 0, float = true }: { active?: numbe
       <div className="phone">
         <div className="notch" />
         <div className="screen">
+          {/* iOS status bar and home indicator (decorative) */}
+          <div className="ios-status" aria-hidden>
+            <span className="ios-time">9:41</span>
+            <span className="ios-icons">
+              <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1" /><rect x="5" y="5.5" width="3" height="6.5" rx="1" /><rect x="10" y="3" width="3" height="9" rx="1" /><rect x="15" y="0" width="3" height="12" rx="1" /></svg>
+              <svg viewBox="0 0 17 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M1.5 4.2a10 10 0 0 1 14 0M4 7a6.4 6.4 0 0 1 9 0" /><circle cx="8.5" cy="10" r="1.2" fill="currentColor" stroke="none" /></svg>
+              <svg viewBox="0 0 27 12" fill="none"><rect x="0.6" y="0.6" width="22" height="10.8" rx="3.2" stroke="currentColor" strokeOpacity=".5" strokeWidth="1.1" /><rect x="2.2" y="2.2" width="17.5" height="7.6" rx="2" fill="currentColor" /><path d="M24.4 4v4c.9-.3 1.5-1.1 1.5-2s-.6-1.7-1.5-2z" fill="currentColor" fillOpacity=".5" /></svg>
+            </span>
+          </div>
+          <div className="ios-home" aria-hidden />
           {/* 0 · voice */}
           <div className="layer" data-layer="0" aria-live="polite">
             <div className="scr-brand"><i /> VyaparFlow</div>

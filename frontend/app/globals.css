@@ -133,39 +133,6 @@ main { display: flex; flex-direction: column; gap: 10px; }
 .menu-close { position: absolute; top: 14px; left: clamp(14px, 3vw, 28px); background: rgba(255, 255, 255, 0.1); color: #fff; }
 .nav-hide-sm { display: inline-flex; }
 
-/* ---------- hero ---------- */
-.hero { padding: 120px clamp(20px, 5vw, 64px) 56px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); align-items: center; gap: clamp(24px, 4vw, 64px); isolation: isolate; }
-.hero-bg { position: absolute; inset: 0; z-index: -1; opacity: 0.9;
-  background:
-    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 120px,
-    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 120px 100%;
-  mask-image: radial-gradient(ellipse at 70% 50%, #000 0%, transparent 75%);
-}
-.hero-glow { position: absolute; width: 70vmin; height: 70vmin; border-radius: 50%; right: 8%; top: 50%; translate: 0 -50%;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.8), transparent); z-index: -1; }
-.hero-top { display: grid; justify-items: start; gap: 22px; }
-.hero-badge { font-size: 15px; color: #5d574d; display: inline-flex; align-items: center; gap: 8px; }
-.hero-badge b { display: inline-grid; place-items: center; width: 18px; height: 18px; background: var(--burgundy); border-radius: 5px; }
-.hero-sub { max-width: 520px; color: #6d675c; font-size: clamp(17px, 1.5vw, 20px); }
-.hero-cta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
-.hero-stage-wrap { position: relative; justify-self: center; width: min(400px, 78vw); }
-.hero-side { max-width: 440px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 17px; line-height: 1.4; letter-spacing: -0.01em; color: #4a443b; }
-.hero-side small { display: block; margin-bottom: 10px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-.hero-widgets { position: absolute; inset: 0; pointer-events: none; }
-.hero-widgets .widget { position: absolute; }
-.hero-widgets .widget:nth-child(1) { left: -22%; bottom: 12%; }
-.hero-widgets .widget:nth-child(2) { right: -18%; top: 10%; }
-.widget {
-  width: 220px; padding: 14px 16px; border-radius: 14px; color: var(--on-dark);
-  background: linear-gradient(160deg, #4b1d21, #2b0f11); border: 1px solid rgba(255, 255, 255, 0.08);
-  display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center;
-  box-shadow: 0 18px 30px -18px rgba(40, 10, 10, 0.7);
-}
-.widget small { font-size: 12px; color: var(--on-dark-dim); grid-column: 1 / -1; }
-.widget strong { font-weight: 500; font-size: 26px; letter-spacing: -0.03em; }
-.widget em { font-style: normal; font-size: 12px; color: #cdb8b0; grid-column: 1; }
-.widget svg { grid-row: 2 / span 2; grid-column: 2; }
-.widget .sample { grid-column: 1 / -1; font-size: 10px; opacity: 0.55; margin-top: 4px; }
 
 /* ---------- phone mockup ---------- */
 .phone-box { container-type: inline-size; width: 100%; }
@@ -322,9 +289,6 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .row.head { letter
   .lang-grid { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 999px) {
-  .hero { grid-template-columns: 1fr; padding-top: 104px; }
-  .hero-widgets .widget:nth-child(1) { left: -6%; bottom: 6%; }
-  .hero-widgets .widget:nth-child(2) { right: -6%; top: 4%; }
   .feat-grid { grid-template-columns: 1fr; max-width: 520px; margin-inline: auto; }
   .flow { grid-template-columns: 1fr; max-width: 520px; margin-inline: auto; }
   .link { width: 2px; height: 56px; justify-self: center; }
@@ -336,11 +300,6 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .row.head { letter
   main { gap: 6px; }
   .nav { top: 6px; padding: 10px; }
   .nav-hide-sm { display: none; }
-  .hero { padding-top: 92px; }
-  .hero-cta .btn { flex: 1 1 100%; }
-  .widget { width: 150px; padding: 9px 10px; }
-  .widget strong { font-size: 17px; }
-  .widget .sample { display: none; }
   .lang-grid { grid-template-columns: 1fr 1fr; }
   .lang-card { min-height: 170px; }
   .lang-card .nm { font-size: 22px; }
@@ -351,25 +310,6 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .row.head { letter
 }
 @media (max-width: 380px) {
   .lang-grid { grid-template-columns: 1fr; }
-}
-/* ---------- fit to any screen ----------
-   The phone is 200:410, so its height is ~2.05x its width. On short laptop viewports (768px tall, or Windows
-   display scaling of 125-150%) a 400px-wide phone is taller than the screen and gets cropped. In the two-column
-   layout, derive its width from the viewport height too, and tighten vertical spacing on short screens. */
-@media (min-width: 1000px) {
-  .hero-stage-wrap { width: max(230px, min(400px, 78vw, calc((100svh - 170px) * 0.4878))); }
-  .hero { min-height: calc(100svh - 20px); }
-}
-@media (min-width: 1000px) and (max-height: 820px) {
-  .h-display { font-size: clamp(2.6rem, min(6.6vw, 11svh), 5.8rem); }
-  .hero { padding-top: 96px; padding-bottom: 32px; }
-  .hero-top { gap: 14px; }
-  .hero-sub { font-size: 16px; }
-  .hero-side { margin-top: 8px; padding-top: 10px; font-size: 15px; }
-}
-@media (min-width: 1000px) and (max-height: 640px) {
-  .hero-side { display: none; }
-  .hero { padding-top: 84px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -551,7 +491,6 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .v-status { letter
 @media (max-width: 999px) { .nav-login { display: none; } }
 .menu-panel .menu-cta { margin-top: 14px; background: var(--on-dark); color: var(--maroon); border-radius: 12px; font-size: 1.1rem; padding: 14px 18px; text-align: center; border: 0; }
 .menu-panel .menu-sub { font-size: 1rem; padding: 12px 0; opacity: 0.8; }
-.hero-note { font-size: 14px; color: var(--text-muted); margin-top: -4px; }
 
 /* ---------- landing: shared section rhythm ---------- */
 .demo, .problems, .story, .uses, .status, .faq { padding: clamp(56px, 8vw, 100px) 0; }

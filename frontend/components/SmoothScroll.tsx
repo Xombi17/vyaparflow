@@ -42,7 +42,16 @@ export default function SmoothScroll() {
     document.addEventListener("click", onClick);
 
     // Re-measure when fonts or layout change height.
-    const ro = new ResizeObserver(() => ScrollTrigger.refresh());
+    // Pinned sections add spacers, so only refresh when the height really changed (avoids a refresh loop).
+    let lastH = document.body.offsetHeight;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const h = document.body.offsetHeight;
+        if (Math.abs(h - lastH) > 1) { lastH = h; ScrollTrigger.refresh(); }
+      });
+    });
     ro.observe(document.body);
 
     return () => {

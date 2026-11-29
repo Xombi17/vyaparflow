@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LANGS, useI18n } from "@/lib/i18n";
+import { usePathname } from "next/navigation";
 import { SITE } from "@/lib/dict/site";
+import { EXTRA } from "@/lib/dict/extra";
+import { useAuth } from "@/lib/auth";
 import { gsap, useGSAP, MOTION_OK } from "@/lib/gsap";
 
 export function Mark() {
@@ -84,6 +87,12 @@ const SECTIONS = ["product", "how", "languages", "uses"] as const;
 export default function Nav() {
   const { lang } = useI18n();
   const n = SITE[lang].nav;
+  const x = EXTRA[lang].nav;
+  const { mode } = useAuth();
+  const signedIn = mode === "user";
+  const pathname = usePathname();
+  // On the landing page anchors scroll in place; from other pages they go back to the home page first.
+  const home = pathname === "/" ? "" : "/";
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState<string>("");
   const panel = useRef<HTMLDivElement>(null);
@@ -158,13 +167,20 @@ export default function Nav() {
         </div>
         <nav className="nav-center" aria-label={n.main}>
           {items.map(([id, label]) => (
-            <a key={id} href={`#${id}`} aria-current={active === id ? "location" : undefined}>{label}</a>
+            <a key={id} href={`${home}#${id}`} aria-current={active === id ? "location" : undefined}>{label}</a>
           ))}
+          <Link href="/pricing" aria-current={pathname === "/pricing" ? "page" : undefined}>{x.pricing}</Link>
         </nav>
         <div className="nav-right">
           <LangSwitcher />
-          <Link href="/login" className="btn btn-light btn-sm nav-login">{n.login}</Link>
-          <a href="#demo" className="btn btn-primary btn-sm nav-demo">{n.demo}</a>
+          {signedIn ? (
+            <Link href="/dashboard" className="btn btn-primary btn-sm nav-demo">{x.dashboard}</Link>
+          ) : (
+            <>
+              <Link href="/login" className="btn btn-light btn-sm nav-login">{n.login}</Link>
+              <a href={`${home}#demo`} className="btn btn-primary btn-sm nav-demo">{n.demo}</a>
+            </>
+          )}
           <button ref={opener} className="icon-btn nav-burger" aria-label={n.menu} aria-expanded={open} aria-controls="menu-panel" onClick={() => setOpen(true)}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 8h16M4 16h16" /></svg>
           </button>
@@ -175,10 +191,17 @@ export default function Nav() {
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
         {items.map(([id, label]) => (
-          <a key={id} href={`#${id}`} tabIndex={open ? 0 : -1} onClick={() => setOpen(false)}>{label}</a>
+          <a key={id} href={`${home}#${id}`} tabIndex={open ? 0 : -1} onClick={() => setOpen(false)}>{label}</a>
         ))}
-        <a href="#demo" tabIndex={open ? 0 : -1} className="menu-cta" onClick={() => setOpen(false)}>{n.demo}</a>
-        <Link href="/login" tabIndex={open ? 0 : -1} className="menu-sub">{n.login}</Link>
+        <Link href="/pricing" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)}>{x.pricing}</Link>
+        {signedIn ? (
+          <Link href="/dashboard" tabIndex={open ? 0 : -1} className="menu-cta">{x.dashboard}</Link>
+        ) : (
+          <>
+            <a href={`${home}#demo`} tabIndex={open ? 0 : -1} className="menu-cta" onClick={() => setOpen(false)}>{n.demo}</a>
+            <Link href="/login" tabIndex={open ? 0 : -1} className="menu-sub">{n.login}</Link>
+          </>
+        )}
       </div>
     </>
   );
