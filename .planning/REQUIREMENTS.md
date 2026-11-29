@@ -5,6 +5,7 @@
 | ID | Requirement | Evidence to collect |
 | --- | --- | --- |
 | SUB-01 | Confirm the Round 2 brief, deadline in IST, rubric, reuse rules, deliverables and Wispr Flow instructions in the participant portal. | Save a short local checklist with the exact rules and compare the demo flow to the brief. |
+| BUILD-02 | Start the judging prototype from the public repository with Docker Compose, without a `.env` file or API keys. | From a clean checkout, run `docker compose up --build`, open port 3000, and confirm a sample command updates the fictional shop. |
 | MONO-01 | Prepare a local root monorepo and preserve the original Android checkout. | Reviewed Android source and tracked frontend/backend entry points, baseline commit, run instructions, and original checkout recoverable. See [team handoff](TEAM-HANDOFF.md). |
 | BUILD-01 | Build Android reproducibly from a clean clone. | Wrapper validation, assemble and unit test results, downloadable signed demo APK and installation on a physical phone. |
 | AUTH-01 | Website signup and Android sign-in identify the same merchant. | Two real test accounts, same-account UID on web and phone, successful profile read/write where applicable, sign-out and isolation checks. |
