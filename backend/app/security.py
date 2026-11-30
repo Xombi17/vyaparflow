@@ -42,11 +42,15 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
 
     def _cleanup_and_check(self, client_ip: str, now: float) -> Tuple[bool, int, int]:
         cutoff = now - self.window_seconds
+        if client_ip not in self.clients and len(self.clients) >= 10000:
+            self.clients = {ip: ts for ip, ts in self.clients.items() if ts[-1] > cutoff}
+            if len(self.clients) >= 10000:
+                return False, 0, self.window_seconds
         timestamps = self.clients.get(client_ip, [])
         # filter out expired timestamps
         valid_timestamps = [t for t in timestamps if t > cutoff]
         
-        remaining = max(0, self.max_requests - len(valid_timestamps))
+        remaining = max(0, self.max_requests - len(valid_timestamps) - 1)
         
         if len(valid_timestamps) >= self.max_requests:
             self.clients[client_ip] = valid_timestamps
@@ -61,14 +65,9 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         if request.url.path == "/healthz":
             return await call_next(request)
 
-        # Get client IP (support reverse-proxy headers e.g. Vercel x-forwarded-for)
-        forwarded = request.headers.get("x-forwarded-for")
-        if forwarded:
-            client_ip = forwarded.split(",")[0].strip()
-        else:
-            client_ip = request.client.host if request.client else "unknown"
-
-        now = time.time()
+        # ponytail: Per-process only; enforce shared quotas at a trusted gateway.
+        client_ip = request.client.host if request.client else "unknown"
+        now = time.monotonic()
         allowed, remaining, reset_in = self._cleanup_and_check(client_ip, now)
 
         if not allowed:

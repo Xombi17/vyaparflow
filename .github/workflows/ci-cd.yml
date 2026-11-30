@@ -59,6 +59,9 @@ jobs:
           cd frontend
           npm ci
 
+      - name: Run frontend unit tests
+        run: npm --prefix frontend test
+
       - name: Build Next.js app with Firebase configuration
         env:
           NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}

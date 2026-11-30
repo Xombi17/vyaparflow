@@ -94,18 +94,11 @@ class LiveFirestoreAdapter:
     def _get_client(self):
         if self._client is None:
             import firebase_admin
-            from firebase_admin import firestore
             if not firebase_admin._apps:
-                try:
-                    firebase_admin.initialize_app()
-                except Exception:
-                    pass
-            try:
-                from google.cloud import firestore as g_firestore
-                project = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("FIREBASE_PROJECT_ID")
-                self._client = g_firestore.Client(project=project, database=self.database_id)
-            except Exception:
-                self._client = firestore.client()
+                firebase_admin.initialize_app()
+            from google.cloud import firestore as g_firestore
+            project = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("FIREBASE_PROJECT_ID")
+            self._client = g_firestore.Client(project=project, database=self.database_id)
         return self._client
 
     def get_profile(self, uid: str) -> Optional[Dict[str, Any]]:
@@ -185,13 +178,10 @@ _in_memory_store = InMemoryFirestoreAdapter()
 _live_store: Optional[LiveFirestoreAdapter] = None
 
 def get_store():
-    if "PYTEST_CURRENT_TEST" in os.environ:
+    # ponytail: Explicit opt-in is for local fixtures only; use Firestore for persistent data.
+    if os.getenv("USE_IN_MEMORY_FIRESTORE", "false").lower() in ("true", "1", "yes"):
         return _in_memory_store
-
-    if os.getenv("GOOGLE_APPLICATION_CREDENTIALS") or os.getenv("USE_LIVE_FIRESTORE", "false").lower() in ("true", "1", "yes"):
-        global _live_store
-        if _live_store is None:
-            _live_store = LiveFirestoreAdapter()
-        return _live_store
-
-    return _in_memory_store
+    global _live_store
+    if _live_store is None:
+        _live_store = LiveFirestoreAdapter()
+    return _live_store

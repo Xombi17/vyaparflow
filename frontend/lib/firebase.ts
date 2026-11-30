@@ -2,6 +2,7 @@
 
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import { getFirestore, type Firestore } from "firebase/firestore";
 
 // NEXT_PUBLIC_* must be referenced literally so Next can inline them. Client Firebase identifiers are public by design.
@@ -33,6 +34,10 @@ export function getFirebase() {
   if (!FIREBASE_CONFIGURED) throw new Error("Firebase is not configured");
   if (!cached) {
     const app = getApps().length ? getApp() : initializeApp(cfg);
+    const siteKey = process.env.NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY;
+    if (typeof window !== "undefined" && siteKey) initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(siteKey), isTokenAutoRefreshEnabled: true,
+    });
     cached = { app, auth: getAuth(app), db: getFirestore(app, FIRESTORE_DATABASE_ID) };
   }
   return cached;

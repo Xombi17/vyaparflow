@@ -73,15 +73,21 @@ export function useMerchant() {
   const [pending, setPending] = useState<Partial<Record<Feed, boolean>>>({});
   const [online, setOnline] = useState(true);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setFeeds(initialFeeds);
+    setPending({});
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     setOnline(navigator.onLine);
-    const on = () => setOnline(true);
+    const on = () => { setOnline(true); if (Object.values(feeds).includes("error")) retry(); };
     const off = () => setOnline(false);
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
     return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
-  }, []);
+  }, [feeds, retry]);
 
   useEffect(() => {
     if (!uid) return;
@@ -149,7 +155,7 @@ export function useMerchant() {
     }, failed("orders"));
 
     return () => { unsubProfile(); unsubProducts(); unsubLedger(); unsubOrders(); };
-  }, [uid]);
+  }, [uid, attempt]);
 
   const states = Object.values(feeds);
   const status: SyncStatus = states.includes("error") ? "error"
@@ -223,5 +229,5 @@ export function useMerchant() {
     [uid, productRef],
   );
 
-  return { status, profile, items, ledger, orders, feeds, lastSyncedAt, actions };
+  return { status, profile, items, ledger, orders, feeds, lastSyncedAt, actions, retry };
 }

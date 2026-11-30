@@ -35,28 +35,10 @@ const setAuthPersistence = (user: AuthUser | null) => {
   } catch {}
 };
 
-const getInitialAuth = (initialMode?: AuthMode): { mode: AuthMode; user: AuthUser | null } => {
-  if (initialMode && initialMode !== "loading") {
-    return { mode: initialMode, user: null };
-  }
-  if (typeof window !== "undefined") {
-    try {
-      const hasCookie = document.cookie.split("; ").some((c) => c.trim().startsWith(`${AUTH_COOKIE}=user`));
-      const hasStorage = localStorage.getItem(AUTH_COOKIE) === "user";
-      if (hasCookie || hasStorage) {
-        const stored = localStorage.getItem(USER_KEY);
-        const user = stored ? (JSON.parse(stored) as AuthUser) : null;
-        return { mode: "user", user };
-      }
-    } catch {}
-  }
-  return { mode: initialMode ?? "loading", user: null };
-};
-
-export function AuthProvider({ children, initialMode }: { children: ReactNode; initialMode?: AuthMode }) {
-  const [initial] = useState(() => getInitialAuth(initialMode));
-  const [mode, setMode] = useState<AuthMode>(initial.mode);
-  const [user, setUser] = useState<AuthUser | null>(initial.user);
+export function AuthProvider({ children }: { children: ReactNode }) {
+  // Firebase must resolve the current account before merchant data is accessed.
+  const [mode, setMode] = useState<AuthMode>("loading");
+  const [user, setUser] = useState<AuthUser | null>(null);
 
   useEffect(() => {
     if (!FIREBASE_CONFIGURED) {

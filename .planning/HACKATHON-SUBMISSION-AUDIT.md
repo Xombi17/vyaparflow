@@ -1,0 +1,36 @@
+# VyaparFlow submission audit · 30 November 2026
+
+**Verdict: the public code and key-free judging demo work. The submission package is not complete.** No team YouTube demo was identified. The [seven-page PDF](../submission/idea-deck/VyaparFlow.pdf) and [editable HTML](../submission/idea-deck/index.html) are available locally; neither was submitted.
+
+## Checklist against the supplied Round 2 brief
+
+| Requirement | Status | Evidence / next action |
+|---|---|---|
+| Public GitHub project | Verified | `gh repo view Xombi17/vyaparflow --json visibility,defaultBranchRef,url` returned `PUBLIC`, default branch `main`. [Audited public revision: da79baa](https://github.com/Xombi17/vyaparflow/tree/da79baa). Local deck work is based on `codex/landing-motion` at `eab2acb`, not on the release tip. |
+| One-command Docker startup | Verified on public main | [Compose](https://github.com/Xombi17/vyaparflow/blob/da79baa/docker-compose.yml) builds the frontend. From a clean `git archive` of the judging inputs, `docker compose up --build --wait` passed. No local dependencies, `.env`, Firebase config or provider keys were copied into the build. |
+| Published port opens the product | Verified | Default `3000:3000`; optional host-port override. This run used host port 18321 to avoid collisions. Obscura opened the mapped port and found the product heading “Smarter Business Flow, Powered by Voice,” not a default server page. |
+| Main screen usable without keys | Verified interaction | Selected “Add 20 kg of sugar at ₹45 per kg.” Draft showed `38 → 58 kg` while inventory remained `38 kg`; after **Confirm**, inventory showed `58 kg`. This tests the fictional browser demo, not Android speech, live sign-in or cloud sync. Container stopped after the test. |
+| `.env.example`; no required `.env` | Present | [Root example](https://github.com/Xombi17/vyaparflow/blob/da79baa/.env.example) sets only the optional host port. Per-component examples exist in `android/`, `backend/`, `frontend/` and `mobile/`. Connected services have separate configuration; the no-key pass above is for the judging path. |
+| About 300+ lines of original hackathon code | Volume substantiated; authorship and timing not independently certified | On `da79baa`, `VyaparSemanticNormalizer.kt` has 314 physical lines, `VoiceSpeechController.kt` 1,000 and `frontend/components/landing/Demo.tsx` 420. Count with `git show da79baa:<path> \| wc -l`. These are app-specific files, not lockfiles or third-party templates. The [handoff](TEAM-HANDOFF.md) records fresh Assignment 1 development and AI Studio exports. Retain dated commits/export provenance; verify permitted dates and AI assistance in the participant portal. Do not count the slide template as product code. |
+| Public/unlisted YouTube demo, ≤3:00 | **Not found** | No project demo URL identified in repo or release notes. Upload instructions and a local rehearsal checklist are not a video. External unlisted uploads cannot be ruled out. Varad: obtain or record the link, check duration and logged-out playback. |
+| Text-readable idea deck PDF | **Created; text extraction verified** | [Editable HTML deck](../submission/idea-deck/index.html) has seven slides, a source link, keyboard navigation and presenter notes. The [PDF](../submission/idea-deck/VyaparFlow.pdf) has seven 16:9 pages with selectable text and a clickable market citation. Every page was visually inspected. No PPTX requested. |
+| Optional live product | Verified landing screen | [Web app](https://vyaparflow-frontend.vercel.app/) displayed the product heading and demo. [API health](https://vyaparflow-api.vercel.app/healthz) returned `status: ok`. An earlier load timed out; repeat the web check logged out before submission. API health is not a substitute for the product link. |
+
+## What the judges can verify
+
+The [official Scaler × Wispr event page](https://hackos.scaler.com/wispr/) frames the challenge as voice-first tools for India, lists small business as a use case and describes a shared Round 2 problem. It does **not** supply the private round rubric in the material verified here. The four idea-deck sections, YouTube limit and Docker checklist above come from the supplied round instructions; no judging weights or slide-count rule were inferred. **Open gate:** compare the actual portal problem and any required evidence of using Wispr Flow with this entry. Do not present Wispr as a runtime speech provider or infer compliance from the event name.
+
+| Slide | Why it is there / basis |
+|---|---|
+| 1–3 · Cover, problem, solution | [Project contract](PROJECT.md), [device verification](phases/05-polish-and-rehearse/05-VERIFICATION.md), and [feature catalog](../FEATURES.md) document the connected workflow and prototype scope. The illustrations are not testimonials or app screenshots. The separate Docker simulation is not an Android rehearsal. |
+| 4 · Market | [Hindustan Unilever, At a glance](https://www.hul.co.in/our-company/at-a-glance/) reports **9 million+** Indian retail outlets selling its products. This is one supplier’s footprint, not the total market, unique merchants, or eligible customers. The eligible subset is unknown. |
+| 5 · Dependencies | [Speech controller](../android/app/src/main/java/com/example/util/VoiceSpeechController.kt), [speech adapter](../backend/app/voice.py), [architecture](PROJECT.md), [feature status](../FEATURES.md). The pitch leads with the manual-entry fallback and states that live sync needs connectivity. Airplane-mode capture and safe sync retry after restart are unverified, not pitch claims. Cloud caps and cost-per-confirmed-item measurement are pilot proposals. |
+| 6 · Launch | One proposed local-market pilot. Recruit through visits and merchant networks; onboard both devices; measure first confirmation, active shops, repeat entry and phone-to-laptop sync. Expand through referrals and trade groups once shops return. No confirmed city, partner or traction. |
+
+**Scope deliberately excluded from the core pitch:** iOS still needs installed-device QA; catalog sharing and automatic stock notifications are later scope. Khaata, reporting and GST tools have prototype or validation limits. A real UPI QR or merchant-initiated WhatsApp share does not establish payment verification, ONDC publication, courier fulfilment or lending. See [feature-by-feature status](../FEATURES.md).
+
+## Review and finish
+
+1. **Shreyesh:** review the [seven-slide deck](../submission/idea-deck/README.md). All seven pages were inspected at 1280 × 720; the PDF passed text-order and source-link checks; the presenter validator found seven notes with zero errors or warnings. Full presenter-window synchronization was not verified.
+2. **Varad:** confirm the round problem, cutoff and Wispr evidence requirements. For the ≤3-minute video, show one fictional Android entry, correct the price, confirm, show the laptop update and low-stock change. Label any simulated fallback. Check the actual YouTube runtime and access.
+3. **Release owner:** after approval, attach the verified PDF, recheck the release revision and live links from a signed-out session, then submit the repository, video, PDF and optional product URL. The PDF was exported locally. No upload, release or portal submission.

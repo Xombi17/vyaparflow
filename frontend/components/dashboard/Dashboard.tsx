@@ -456,7 +456,7 @@ function Workspace() {
           </header>
 
           <div className="w-view" key={tab} aria-busy={waiting && !unavailable}>
-            {unavailable ? <p className="w-panel w-empty" role="alert">{w.unavailable}</p>
+            {unavailable ? <div className="w-panel w-empty" role="alert"><p>{w.unavailable}</p><button type="button" className="btn btn-light btn-sm" onClick={m.retry}>{x.retry}</button></div>
             : waiting ? <p className="w-panel w-empty" role="status">{w.waiting}</p>
             : needsSetup ? <ShopForm initial={profile ?? null} onToast={say} onSubmit={(p) => actions.saveProfile(p)} />
             : tab === "overview" ? <Overview report={report} items={items} ledger={ledger} orders={orders} href={href} lowStockAt={prefs.lowStock} />

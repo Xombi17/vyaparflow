@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, mounted: false, mode: "user", listeners: [] as { success: (value: any) => void; error: () => void }[], update: vi.fn(), remove: vi.fn(), record: undefined as Record<string, unknown> | undefined }));
+const state = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, mounted: false, effectCursor: 0, effects: [] as { deps: unknown[]; cleanup?: () => void }[], mode: "user", listeners: [] as { success: (value: any) => void; error: () => void; unsubscribe: ReturnType<typeof vi.fn> }[], update: vi.fn(), remove: vi.fn(), record: undefined as Record<string, unknown> | undefined }));
 
 vi.mock("react", () => ({
   useState: (initial: unknown) => {
@@ -9,7 +9,14 @@ vi.mock("react", () => ({
     return [state.values[i], (next: any) => { state.values[i] = typeof next === "function" ? next(state.values[i]) : next; }];
   },
   useRef: (value: unknown) => ({ current: value }),
-  useEffect: (effect: () => void) => { if (!state.mounted) effect(); },
+  useEffect: (effect: () => void | (() => void), deps: unknown[]) => {
+    const i = state.effectCursor++;
+    const previous = state.effects[i];
+    if (!previous || deps.some((dep, index) => dep !== previous.deps[index])) {
+      previous?.cleanup?.();
+      state.effects[i] = { deps, cleanup: effect() || undefined };
+    }
+  },
   useMemo: (fn: () => unknown) => fn(),
   useCallback: (fn: unknown) => fn,
 }));
@@ -22,18 +29,19 @@ vi.mock("firebase/firestore", () => ({
     get: async () => ({ data: () => state.record }), update: state.update, delete: state.remove,
   }),
   onSnapshot: (...args: any[]) => {
-    state.listeners.push({ success: args.at(-2), error: args.at(-1) });
-    return () => {};
+    const unsubscribe = vi.fn();
+    state.listeners.push({ success: args.at(-2), error: args.at(-1), unsubscribe });
+    return unsubscribe;
   },
 }));
 
 import { useMerchant } from "../merchant";
 
-function render() { state.cursor = 0; const result = useMerchant(); state.mounted = true; return result; }
+function render() { state.cursor = 0; state.effectCursor = 0; const result = useMerchant(); state.mounted = true; return result; }
 
 describe("live merchant state", () => {
   beforeEach(() => {
-    state.values = []; state.cursor = 0; state.mounted = false; state.mode = "user"; state.listeners = []; state.update.mockReset(); state.remove.mockReset(); state.record = undefined;
+    state.values = []; state.cursor = 0; state.mounted = false; state.effects = []; state.mode = "user"; state.listeners = []; state.update.mockReset(); state.remove.mockReset(); state.record = undefined;
     vi.stubGlobal("navigator", { onLine: true });
     vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
   });
@@ -43,6 +51,20 @@ describe("live merchant state", () => {
     state.listeners[2].error();
     state.listeners[0].success({ exists: () => false, data: () => null, metadata: { fromCache: false } });
     expect(render().status).toBe("error");
+  });
+
+  it("clears terminal errors and waits for fresh snapshots on retry", () => {
+    render();
+    state.listeners[2].error();
+    expect(render().status).toBe("error");
+    render().retry();
+    expect(render()).toMatchObject({ status: "loading", feeds: { profile: "waiting", products: "waiting", ledger: "waiting", orders: "waiting" } });
+    expect(state.listeners).toHaveLength(8);
+    expect(state.listeners.slice(0, 4).every((listener) => listener.unsubscribe.mock.calls.length === 1)).toBe(true);
+    const metadata = { fromCache: false };
+    state.listeners[4].success({ exists: () => false, data: () => null, metadata });
+    for (const listener of state.listeners.slice(5)) listener.success({ docs: [], metadata });
+    expect(render().status).toBe("synced");
   });
 
   it("waits for each feed and reads the Android order and GST fields", () => {

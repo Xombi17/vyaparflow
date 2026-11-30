@@ -90,6 +90,23 @@ async def test_hindi_readback_and_provider_error(async_client, user_a_headers, p
     assert result.status_code == 502
 
 
+async def test_provider_errors_are_sanitized(monkeypatch):
+    class FailingClient:
+        def __init__(self, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            pass
+        async def post(self, *args, **kwargs):
+            raise httpx.ConnectError("private provider detail")
+    monkeypatch.setattr(voice.httpx, "AsyncClient", FailingClient)
+    with pytest.raises(voice.HTTPException) as error:
+        await voice.deepgram_request("/v1/listen", "synthetic-key")
+    assert error.value.status_code == 502
+    assert "private" not in error.value.detail
+
+
 async def test_normalize_voice_qr_and_product(async_client, user_a_headers):
     # QR with Party Name
     r1 = await async_client.post(
@@ -125,4 +142,21 @@ async def test_normalize_voice_qr_and_product(async_client, user_a_headers):
     assert d3["product_name"] == "Cotton Kurta"
     assert d3["quantity"] == 20
     assert d3["price_inr"] == 800.0
+
+
+@pytest.mark.parametrize("transcript,fields", [
+    ("add product", ("quantity", "price_inr", "product_name")),
+    ("udhaar", ("amount_inr", "party_name")),
+    ("QR code", ("amount_inr",)),
+])
+async def test_normalize_does_not_invent_values(async_client, user_a_headers, transcript, fields):
+    result = await async_client.post("/v1/voice/normalize", json={"transcript": transcript}, headers=user_a_headers)
+    assert result.status_code == 200
+    assert all(result.json()[field] is None for field in fields)
+    assert "before proceeding" in result.json()["spoken_reply"]
+
+
+async def test_normalize_rejects_oversized_numbers(async_client, user_a_headers):
+    result = await async_client.post("/v1/voice/normalize", json={"transcript": "qr " + "9" * 400}, headers=user_a_headers)
+    assert result.status_code == 422
 

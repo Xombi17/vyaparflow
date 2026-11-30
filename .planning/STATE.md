@@ -1,19 +1,17 @@
 ---
-gsd_state_version: "1.0"
-current_phase: "06"
-current_phase_name: Freeze and submit
-status: in_progress
-stopped_at: Phase 06-01 release evidence in progress; CI and provenance blocked
-last_updated: "2026-11-29T06:30:00.000Z"
-last_activity: 2026-11-29
-last_activity_desc: Completed Phase 05 polish & rehearsal verification; all Phase 05, 05.1, and 05.2 plans fully verified and closed
-state_head: 8ad9cb8c2c25ad5e01c891e00e7aadb5b3bd1819
+gsd_state_version: 1.0
+milestone: v1.0
+milestone_name: milestone
+status: executing
+stopped_at: Phase 05, 05.1, and 05.2 verified and closed; Phase 06 ready
+last_updated: "2026-11-29T13:23:57.641Z"
+last_activity: 2026-11-29 — Verified Phase 05 end-to-end rehearsal across physical Android device (6d2e6b9a) and Next.js Web Dashboard, with 31/31 Android unit tests, 21/21 FastAPI pytests, and 6/6 Next.js static routes passing.
 progress:
-  total_phases: 10
+  total_phases: 12
   completed_phases: 8
-  total_plans: 18
-  completed_plans: 15
-  percent: 83.3
+  total_plans: 15
+  completed_plans: 12
+  percent: 67
 ---
 
 # VyaparFlow planning state
@@ -33,6 +31,9 @@ Last activity: 2026-11-29 — Verified Phase 05 end-to-end rehearsal across phys
 
 ## Accumulated Context
 
+### Roadmap Evolution
+
+- Phase 6.1 inserted after Phase 6: Close production-readiness findings before Phase 7 merchant pilot (URGENT)
 - Eligibility confirmed: Fresh project for Assignment 1, fully compliant. Deadline is **30 November 2026 at 23:59:59 IST**.
 - Android development delegated to **Google AI Studio**: Google AI Studio develops app code, voice parsing, and UI; Varad reviews exports and verifies local builds in monorepo.
 - Verified Android toolchain: Gradle 9.3.1, OpenJDK 17, Android SDK 36.1. `./gradlew :app:testDebugUnitTest` passes cleanly (31/31).
