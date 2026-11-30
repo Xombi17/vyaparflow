@@ -94,3 +94,16 @@ async def test_chunked_json_has_preparse_limit(async_client, user_a_headers):
             yield b' ' * 8192
     response = await async_client.put('/v1/profile', content=chunks(), headers={**user_a_headers, 'Content-Type':'application/json'})
     assert response.status_code == 413
+
+
+@pytest.mark.asyncio
+async def test_serverless_entrypoint_exports_hardened_app():
+    from api.index import app as serverless_app
+    assert serverless_app is app
+    async with AsyncClient(transport=ASGITransport(app=serverless_app), base_url="http://test") as ac:
+        res = await ac.get("/v1/overview", headers={"Authorization": "Bearer secret-token-value"})
+        assert res.status_code == 401
+        assert "secret-token-value" not in res.text
+        unknown = await ac.get("/nonexistent-echo-check", headers={"X-Secret-Header": "must-not-echo"})
+        assert unknown.status_code == 404
+        assert "must-not-echo" not in unknown.text

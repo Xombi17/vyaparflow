@@ -40,3 +40,14 @@ async def test_overview_rejects_mock_token_when_mock_disabled(async_client, monk
     assert response.status_code == 401
     detail = response.json()["detail"]
     assert "Firebase Admin SDK" in detail or "Token verification failed" in detail or "Invalid" in detail
+
+
+@pytest.mark.asyncio
+async def test_overview_rejects_mock_token_in_production_env(async_client, monkeypatch):
+    monkeypatch.setenv("FIREBASE_AUTH_MOCK", "true")
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    response = await async_client.get(
+        "/v1/overview",
+        headers={"Authorization": "Bearer mock-token-user_a_101"},
+    )
+    assert response.status_code == 401

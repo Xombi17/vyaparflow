@@ -2,8 +2,16 @@ import os
 from typing import Dict, Any, Optional
 from fastapi import Header, HTTPException, status
 
+_PROD_ENV_MARKERS = ("VERCEL", "K_SERVICE", "FLY_APP_NAME", "RAILWAY_ENVIRONMENT", "RENDER")
+_PROD_ENV_NAMES = ("production", "prod")
+
 def _is_mock_auth_enabled() -> bool:
-    return not os.getenv("VERCEL") and not os.getenv("K_SERVICE") and os.getenv("FIREBASE_AUTH_MOCK", "").lower() in ("true", "1", "yes")
+    if any(os.getenv(var) for var in _PROD_ENV_MARKERS):
+        return False
+    for env_var in ("ENVIRONMENT", "APP_ENV", "PYTHON_ENV", "NODE_ENV"):
+        if os.getenv(env_var, "").strip().lower() in _PROD_ENV_NAMES:
+            return False
+    return os.getenv("FIREBASE_AUTH_MOCK", "").lower() in ("true", "1", "yes")
 
 def verify_firebase_token(
     authorization: Optional[str] = Header(None, description="Firebase Bearer token")

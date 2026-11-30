@@ -1,14 +1,9 @@
 import sys
-import os
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from pathlib import Path
 
-app = FastAPI()
+# Ensure backend root is on sys.path for Vercel Serverless Function runtime
+backend_root = Path(__file__).resolve().parent.parent
+if str(backend_root) not in sys.path:
+    sys.path.insert(0, str(backend_root))
 
-@app.api_route("/{full_path:path}", methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD"])
-async def catch_all(request: Request, full_path: str = ""):
-    return {
-        "full_path": full_path,
-        "scope_path": request.scope.get("path"),
-        "headers": {k.decode("latin1"): v.decode("latin1") for k, v in request.scope.get("headers", [])}
-    }
+from app.main import app
