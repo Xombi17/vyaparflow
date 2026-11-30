@@ -2,8 +2,12 @@ import type { Lang } from "../i18n";
 
 // Login page copy. Marathi and Tamil need native-speaker review (see AUDIT.md).
 const en = {
-  title: "Log in or create your account",
-  sub: "One Google account is all it takes. If it is new, we set up your shop on first sign-in.",
+  storyTitle: "Your shop.",
+  storyTitleSecond: "Always connected.",
+  storySub: "Manage your inventory and khaata, wherever you are.",
+  features: ["Voice-first", "Live sync", "Built for Bharat"],
+  title: "Welcome to VyaparFlow.",
+  sub: "Sign in or create your shop with Google.",
   why: [
     "See your shop's catalog and customer khaata on a laptop, live.",
     "Use the same Google account as the VyaparFlow Android app, so the phone and dashboard show the same shop.",
@@ -12,8 +16,8 @@ const en = {
   google: "Continue with Google",
   signingIn: "Opening Google…",
   or: "or",
-  demo: "Explore the demo shop, no account needed",
-  demoNote: "The demo uses a fictional shop and stays in your browser.",
+  demo: "Explore the demo shop",
+  demoNote: "No account required.",
   notConfigured: "Google sign-in is unavailable in this build.",
   back: "Back to home",
   err: {
@@ -27,8 +31,12 @@ const en = {
 export type LoginDict = typeof en;
 
 const hi: LoginDict = {
-  title: "लॉग इन करें या अकाउंट बनाएँ",
-  sub: "बस एक Google अकाउंट काफ़ी है। नया हो तो पहली बार साइन इन पर आपकी दुकान बन जाती है।",
+  storyTitle: "आपकी दुकान।",
+  storyTitleSecond: "हमेशा जुड़ी हुई।",
+  storySub: "कहीं से भी अपनी इन्वेंटरी और खाता संभालें।",
+  features: ["आवाज़ से काम", "लाइव सिंक", "भारत के लिए"],
+  title: "VyaparFlow में स्वागत है।",
+  sub: "Google से साइन इन करें या अपनी दुकान बनाएँ।",
   why: [
     "लैपटॉप पर अपनी दुकान का कैटलॉग और ग्राहकों का खाता लाइव देखें।",
     "VyaparFlow Android ऐप वाला ही Google अकाउंट इस्तेमाल करें, ताकि फ़ोन और डैशबोर्ड पर एक ही दुकान दिखे।",
@@ -37,8 +45,8 @@ const hi: LoginDict = {
   google: "Google से जारी रखें",
   signingIn: "Google खुल रहा है…",
   or: "या",
-  demo: "डेमो दुकान देखें, अकाउंट नहीं चाहिए",
-  demoNote: "डेमो काल्पनिक दुकान पर चलता है और आपके ब्राउज़र में ही रहता है।",
+  demo: "डेमो दुकान देखें",
+  demoNote: "अकाउंट की ज़रूरत नहीं।",
   notConfigured: "इस बिल्ड में Google साइन-इन उपलब्ध नहीं है।",
   back: "होम पर वापस",
   err: {
@@ -51,8 +59,12 @@ const hi: LoginDict = {
 };
 
 const hinglish: LoginDict = {
-  title: "Log in karo ya account banao",
-  sub: "Bas ek Google account kaafi hai. Naya ho to pehli baar sign in par aapki dukaan ban jaati hai.",
+  storyTitle: "Aapki dukaan.",
+  storyTitleSecond: "Hamesha judi hui.",
+  storySub: "Apni inventory aur khaata kahin se bhi sambhalein.",
+  features: ["Voice-first", "Live sync", "Bharat ke liye"],
+  title: "VyaparFlow mein swagat hai.",
+  sub: "Google se sign in karein ya apni dukaan banayein.",
   why: [
     "Laptop par apni dukaan ka catalog aur customers ka khaata live dekho.",
     "VyaparFlow Android app wala hi Google account use karo, taaki phone aur dashboard par ek hi dukaan dikhe.",
@@ -61,8 +73,8 @@ const hinglish: LoginDict = {
   google: "Google se continue karo",
   signingIn: "Google khul raha hai…",
   or: "ya",
-  demo: "Demo dukaan dekho, account nahi chahiye",
-  demoNote: "Demo kaalpanik dukaan par chalta hai aur aapke browser mein hi rehta hai.",
+  demo: "Demo dukaan dekhein",
+  demoNote: "Account ki zaroorat nahi.",
   notConfigured: "Is build mein Google sign-in available nahi hai.",
   back: "Home par wapas",
   err: {
@@ -75,8 +87,12 @@ const hinglish: LoginDict = {
 };
 
 const mr: LoginDict = {
-  title: "लॉग इन करा किंवा खाते तयार करा",
-  sub: "फक्त एक Google खाते पुरेसे आहे. नवीन असल्यास पहिल्या साइन इनवर तुमचे दुकान तयार होते.",
+  storyTitle: "तुमचे दुकान.",
+  storyTitleSecond: "नेहमी जोडलेले.",
+  storySub: "कुठूनही तुमची इन्व्हेंटरी आणि खाते सांभाळा.",
+  features: ["आवाजाने काम", "लाइव्ह सिंक", "भारतासाठी"],
+  title: "VyaparFlow मध्ये स्वागत आहे.",
+  sub: "Google ने साइन इन करा किंवा तुमचे दुकान तयार करा.",
   why: [
     "लॅपटॉपवर तुमच्या दुकानाचा कॅटलॉग आणि ग्राहकांचे खाते लाइव्ह पाहा.",
     "VyaparFlow Android अ‍ॅपचेच Google खाते वापरा, म्हणजे फोन आणि डॅशबोर्डवर एकच दुकान दिसेल.",
@@ -85,8 +101,8 @@ const mr: LoginDict = {
   google: "Google ने पुढे जा",
   signingIn: "Google उघडत आहे…",
   or: "किंवा",
-  demo: "डेमो दुकान पाहा, खाते नको",
-  demoNote: "डेमो काल्पनिक दुकानावर चालतो आणि तुमच्या ब्राउझरमध्येच राहतो.",
+  demo: "डेमो दुकान पाहा",
+  demoNote: "खात्याची गरज नाही.",
   notConfigured: "या बिल्डमध्ये Google साइन-इन उपलब्ध नाही.",
   back: "मुख्यपृष्ठावर परत",
   err: {
@@ -99,8 +115,12 @@ const mr: LoginDict = {
 };
 
 const ta: LoginDict = {
-  title: "உள்நுழையுங்கள் அல்லது கணக்கை உருவாக்குங்கள்",
-  sub: "ஒரு Google கணக்கு போதும். புதியதாக இருந்தால் முதல் உள்நுழைவில் உங்கள் கடை அமைக்கப்படும்.",
+  storyTitle: "உங்கள் கடை.",
+  storyTitleSecond: "எப்போதும் இணைந்திருக்கும்.",
+  storySub: "எங்கிருந்தும் உங்கள் சரக்கு மற்றும் கணக்கை நிர்வகிக்கவும்.",
+  features: ["குரல் வழி", "நேரடி ஒத்திசைவு", "பாரதத்திற்காக"],
+  title: "VyaparFlow-க்கு வரவேற்கிறோம்.",
+  sub: "Google மூலம் உள்நுழையுங்கள் அல்லது உங்கள் கடையை உருவாக்குங்கள்.",
   why: [
     "லேப்டாப்பில் உங்கள் கடைப் பட்டியலையும் வாடிக்கையாளர் கணக்கையும் நேரடியாகப் பாருங்கள்.",
     "VyaparFlow Android செயலியில் பயன்படுத்தும் அதே Google கணக்கையே பயன்படுத்துங்கள், அப்போது தொலைபேசியிலும் டாஷ்போர்டிலும் ஒரே கடை தெரியும்.",
@@ -109,8 +129,8 @@ const ta: LoginDict = {
   google: "Google மூலம் தொடருங்கள்",
   signingIn: "Google திறக்கிறது…",
   or: "அல்லது",
-  demo: "டெமோ கடையைப் பாருங்கள், கணக்கு தேவையில்லை",
-  demoNote: "டெமோ கற்பனைக் கடையில் இயங்கி, உங்கள் உலாவியிலேயே இருக்கும்.",
+  demo: "டெமோ கடையைப் பாருங்கள்",
+  demoNote: "கணக்கு தேவையில்லை.",
   notConfigured: "இந்தப் பதிப்பில் Google உள்நுழைவு கிடைக்கவில்லை.",
   back: "முகப்புக்குத் திரும்பு",
   err: {
