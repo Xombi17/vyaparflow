@@ -226,6 +226,34 @@ class VyaparViewModelGatingTest {
     }
 
     @Test
+    fun clearedSessionDoesNotRestoreConversationAfterSave() = runTest {
+        val guest = GuestDemoRepository()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val repo = object : com.example.data.VyaparDataSource by guest {
+            override suspend fun addProduct(userId: String, draft: com.example.data.CatalogDraft, ondcPublished: Boolean,
+                whatsappPublished: Boolean, photoThumbnailBase64: String?, documentId: String?): Result<String> {
+                entered.complete(Unit)
+                gate.await()
+                return guest.addProduct(userId, draft, ondcPublished, whatsappPublished, photoThumbnailBase64, documentId)
+            }
+        }
+        val vm = VyaparViewModel(repo, VyaparAiEngine(), GuestDemoRepository.GUEST_UID, "Test", isGuestDemo = true)
+        vm.setJarvisStateForTesting(JarvisConversationState(phase = JarvisPhase.AWAITING_CONFIRMATION,
+            pendingDraft = JarvisPendingDraft(targetAction = VoiceActionType.ADD_PRODUCT, productName = "Test item", priceInr = 100.0, stockQty = 3)))
+        vm.confirmJarvisPendingAction()
+        entered.await()
+        vm.cancelJarvisSession()
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(JarvisPhase.IDLE, vm.jarvisState.value.phase)
+        assertTrue(vm.jarvisState.value.turns.isEmpty())
+        assertEquals(null, vm.spokenEvent.value)
+        assertFalse(vm.processingVoice.value)
+        assertNotNull(vm.voiceSaveState.value)
+    }
+
+    @Test
     fun rapidDoubleTapConfirmIgnoresSecondCallWhileProcessing() = runTest {
         val repo = GuestDemoRepository()
         val viewModel = VyaparViewModel(

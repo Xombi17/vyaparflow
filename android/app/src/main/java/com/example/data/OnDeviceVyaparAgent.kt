@@ -1357,6 +1357,7 @@ class OnDeviceVyaparAgent {
     }
 
     internal fun isQrCodeIntent(lower: String): Boolean =
+        !containsAny(lower, listOf("supplier bill", "wholesaler bill", "scan bill", "purchase bill", "purchase invoice", "bill scanner", "restock bill", "input tax credit", "claim itc")) &&
         Regex("""\b(?:qr|scanner)\b|क्यूआर|क्युआर|कीआर|किआर|ki or|की ओर|की और""").containsMatchIn(lower) &&
             (VyaparSemanticNormalizer.isQrIntent(lower) || qrEnglishPayee.containsMatchIn(lower))
 
@@ -1486,7 +1487,7 @@ class OnDeviceVyaparAgent {
 
     private val udhaarAmountQuestion = Regex("""\bkitn[ai]\b.*\b(?:baki|baaki|pending)\b""")
     private val misheardUdhaar = Regex("""(?<![\p{L}\p{M}])(?:udhar|udher|uddhar|उधर)(?![\p{L}\p{M}])""")
-    private val namedUdhaarBalance = Regex("""^(.+?)\s*(?:\b(?:ka|ki|ke)\b|का|की|के)\s+(?=(?:kitn[ai]\s+)?(?:udhaar|udhar|credit)\b)""")
+    private val namedUdhaarBalance = Regex("""^(.+?)\s*(?:\b(?:ka|ki|ke)\b|का|की|के)\s+(?=(?:kitn[ai]\s+)?(?:udhaar|udhar|credit|baaki|baki)\b)""")
     private val englishUdhaarBalance = Regex("""\b(?:udhaar|udhar|credit|balance)\s+(?:for|of)\s+(.+?)(?:\s+(?:is|still|pending|left|due)\b.*)?$""")
 
     internal fun isUdhaarStatusQuery(lower: String): Boolean {
@@ -1499,7 +1500,8 @@ class OnDeviceVyaparAgent {
                 "check", "show", "tell me", "batao", "bataiye", "list", "dekh", "dekho", "know", "due"
             )
         ) || lower.endsWith("?")
-        return hasUdhaarWord && isQuery && !creditAddVerb.containsMatchIn(lower)
+        val readRequest = Regex("""\bgive\s+me\b""").containsMatchIn(lower)
+        return hasUdhaarWord && isQuery && (!creditAddVerb.containsMatchIn(lower) || readRequest)
     }
 
     private fun isAddUdhaarIntent(lower: String): Boolean {

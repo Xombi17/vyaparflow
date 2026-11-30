@@ -155,7 +155,7 @@ class VoiceDraftReviewTest {
         fun turn(text: String, state: JarvisConversationState = JarvisConversationState()) =
             agent.processTurn(text, VoiceDialect.HINDI, state, emptyList(), emptyList(), ledger)
 
-        for (question in listOf("kitna udhar baki hai", "कितना उधर बाकी है", "कितनी उधारी बाकी है?")) {
+        for (question in listOf("kitna udhar baki hai", "कितना उधर बाकी है", "कितनी उधारी बाकी है?", "give me my udhaar balance")) {
             val total = turn(question).result
             assertEquals(question, "Pending Udhaar Summary", total?.summaryTitle)
             assertEquals("", total?.partyName)
@@ -167,9 +167,15 @@ class VoiceDraftReviewTest {
             assertTrue(specific?.spokenReply.orEmpty().contains("350.25"))
             assertFalse(specific?.spokenReply.orEmpty().contains("Verma"))
         }
-        val unknown = turn("Mishraji ka kitna udhar baki hai").result
-        assertEquals("", unknown?.partyName)
-        assertFalse(unknown?.spokenReply.orEmpty().contains("500"))
+        for (question in listOf("Mishraji ka kitna udhar baki hai", "मिश्रा जी का कितना बकाया है?")) {
+            val unknown = turn(question).result
+            assertEquals("", unknown?.partyName)
+            assertFalse(unknown?.spokenReply.orEmpty().contains("500"))
+            assertTrue(unknown?.spokenReply.orEmpty().contains("poora naam"))
+        }
+        val ambiguousBalance = agent.processTurn("Sharna ji ka kitna baaki hai", VoiceDialect.HINDI,
+            JarvisConversationState(), emptyList(), emptyList(), ledger + first.copy(id = "e", partyName = "Sharda Ji"))
+        assertTrue(ambiguousBalance.result?.spokenReply.orEmpty().contains("poora naam"))
         val remembered = JarvisConversationState(recentUdhaarParty = turn("sharmaji ka kitna udhar baki hai").result?.partyName)
 
         for ((text, state, expected) in listOf(
@@ -202,6 +208,7 @@ class VoiceDraftReviewTest {
             ledger + first.copy(id = "e", partyName = "Sharda Ji"))
         assertEquals("partyName", ambiguous.updatedDraft?.missingSlot)
         assertEquals(VoiceActionType.OPEN_UPI_QR, turn("open counter QR").result?.actionType)
+        assertEquals(VoiceActionType.OPEN_BILL_SCANNER, turn("open supplier bill scanner").result?.actionType)
     }
 
     @Test
@@ -231,6 +238,7 @@ class VoiceDraftReviewTest {
         fun turn(text: String, state: JarvisConversationState) =
             agent.processTurn(text, VoiceDialect.HINDI, state, emptyList(), emptyList(), emptyList())
 
+        assertEquals(VoiceActionType.ADD_UDHAAR, turn("give Sharma 500 rupees udhaar", JarvisConversationState()).updatedDraft?.targetAction)
         val clean = turn("1000rs ka tanmay ke naam ka udhaar dalo", active)
         assertEquals(JarvisPhase.AWAITING_CONFIRMATION, clean.updatedPhase)
         assertEquals(VoiceActionType.ADD_UDHAAR, clean.updatedDraft?.targetAction)

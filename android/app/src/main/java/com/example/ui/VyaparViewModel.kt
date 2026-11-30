@@ -1171,6 +1171,7 @@ class VyaparViewModel(
             triggerSpokenReply(cmd.spokenReply)
             return
         }
+        val session = voiceSessionGeneration
         viewModelScope.launch {
             _processingVoice.value = true
             val userTurn = JarvisChatTurn(isMerchant = true, text = "Confirmed")
@@ -1225,6 +1226,10 @@ class VyaparViewModel(
                 )
             }
 
+            if (session != voiceSessionGeneration) {
+                _processingVoice.value = false
+                return@launch
+            }
             _jarvisState.value = JarvisConversationState(
                 phase = JarvisPhase.IDLE,
                 turns = (_jarvisState.value.turns + userTurn + aiTurn).takeLast(8),
