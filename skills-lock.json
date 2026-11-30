@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "guizang-ppt-skill": {
+      "source": "op7418/guizang-ppt-skill",
+      "commit": "93d21bf4a73a851907a6eb00acbf30618236667a",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "ebf272b61791006677201b6fe8c299d2d2dd2957a3ecf8c128221a1e39fb4d31"
+    }
+  }
+}

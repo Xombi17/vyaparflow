@@ -4,6 +4,8 @@
 
 ## Current assignments
 
+**30 November final submission audit (Phase 06):** [Final readiness report](FINAL-SUBMISSION-READINESS.md). Public candidate `3aaf3a9d`: green CI (111 web, 34 API, Android build/unit tasks), clean key-free Docker confirmation, healthy hosted endpoints, and APK 1076 byte-matched to CI. Candidate is not frozen. Varad owns portal confirmation, debug App Check disposition, and exact-device rehearsal; Shreyesh owns the candidate web sync and download-link check. Recording remains assigned. Manifest and receipt pending. Phase 6.1 blocks real-merchant rollout.
+
 **30 November alternating landing backgrounds (WEB-01).** Local `main` based on `7981036`. How it Works, Who It's For and Questions use champagne. Live Demo and Languages use espresso with softer diagonal light to keep the text readable. Obscura verified both palettes at desktop and phone widths, viewport motion, reduced motion, demo confirmation and language tab navigation. Sampled body text in the dark sections reached at least 6.6:1 contrast, and large heading accents reached at least 3.9:1. TypeScript, 111 tests and the production build passed. Shreyesh owns the physical-device visual review.
 
 **30 November pinned About reveal (WEB-01).** The About words brighten and dim only while the desktop frame is sticky. The reveal tracks scroll in both directions. Obscura checked the frame position, word colors and repeat playback at three desktop sizes, plus the static copy on compact and reduced-motion layouts. Shreyesh owns the physical-device pacing review.

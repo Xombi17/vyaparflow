@@ -853,6 +853,12 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .launch-stats dt {
 .launch-about[data-motion] .launch-stats { width: 100%; }
 .launch-about[data-motion] > .wrap { position: sticky; top: var(--public-nav-height); }
 .launch-about[data-motion]::after { content: ""; display: block; height: 60svh; }
+@media (max-width: 759px) and (min-height: 720px) {
+  .launch-about[data-motion] > .wrap { padding-block: 18px 20px; }
+  .launch-about[data-motion] .launch-statement { margin-top: 12px; font-size: clamp(1.55rem, 7vw, 2.1rem); }
+  .launch-about[data-motion] .launch-stats { margin-top: 18px; }
+  .launch-about[data-motion]::after { height: 45svh; }
+}
 .how .layer[data-layer="3"] { opacity: 0; visibility: hidden; }
 .how .phone { background: linear-gradient(145deg, #be986b, #3a271e 21%, #1b120d 80%, #9e7651); }
 .how .screen { background: radial-gradient(ellipse at center, #493029, #211410 75%); color: #fff0da; }

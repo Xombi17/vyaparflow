@@ -56,8 +56,7 @@ service cloud.firestore {
       return d.shopName is string && d.shopName.size() > 0 && d.shopName.size() <= 80 &&
              d.ownerName is string && d.ownerName.size() > 0 && d.ownerName.size() <= 80 &&
              d.city is string && d.city.size() > 0 && d.city.size() <= 60 &&
-             (d.get('businessCategory', null) == null ||
-              (d.businessCategory is string && d.businessCategory.size() <= 60)) &&
+             (d.get('businessCategory', null) == null || (d.businessCategory is string && d.businessCategory.size() <= 60)) &&
              (d.get('gstin',null) == null || (d.gstin is string && d.gstin.size() <= 20)) &&
              (d.get('udyamNumber',null) == null || (d.udyamNumber is string && d.udyamNumber.size() <= 32)) &&
              (d.get('upiId',null) == null || (d.upiId is string && d.upiId.size() <= 64)) &&

@@ -34,3 +34,6 @@ __pycache__/
 # Vercel
 .vercel
 *.egg-info
+
+.agents/
+.claude/
