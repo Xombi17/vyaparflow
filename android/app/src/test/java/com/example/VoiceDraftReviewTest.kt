@@ -239,10 +239,20 @@ class VoiceDraftReviewTest {
             agent.processTurn(text, VoiceDialect.HINDI, state, emptyList(), emptyList(), emptyList())
 
         assertEquals(VoiceActionType.ADD_UDHAAR, turn("give Sharma 500 rupees udhaar", JarvisConversationState()).updatedDraft?.targetAction)
-        for (verb in listOf("add", "likh", "dal", "record")) {
+        for (verb in listOf("add", "likh", "record")) {
             val draft = requireNotNull(turn("$verb Sharma ka udhaar 500", JarvisConversationState()).updatedDraft)
             assertEquals("Sharma", draft.partyName)
             assertEquals(500.0, requireNotNull(draft.amountInr), 0.0)
+        }
+        for (phrase in listOf("Dal Chand ka udhaar 500", "dal Sharma ka udhaar 500", "daal Sharma ka udhaar 500")) {
+            val result = turn(phrase, JarvisConversationState())
+            assertEquals(JarvisPhase.AWAITING_INFO, result.updatedPhase)
+            assertEquals("partyName", result.updatedDraft?.missingSlot)
+            assertEquals(500.0, requireNotNull(result.updatedDraft?.amountInr), 0.0)
+            assertFalse(result.executeDraftNow)
+            val followup = turn("Dal Chand", JarvisConversationState(phase = result.updatedPhase, pendingDraft = result.updatedDraft))
+            assertEquals("Dal Chand", followup.updatedDraft?.partyName)
+            assertEquals(JarvisPhase.AWAITING_CONFIRMATION, followup.updatedPhase)
         }
         val clean = turn("1000rs ka tanmay ke naam ka udhaar dalo", active)
         assertEquals(JarvisPhase.AWAITING_CONFIRMATION, clean.updatedPhase)
