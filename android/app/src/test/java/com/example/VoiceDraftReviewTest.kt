@@ -201,7 +201,13 @@ class VoiceDraftReviewTest {
 
         val ask = turn("Unke liye QR bana do")
         assertEquals("partyName", ask.updatedDraft?.missingSlot)
-        val named = turn("Sharma Ji", JarvisConversationState(phase = ask.updatedPhase, pendingDraft = ask.updatedDraft))
+        val waiting = JarvisConversationState(phase = ask.updatedPhase, pendingDraft = ask.updatedDraft)
+        val payment = turn("has Sharma ji paid my udhar back or not", waiting)
+        assertEquals(VoiceActionType.BUSINESS_QUERY, payment.result?.actionType)
+        assertEquals("Sharma Ji", payment.result?.partyName)
+        assertEquals(JarvisPhase.AWAITING_INFO, payment.updatedPhase)
+        assertEquals(ask.updatedDraft, payment.updatedDraft)
+        val named = turn("Sharma Ji", JarvisConversationState(phase = payment.updatedPhase, pendingDraft = payment.updatedDraft))
         assertEquals(JarvisPhase.AWAITING_CONFIRMATION, named.updatedPhase)
         assertEquals("partyName", turn("make QR for Unknown Person", remembered).updatedDraft?.missingSlot)
         val ambiguous = agent.processTurn("QR for Sharna Ji", VoiceDialect.HINDI, remembered, emptyList(), emptyList(),

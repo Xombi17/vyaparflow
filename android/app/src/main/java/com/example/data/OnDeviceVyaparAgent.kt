@@ -292,6 +292,12 @@ class OnDeviceVyaparAgent {
         }
 
         val qrDraft = currentState.pendingDraft?.takeIf { it.targetAction == VoiceActionType.OPEN_UPI_QR }
+        if (qrDraft != null && currentState.phase == JarvisPhase.AWAITING_INFO && isPaymentStatusQuestion(withoutWake)) {
+            val amount = extractPriceInr(lower)?.takeIf { it > 0 }
+            return answerPaymentStatus(withoutWake, amount, dialect, ledger, startedNs).copy(
+                updatedPhase = currentState.phase, updatedDraft = qrDraft, confirmationSummary = currentState.confirmationSummary
+            )
+        }
         if (isQrCodeIntent(lower) || (currentState.phase == JarvisPhase.AWAITING_INFO && qrDraft != null)) {
             return reviewQr(raw, lower, currentState.recentUdhaarParty, qrDraft, dialect, ledger, startedNs)
         }
