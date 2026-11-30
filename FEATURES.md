@@ -30,11 +30,13 @@ VF-01 title and entrance follow-up, 30 November. The four Core Features cards en
 
 VF-01 specular and CTA follow-up, 30 November. The new section labels and footer primary action share the existing specular component. Obscura verified the static outline and alignment of the footer actions below the copy at desktop and phone widths.
 
-VF-01 hero and dashboard entry, 30 November. The hero circuit runs on a timer. The hero and navbar offer dashboard sign-in, and the live demo remains available further down the page. Obscura verified the hero link opens the configured Google sign-in screen.
+VF-01 hero and dashboard entry, 30 November. On load, the phone rises first, followed by the headline, summary, actions and chips. The circuit keeps its own timing, and the hero and navbar offer dashboard sign-in. Obscura verified the hero link opens the configured Google sign-in screen.
 
 VF-01 reversible reveals, 30 November. The landing headings, cards, demo and footer replay their scroll transitions on reentry from either direction. The hero circuit, demo and feature accents pause or stop outside their sections. Obscura verified repeat playback at 1280 and 390 px, the sticky walkthrough, and the reduced-motion layout.
 
-VF-01 About reveal follow-up, 30 November. The word highlights, paragraph and stats now reverse together while the About copy is visible and replay when scrolling back from Features or the hero.
+VF-01 About reveal follow-up, 30 November. The words brighten and dim while the desktop frame is sticky and rewind as the user scrolls back. Compact and reduced-motion layouts show the full text in normal page flow.
+
+VF-01 alternating section backgrounds, 30 November. The five landing sections below Core Features alternate between champagne and espresso versions of its diagonal lighting. The sheen follows section visibility and reduced-motion preferences. Obscura verified both palettes at 1280 and 390 px.
 
 VF-01 local update, 29 November. The About Vyapar Flow and Core Features labels use React Bits SpecularButton with a highlight that moves without hover. Obscura checked the static fallback at desktop and phone widths, and an OpenGL ES check verified the moving edge highlight. Idle animation and pointer tracking await browser verification.
 

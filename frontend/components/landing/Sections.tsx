@@ -54,7 +54,7 @@ export function UseCases() {
   const { uses, nav } = SITE[lang];
 
   return (
-    <section className="uses card on-dark" id="uses" aria-labelledby="uses-h">
+    <section className="uses card" id="uses" aria-labelledby="uses-h">
       <div className="wrap uses-layout">
         <SectionHeading id="uses-h" label={nav.useCases} title={uses.title} />
         <div className="uses-photo">

@@ -14,32 +14,28 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
 
       if (conditions.wide) {
         about.dataset.motion = "";
+        const frame = about.firstElementChild as HTMLElement;
+        const words = frame.querySelectorAll(".launch-word");
+        const mutedWord = "#b4957d";
+
+        gsap.timeline({
+          scrollTrigger: {
+            trigger: about,
+            start: () => `top ${getComputedStyle(about).getPropertyValue("--public-nav-height").trim()}`,
+            end: () => `+=${about.offsetHeight - frame.offsetHeight}`,
+            scrub: true,
+          },
+        })
+          .fromTo(words, { color: mutedWord }, {
+            color: "#fffdf7", duration: 0.28, stagger: { amount: 0.2 }, ease: "none",
+          })
+          .to(words, {
+            color: mutedWord, duration: 0.24, stagger: { amount: 0.22, from: "end" }, ease: "none",
+          }, 0.58);
+
         // The walkthrough registers before this hook adds About's scroll space.
         ScrollTrigger.refresh();
       }
-
-      const aboutContent = find(".launch-about h2, .launch-statement, .launch-stats");
-      const aboutWords = find(".launch-about .launch-word");
-      const mutedWord = "#b4957d";
-      gsap.timeline({
-        scrollTrigger: {
-          trigger: about,
-          start: conditions.wide ? "top 84%" : "top 96%",
-          end: conditions.wide ? "bottom 25%" : "bottom 10%",
-          scrub: true,
-        },
-      })
-        .fromTo(aboutContent, { y: 42, opacity: 0.35 }, {
-          y: 0, opacity: 1, duration: 0.22, stagger: 0.02, ease: "power3.out", immediateRender: false,
-        })
-        .set(aboutWords, { color: mutedWord }, 0)
-        .to(aboutWords, {
-          color: "#fffdf7", duration: 0.1, stagger: { amount: 0.18 }, ease: "none",
-        }, 0.14)
-        .fromTo(aboutWords, { color: "#fffdf7" }, {
-          color: mutedWord, duration: 0.1, stagger: { amount: 0.2, from: "end" }, ease: "none", immediateRender: false,
-        }, 0.54)
-        .to(aboutContent, { y: -42, opacity: 0.35, duration: 0.45, ease: "power2.out" }, 0.55);
 
       const watchViewport = (trigger: Element, change: (visible: boolean) => void) => {
         const sync = ({ isActive }: ScrollTrigger) => change(isActive);
@@ -96,7 +92,7 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
       reveal(find(".footer-cta")[0], find(".footer-pitch > *, .footer-actions"), { distance: 22 });
       reveal(find(".ft-top")[0], find(".ft-brand, .ft-group, .ft-bot > *"), { distance: 22 });
 
-      const chapters = find("#product, #how, #demo, #faq");
+      const chapters = find("#product, #how, #demo, #uses, #languages, #faq");
       for (const chapter of chapters) {
         watchViewport(chapter, (visible) => { chapter.toggleAttribute("data-motion-visible", visible); });
       }

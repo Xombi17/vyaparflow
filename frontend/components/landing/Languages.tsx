@@ -43,7 +43,7 @@ export default function Languages() {
   };
 
   return (
-    <section className="langs card" id="languages" aria-labelledby="langs-h" ref={root}>
+    <section className="langs card on-dark" id="languages" aria-labelledby="langs-h" ref={root}>
       <div className="wrap">
         <SectionHeading id="langs-h" label={SITE[lang].nav.languages} title={L.title} description={L.sub} />
 

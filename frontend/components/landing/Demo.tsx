@@ -191,8 +191,7 @@ export default function Demo() {
   const unitLabel = (u: string) => (x.units as Record<string, string>)[u] ?? u;
 
   return (
-    <section className="demo card" id="demo" aria-labelledby="demo-h">
-      <div className="dm-aurora" aria-hidden="true" />
+    <section className="demo card on-dark" id="demo" aria-labelledby="demo-h">
       <div className="wrap">
         <SectionHeading id="demo-h" label={SITE[lang].footer.demo} title={s.title} description={s.sub} className="dm-heading" />
 

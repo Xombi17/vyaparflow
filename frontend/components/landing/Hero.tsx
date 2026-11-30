@@ -3,9 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Languages, MonitorSmartphone, ShieldCheck } from "lucide-react";
+import { useRef } from "react";
 import { useAuth } from "@/lib/auth";
 import { EXTRA } from "@/lib/dict/extra";
 import { SITE } from "@/lib/dict/site";
+import { gsap, MOTION_OK, useGSAP } from "@/lib/gsap";
 import { useI18n } from "@/lib/i18n";
 import { INTRO } from "./intro-copy";
 
@@ -41,14 +43,48 @@ function Circuit() {
 }
 
 export default function Hero() {
+  const root = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const { lang } = useI18n();
   const { mode } = useAuth();
   const { headline, summary, android } = INTRO[lang];
   const { chips, openDash } = EXTRA[lang].hero;
   const signedIn = mode === "user";
 
+  useGSAP(() => {
+    const hero = root.current!;
+    const visible = hero.getBoundingClientRect().bottom > window.innerHeight * 0.35;
+    const startsAtHero = !window.location.hash || window.location.hash === "#top";
+    const fallbackStarted = window.matchMedia("(scripting: enabled)").matches
+      && Number(getComputedStyle(stage.current!).opacity) > 0;
+    hero.dataset.introReady = "";
+
+    const media = gsap.matchMedia(hero);
+    let played = false;
+    if (visible && startsAtHero && !fallbackStarted && window.matchMedia(MOTION_OK).matches) {
+      media.add(MOTION_OK, () => {
+        if (played) return;
+        played = true;
+        const copy = ".launch-copy > *";
+        const chips = ".hero-chips .chip";
+        gsap.set(stage.current, { y: 64, opacity: 0 });
+        gsap.set(copy, { y: 24, opacity: 0 });
+        gsap.set(chips, { opacity: 0 });
+
+        gsap.timeline({ defaults: { ease: "power3.out", clearProps: "transform,opacity" } })
+          .to(stage.current, { y: 0, opacity: 1, duration: 0.85 })
+          .to(copy, { y: 0, opacity: 1, duration: 0.65, stagger: 0.09 }, 0.14)
+          .to(chips, { opacity: 1, duration: 0.35, stagger: 0.08, clearProps: "opacity" }, 0.48);
+      });
+    }
+    return () => {
+      media.revert();
+      hero.removeAttribute("data-intro-ready");
+    };
+  }, { scope: root });
+
   return (
-    <section className="launch-hero" id="top" aria-labelledby="launch-heading">
+    <section ref={root} className="launch-hero" id="top" aria-labelledby="launch-heading">
       <Circuit />
       <div className="launch-copy">
         <h1 id="launch-heading">
@@ -62,7 +98,7 @@ export default function Hero() {
           <a className="btn btn-light" href="https://github.com/Xombi17/vyaparflow/releases/latest">{android}</a>
         </div>
       </div>
-      <div className="launch-stage">
+      <div ref={stage} className="launch-stage">
         <Image
           className="launch-device"
           src="/landing/hero-phone-daylight.webp"
