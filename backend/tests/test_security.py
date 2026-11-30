@@ -68,3 +68,29 @@ async def test_auth_does_not_expose_sdk_errors(async_client, monkeypatch):
     response = await async_client.get("/v1/overview", headers={"Authorization": "Bearer synthetic"})
     assert response.status_code == 401
     assert "private provider detail" not in response.text
+
+
+def test_verified_voice_budget_independent_of_ip(monkeypatch):
+    from app.voice import deepgram_key
+    from fastapi import HTTPException
+    monkeypatch.setenv('DEEPGRAM_API_KEY', 'synthetic')
+    for _ in range(12):
+        deepgram_key({'uid':'fixture-voice-limit'})
+    with pytest.raises(HTTPException) as err:
+        deepgram_key({'uid':'fixture-voice-limit'})
+    assert err.value.status_code == 429
+    assert deepgram_key({'uid':'fixture-independent'}) == 'synthetic'
+
+
+def test_rules_sources_match():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    assert (root/'firestore.rules').read_bytes() == (root/'android/firestore.rules').read_bytes()
+
+
+async def test_chunked_json_has_preparse_limit(async_client, user_a_headers):
+    async def chunks():
+        for _ in range(9):
+            yield b' ' * 8192
+    response = await async_client.put('/v1/profile', content=chunks(), headers={**user_a_headers, 'Content-Type':'application/json'})
+    assert response.status_code == 413

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { collection, deleteDoc, deleteField, doc, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { liveFeed } from "./live-cache";
+import type { DocumentSnapshot, QuerySnapshot } from "firebase/firestore";
 import { useAuth } from "./auth";
 import { api, type Locale, type ProfileInput } from "./api";
 import { getFirebase } from "./firebase";
@@ -104,7 +106,7 @@ export function useMerchant() {
       if (!fromCache && !hasPendingWrites) setLastSyncedAt(Date.now());
     };
     const failed = (feed: Feed) => () => setFeeds((previous) => ({ ...previous, [feed]: "error" }));
-    const unsubProfile = onSnapshot(doc(db, "users", uid), options, (snap) => {
+    const unsubProfile = liveFeed<DocumentSnapshot>(uid, "profile", (next, error) => onSnapshot(doc(db, "users", uid), options, next, error), (snap) => {
       const d = snap.data();
       if (d || !snap.metadata.fromCache) {
         setProfile(d ? {
@@ -119,7 +121,7 @@ export function useMerchant() {
       synced("profile", snap.metadata, snap.exists());
     }, failed("profile"));
 
-    const unsubProducts = onSnapshot(collection(db, "users", uid, "products"), options, (snap) => {
+    const unsubProducts = liveFeed<QuerySnapshot>(uid, "products", (next, error) => onSnapshot(collection(db, "users", uid, "products"), options, next, error), (snap) => {
       setItems(snap.docs.map((row) => {
         const d = row.data();
         return {
@@ -135,12 +137,12 @@ export function useMerchant() {
       synced("products", snap.metadata, snap.docs.length > 0);
     }, failed("products"));
 
-    const unsubLedger = onSnapshot(collection(db, "users", uid, "ledger"), options, (snap) => {
+    const unsubLedger = liveFeed<QuerySnapshot>(uid, "ledger", (next, error) => onSnapshot(collection(db, "users", uid, "ledger"), options, next, error), (snap) => {
       setLedger(snap.docs.map((row) => readLedger(row.id, row.data({ serverTimestamps: "estimate" }))).sort(newestFirst));
       synced("ledger", snap.metadata, snap.docs.length > 0);
     }, failed("ledger"));
 
-    const unsubOrders = onSnapshot(collection(db, "users", uid, "orders"), options, (snap) => {
+    const unsubOrders = liveFeed<QuerySnapshot>(uid, "orders", (next, error) => onSnapshot(collection(db, "users", uid, "orders"), options, next, error), (snap) => {
       setOrders(snap.docs.map((row): ShopOrder => {
         const d = row.data({ serverTimestamps: "estimate" });
         return {

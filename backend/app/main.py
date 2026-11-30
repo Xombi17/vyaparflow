@@ -12,7 +12,7 @@ from app.models import (
 from app.auth import verify_firebase_token
 from app.firestore import get_store
 from app.voice import router as voice_router
-from app.security import SecurityHeadersMiddleware, RateLimiterMiddleware
+from app.security import SecurityHeadersMiddleware, RateLimiterMiddleware, JsonBodyLimit
 
 app = FastAPI(
     title="VyaparFlow API",
@@ -22,6 +22,7 @@ app = FastAPI(
 app.include_router(voice_router)
 
 # Security headers & Rate limiting middlewares
+app.add_middleware(JsonBodyLimit)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RateLimiterMiddleware, max_requests=100, window_seconds=60)
 
@@ -47,7 +48,7 @@ async def health_check():
 
 
 @app.get("/v1/overview", response_model=OverviewResponse, tags=["Merchant"])
-async def get_merchant_overview(
+def get_merchant_overview(
     token: Dict[str, Any] = Depends(verify_firebase_token)
 ):
     """
@@ -83,7 +84,7 @@ async def get_merchant_overview(
 
 
 @app.put("/v1/profile", response_model=MerchantProfile, tags=["Merchant"])
-async def update_merchant_profile(
+def update_merchant_profile(
     payload: ProfileUpdateRequest,
     token: Dict[str, Any] = Depends(verify_firebase_token),
 ):

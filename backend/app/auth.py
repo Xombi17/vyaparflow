@@ -3,9 +3,9 @@ from typing import Dict, Any, Optional
 from fastapi import Header, HTTPException, status
 
 def _is_mock_auth_enabled() -> bool:
-    return os.getenv("FIREBASE_AUTH_MOCK", "").lower() in ("true", "1", "yes")
+    return not os.getenv("VERCEL") and not os.getenv("K_SERVICE") and os.getenv("FIREBASE_AUTH_MOCK", "").lower() in ("true", "1", "yes")
 
-async def verify_firebase_token(
+def verify_firebase_token(
     authorization: Optional[str] = Header(None, description="Firebase Bearer token")
 ) -> Dict[str, Any]:
     """

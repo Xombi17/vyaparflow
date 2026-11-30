@@ -291,7 +291,7 @@ function Workspace() {
   }, [preferencesKey]);
   const savePrefs = (next: DashboardPrefs) => {
     if (!preferencesKey) return;
-    localStorage.setItem(preferencesKey, JSON.stringify(next));
+    try { localStorage.setItem(preferencesKey, JSON.stringify(next)); } catch { /* Keep preferences for this session if storage is unavailable. */ }
     setPrefs(next);
     setPeriod(undefined);
   };

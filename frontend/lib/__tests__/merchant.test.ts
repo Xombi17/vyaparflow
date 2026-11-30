@@ -35,12 +35,14 @@ vi.mock("firebase/firestore", () => ({
   },
 }));
 
+import { liveFeed, selectLiveOwner } from "../live-cache";
 import { useMerchant } from "../merchant";
 
 function render() { state.cursor = 0; state.effectCursor = 0; const result = useMerchant(); state.mounted = true; return result; }
 
 describe("live merchant state", () => {
   beforeEach(() => {
+    selectLiveOwner(null);
     state.values = []; state.cursor = 0; state.mounted = false; state.effects = []; state.mode = "user"; state.listeners = []; state.update.mockReset(); state.remove.mockReset(); state.record = undefined;
     vi.stubGlobal("navigator", { onLine: true });
     vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
@@ -59,11 +61,12 @@ describe("live merchant state", () => {
     expect(render().status).toBe("error");
     render().retry();
     expect(render()).toMatchObject({ status: "loading", feeds: { profile: "waiting", products: "waiting", ledger: "waiting", orders: "waiting" } });
-    expect(state.listeners).toHaveLength(8);
-    expect(state.listeners.slice(0, 4).every((listener) => listener.unsubscribe.mock.calls.length === 1)).toBe(true);
+    // Healthy feeds remain attached; only the terminal ledger stream restarts.
+    expect(state.listeners).toHaveLength(5);
+    expect(state.listeners[2].unsubscribe).toHaveBeenCalledTimes(1);
     const metadata = { fromCache: false };
-    state.listeners[4].success({ exists: () => false, data: () => null, metadata });
-    for (const listener of state.listeners.slice(5)) listener.success({ docs: [], metadata });
+    state.listeners[0].success({ exists: () => false, data: () => null, metadata });
+    for (const index of [1, 3, 4]) state.listeners[index].success({ docs: [], metadata });
     expect(render().status).toBe("synced");
   });
 
@@ -82,6 +85,20 @@ describe("live merchant state", () => {
       ledger: [{ id: "sale", hsnCode: "1234", gstAmountInr: 0, invoiceNumber: "INV-1", createdAtMs: 123 }],
       orders: [{ id: "order", orderNumber: "1", status: "DISPATCHED", trackingId: "123" }],
     });
+  });
+
+  it("reuses four live feeds across navigation and replays the latest mutation, not the old snapshot", () => {
+    const metadata = { fromCache: false };
+    render();
+    state.listeners[1].success({ docs: [{ id: 'p', data: () => ({ stockQty: 3 }) }], metadata });
+    state.effects.forEach(e => e.cleanup?.());
+    state.values = []; state.effects = [];
+    state.listeners[1].success({ docs: [{ id: 'p', data: () => ({ stockQty: 2 }) }], metadata });
+    render();
+    expect(state.listeners).toHaveLength(4);
+    expect(render().items[0].stockQty).toBe(2);
+    selectLiveOwner('other');
+    expect(state.listeners.every(l => l.unsubscribe.mock.calls.length === 1)).toBe(true);
   });
 
   it("opens no listeners and exposes no shop records without a signed-in user", () => {
@@ -117,5 +134,24 @@ describe("live merchant state", () => {
     state.record = row;
     await actions.changeCredit(row, { kind: "delete" });
     expect(state.remove).toHaveBeenCalledWith("users/merchant/ledger/entry");
+  });
+});
+
+
+describe('live cache policy', () => {
+  it('deduplicates, evicts after five seconds, ignores late old-account callbacks', () => {
+    vi.useFakeTimers(); selectLiveOwner(null);
+    try {
+      let emit!: (v: number) => void;
+      const stop = vi.fn(), attach = vi.fn((next: (v:number) => void) => { emit = next; return stop; });
+      const a = vi.fn(), b = vi.fn();
+      const off = liveFeed('A','ledger',attach,a,vi.fn());
+      const off2 = liveFeed('A','ledger',attach,a,vi.fn());
+      expect(attach).toHaveBeenCalledTimes(1); emit(1); off(); off2();
+      vi.advanceTimersByTime(4999); expect(stop).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1); expect(stop).toHaveBeenCalledTimes(1);
+      const old = emit; liveFeed('B','ledger',attach,b,vi.fn()); old(99);
+      expect(b).not.toHaveBeenCalled(); emit(2); expect(b).toHaveBeenCalledExactlyOnceWith(2);
+    } finally { selectLiveOwner(null); vi.useRealTimers(); }
   });
 });

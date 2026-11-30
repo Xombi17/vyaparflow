@@ -1,6 +1,8 @@
 import asyncio
 import os
 import struct
+import time
+from threading import Lock
 from typing import Annotated, Literal
 
 import httpx
@@ -16,12 +18,30 @@ VOICES = {"hi": "flux-anjali-hi", "en": "flux-haley-en"}
 NO_CACHE = {"Cache-Control": "no-store"}
 
 
+# Best effort on this instance; only verified UIDs can consume provider capacity.
+_voice_windows = {}
+_voice_lock = Lock()
+
 def deepgram_key(token: dict = Depends(verify_firebase_token)) -> str:
     if token.get("firebase", {}).get("sign_in_provider") == "anonymous":
         raise HTTPException(403, "Cloud voice requires a signed-in merchant")
     key = os.getenv("DEEPGRAM_API_KEY", "").strip()
     if not key:
         raise HTTPException(503, "Cloud voice is unavailable")
+    now = time.monotonic()
+    uid = token["uid"]
+    with _voice_lock:
+        if uid not in _voice_windows and len(_voice_windows) >= 4096:
+            for expired in [u for u, (end, _) in _voice_windows.items() if end <= now]:
+                del _voice_windows[expired]
+            if len(_voice_windows) >= 4096:
+                raise HTTPException(429, "Voice capacity reached", headers={"Retry-After": "60"})
+        end, count = _voice_windows.get(uid, (now + 60, 0))
+        if now >= end:
+            end, count = now + 60, 0
+        if count >= 12:
+            raise HTTPException(429, "Voice limit reached", headers={"Retry-After": str(max(1, int(end - now) + 1))})
+        _voice_windows[uid] = (end, count + 1)
     return key
 
 
