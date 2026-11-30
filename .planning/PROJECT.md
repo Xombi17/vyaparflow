@@ -37,11 +37,9 @@ vyaparflow/
 
 The [public monorepo](https://github.com/Xombi17/vyaparflow) hosts the website, backend, planning, and self-contained submission branch.
 
-### Android Development Workflow (Google AI Studio)
-- All Android application feature development, UI screens, and voice interaction flows are handed to and developed in **Google AI Studio**.
-- Google AI Studio iterates on the Android app and produces exportable code/ZIP updates.
-- Varad reviews exported diffs outside the repository, imports the application changes into `android/`, verifies compilation using the local Gradle toolchain (`./gradlew assembleDebug testDebugUnitTest`), handles Firebase provisioning/keys, and validates physical phone behavior.
-- Real Firebase secrets, private credentials, and signing keys are never placed into AI Studio prompts or exported code.
+### Android development workflow
+
+Develop in `android/` directly. Varad owns JDK 17 build and unit-test verification, Firebase provisioning, and physical-phone QA. Keep private credentials, signing keys, and real merchant data out of the repository.
 
 ## Product expansion
 

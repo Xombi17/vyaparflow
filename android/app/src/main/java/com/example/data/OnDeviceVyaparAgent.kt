@@ -1,6 +1,7 @@
 package com.example.data
 
 import com.example.util.GstInvoicePdfGenerator
+import com.example.voice.VyaparSemanticNormalizer
 import java.util.Locale
 
 /**
@@ -99,7 +100,7 @@ class OnDeviceVyaparAgent {
         "hazaar" to 1000, "hazar" to 1000, "thousand" to 1000, "aayiram" to 1000
     )
 
-    private val doVerbPrefixes = setOf("kar", "likh", "daal", "dal", "bhej", "bata", "rakh", "de", "bana", "set", "update")
+    private val doVerbPrefixes = setOf("kar", "likh", "daal", "dal", "bhej", "bata", "rakh", "de", "bana", "banao", "set", "update")
 
     private val currencyAnchors = setOf("rupaye", "rupees", "rupee", "rupaya", "rs", "roobai", "inr", "each", "apiece")
     private val pricePrefixes = setOf("price", "daam", "dam", "kimmat", "keemat", "vilai", "rate", "at", "for", "rs", "inr")
@@ -134,9 +135,13 @@ class OnDeviceVyaparAgent {
 
     private val spokenQr = Regex("""(?i)\bq[\s.]+r\b\.?|(?<![\p{L}\p{M}])क्यू\s+आर(?![\p{L}\p{M}])""")
     private val creditParty = Regex(
-        """^([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,4})\s+(?:का|की|के|ka|ki|ke)\s+udhaar[.!?।]?$""",
+        """^([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,4}?)\s+(?:(?:ke\s+naam|के\s+नाम)\s+)?(?:का|की|के|ka|ki|ke)\s+udha+r\b""",
         RegexOption.IGNORE_CASE
     )
+    private val creditAmountPrefix = Regex("""(?i)^\s*(?:₹?\s*\d[\d,.]*\s*(?:rs\.?|inr|rupees?|rupaye|rupaya)?|.*?\b(?:rs\.?|inr|rupees?|rupaye|rupaya))\s+(?:(?:ka|ki|ke|का|की|के)\s+)?""")
+    private val creditAddVerb = Regex("""\b(?:add|likh|likho|dal|dalo|daal|daalo|chadao|record|give|log|enter)\b""")
+    private val creditName = Regex("""[\p{L}\p{M}]+(?:[ '’-][\p{L}\p{M}]+){0,4}""")
+    private val unclearCreditNames = setOf("din mei", "din mein", "दिन में")
 
     private val hindiSpeechWords = mapOf(
         "जोड़ो" to "add", "जोड़ें" to "add", "डालो" to "add", "एड" to "add",
@@ -171,7 +176,7 @@ class OnDeviceVyaparAgent {
         val originalTrimmed = transcript.trim()
         val hasWakePrefix = wakePrefixRegex.containsMatchIn(originalTrimmed)
         val withoutWake = if (hasWakePrefix) originalTrimmed.replaceFirst(wakePrefixRegex, "").trim() else originalTrimmed
-        val normalized = com.example.voice.VyaparSemanticNormalizer.normalizeTranscript(withoutWake)
+        val normalized = VyaparSemanticNormalizer.normalizeTranscript(withoutWake)
         val raw = hindiSpeechPattern.replace(normalized) { match ->
             hindiSpeechWords[match.value] ?: (match.value.single() - '०').toString()
         }
@@ -203,7 +208,9 @@ class OnDeviceVyaparAgent {
             )
         }
 
-        val lower = spokenQr.replace(raw.lowercase(Locale.US), "qr")
+        val lower = spokenQr.replace(raw.lowercase(Locale.US), "qr").let {
+            if (udhaarAmountQuestion.containsMatchIn(it)) misheardUdhaar.replace(it, "udhaar") else it
+        }
 
         // 1. Always allow instant cancellation during an active multi-turn session
         if (currentState.isActive && isNegative(withoutWake.lowercase(Locale.US))) {
@@ -230,6 +237,12 @@ class OnDeviceVyaparAgent {
             )
         }
 
+        val pending = currentState.pendingDraft
+        if ((pending?.targetAction == VoiceActionType.ADD_PRODUCT || pending?.targetAction == VoiceActionType.UPDATE_STOCK) &&
+            creditAddVerb.containsMatchIn(lower) && isAddUdhaarIntent(lower)) {
+            return buildNextSlotOrConfirm(extractUdhaarDraft(raw, lower), dialect, startedNs)
+        }
+
         // 2. If awaiting confirmation -> check Yes/Haan/Confirm OR allow inline edits!
         if (currentState.phase == JarvisPhase.AWAITING_CONFIRMATION && currentState.pendingDraft != null) {
             if (isAffirmative(withoutWake.lowercase(Locale.US))) {
@@ -244,8 +257,12 @@ class OnDeviceVyaparAgent {
                 )
             }
             // Allow user to correct a field mid-confirmation (e.g. "price 950 kar do" or "stock 30")
-            val updated = applyCorrectionToDraft(currentState.pendingDraft, raw, lower)
-            if (updated != currentState.pendingDraft) {
+            val draft = currentState.pendingDraft
+            val updated = if (draft.targetAction == VoiceActionType.OPEN_UPI_QR) {
+                if (isQrCodeIntent(lower)) return reviewQr(raw, lower, currentState.recentUdhaarParty, draft, dialect, ledger, startedNs)
+                readQrAmount(lower)?.let { draft.copy(amountInr = it) } ?: draft
+            } else applyCorrectionToDraft(draft, raw, lower)
+            if (updated != draft) {
                 return buildNextSlotOrConfirm(updated, dialect, startedNs)
             }
             // Otherwise politely remind to confirm or cancel
@@ -274,20 +291,45 @@ class OnDeviceVyaparAgent {
             )
         }
 
+        val qrDraft = currentState.pendingDraft?.takeIf { it.targetAction == VoiceActionType.OPEN_UPI_QR }
+        if (qrDraft != null && currentState.phase == JarvisPhase.AWAITING_INFO && isPaymentStatusQuestion(withoutWake)) {
+            val amount = extractPriceInr(lower)?.takeIf { it > 0 }
+            return answerPaymentStatus(withoutWake, amount, dialect, ledger, startedNs).copy(
+                updatedPhase = currentState.phase, updatedDraft = qrDraft, confirmationSummary = currentState.confirmationSummary
+            )
+        }
+        if (isQrCodeIntent(lower) || (currentState.phase == JarvisPhase.AWAITING_INFO && qrDraft != null)) {
+            return reviewQr(raw, lower, currentState.recentUdhaarParty, qrDraft, dialect, ledger, startedNs)
+        }
+
         // Direct Payment Status Question (e.g., "has Sharma ji paid my udhar back or not?")
         if (isPaymentStatusQuestion(withoutWake)) {
             val amount = extractPriceInr(lower)?.takeIf { it > 0 }
             return answerPaymentStatus(withoutWake, amount, dialect, ledger, startedNs)
         }
 
-        // Direct Udhaar Status Query (e.g., "I want to know the status about my udhar", "udhar kitna baaki hai")
         if (isUdhaarStatusQuery(lower)) {
+            val accounts = udhaarAccounts(ledger)
+            val explicit = namedUdhaarBalance.find(lower)?.groupValues?.get(1)
+                ?: englishUdhaarBalance.find(lower)?.groupValues?.get(1)
+            if (explicit != null) {
+                val party = resolveUdhaarParty(explicit.trim(), accounts.keys)
+                return answerPaymentStatus(explicit.trim(), null, dialect, ledger, startedNs, scopedParty = party.orEmpty())
+            }
+            val question = " ${partyWords(withoutWake)} "
+            if (accounts.keys.any { name -> partyWords(name).let { it.isNotBlank() && question.contains(" $it ") } }) {
+                return answerPaymentStatus(withoutWake, null, dialect, ledger, startedNs)
+            }
             return answerLocalBusinessQuery(lower, dialect, products, orders, ledger, startedNs)
         }
 
+        if (pending == null && isAddUdhaarIntent(lower)) {
+            return buildNextSlotOrConfirm(extractUdhaarDraft(raw, lower), dialect, startedNs)
+        }
+
         // 3. If awaiting a follow-up slot -> fill the requested slot & advance!
-        if (currentState.phase == JarvisPhase.AWAITING_INFO && currentState.pendingDraft != null) {
-            val filled = fillMissingSlot(currentState.pendingDraft, raw, lower, products, ledger)
+        if (currentState.phase == JarvisPhase.AWAITING_INFO && pending != null) {
+            val filled = fillMissingSlot(pending, raw, lower, products, ledger)
             return buildNextSlotOrConfirm(filled, dialect, startedNs)
         }
 
@@ -317,73 +359,6 @@ class OnDeviceVyaparAgent {
                     engineBadge = "ON-DEVICE",
                     latencyMs = ms,
                     targetTabIndex = 1
-                )
-            )
-        }
-
-        // 4b2. UPI QR POS Launcher & Code Generator (High Priority: intercepts before Add Udhaar/Sale)
-        val semanticQr = com.example.voice.VyaparSemanticNormalizer.interpret(raw, dialect, JarvisConversationState(), emptyList(), emptyList(), ledger)
-        if (semanticQr != null && semanticQr.actionType == VoiceActionType.OPEN_UPI_QR || isQrCodeIntent(lower)) {
-            val extractedAmt = semanticQr?.amountInr?.takeIf { it > 0 } ?: extractPriceInr(lower) ?: extractFirstNumber(lower)
-            val party = semanticQr?.partyName?.takeIf { it.isNotBlank() } ?: extractPartyNameForQr(raw)
-            val pendingFromParty = if (extractedAmt == null && party.isNotBlank()) {
-                ledger.firstOrNull {
-                    it.entryType == "UDHAAR_GIVEN" && !it.settled &&
-                        com.example.voice.VyaparSemanticNormalizer.matchesPartyName(party, it.partyName)
-                }?.amountInr
-            } else null
-            val amount = extractedAmt ?: pendingFromParty ?: 0.0
-            val ms = elapsedMs(startedNs)
-            val reply = when {
-                party.isNotBlank() && amount > 0 -> localized(
-                    dialect,
-                    hi = "$party ke naam ${amount.toInt()} rupaye ka UPI QR code bana diya hai. Customer ko scan karne bolein.",
-                    mr = "$party sathi ${amount.toInt()} rupayancha UPI QR code tayar aahe.",
-                    ta = "$party ku ${amount.toInt()} roobai UPI QR code thayaar.",
-                    en = "Generated ₹${amount.toInt()} UPI QR code for $party. Ready for them to scan."
-                )
-                party.isNotBlank() -> localized(
-                    dialect,
-                    hi = "$party ke naam ka UPI QR code bana diya hai. Scan karke payment lene ke liye ready hai.",
-                    mr = "$party chya navacha UPI QR code tayar aahe.",
-                    ta = "$party peyaril UPI QR code thayaar.",
-                    en = "Generated UPI QR code for $party. Ready to receive payment."
-                )
-                amount > 0 -> localized(
-                    dialect,
-                    hi = "${amount.toInt()} rupaye ka UPI QR code bana diya hai. Customer ko scan karne bolein.",
-                    mr = "${amount.toInt()} rupayancha UPI QR code ughadat aahe.",
-                    ta = "${amount.toInt()} roobai UPI QR code thiraikiren.",
-                    en = "Opening UPI QR code for ₹${amount.toInt()}. Ask customer to scan and pay."
-                )
-                else -> localized(
-                    dialect,
-                    hi = "UPI QR Counter POS khol raha hoon. Customer ko scan karne bolein.",
-                    mr = "UPI QR Counter POS ughadat aahe.",
-                    ta = "UPI QR Counter POS thiraikiren.",
-                    en = "Opening your live Bharat UPI QR Counter POS."
-                )
-            }
-            return EdgeTurnOutcome(
-                handled = true,
-                result = VoiceCommandResult(
-                    actionType = VoiceActionType.OPEN_UPI_QR,
-                    spokenReply = reply,
-                    summaryTitle = if (party.isNotBlank()) "UPI QR for $party" else "Opened UPI QR POS",
-                    summaryDetail = if (amount > 0 && party.isNotBlank()) {
-                        "Pre-filled QR for ${GstInvoicePdfGenerator.formatInr(amount)} ($party)"
-                    } else if (amount > 0) {
-                        "Pre-filled QR for ${GstInvoicePdfGenerator.formatInr(amount)}"
-                    } else if (party.isNotBlank()) {
-                        "UPI QR generated for $party"
-                    } else {
-                        "Ready to accept counter UPI payment"
-                    },
-                    amountInr = amount,
-                    partyName = party,
-                    engineBadge = "ON-DEVICE",
-                    latencyMs = ms,
-                    targetTabIndex = 0
                 )
             )
         }
@@ -428,13 +403,7 @@ class OnDeviceVyaparAgent {
             }
         }
 
-        // 4f. Add Udhaar (Credit)
-        if (isAddUdhaarIntent(lower)) {
-            val draft = extractUdhaarDraft(raw, lower)
-            return buildNextSlotOrConfirm(draft, dialect, startedNs)
-        }
-
-        // 4g. Add Sale
+        // 4f. Add Sale
         if (isAddSaleIntent(lower)) {
             val draft = extractSaleDraft(raw, lower, products)
             return buildNextSlotOrConfirm(draft, dialect, startedNs)
@@ -635,6 +604,29 @@ class OnDeviceVyaparAgent {
     ): EdgeTurnOutcome {
         val ms = elapsedMs(startedNs)
         when (draft.targetAction) {
+            VoiceActionType.OPEN_UPI_QR -> {
+                val amount = draft.amountInr
+                if (draft.partyName.isBlank()) return askSlot(draft.copy(missingSlot = "partyName"), localized(
+                    dialect, "Kis customer ke liye QR chahiye? Poora naam bolein.",
+                    "कोणत्या ग्राहकासाठी QR हवा आहे? पूर्ण नाव सांगा.",
+                    "Yaarukku QR vendum? Muzhu peyarai sollungal.", "Which customer? Say the full name in Khata."
+                ), "Customer Needed", ms)
+                if (amount == null || amount !in 1.0..100000.0) return askSlot(draft.copy(missingSlot = "amountInr"), localized(
+                    dialect, "${draft.partyName} ke liye 1 se 100000 rupaye tak ki rakam bolein.",
+                    "${draft.partyName} यांच्यासाठी 1 ते 100000 रुपयांची रक्कम सांगा.",
+                    "${draft.partyName} ku 1 mudhal 100000 roobai varai thogai sollungal.",
+                    "Say an amount from ₹1 to ₹100,000 for ${draft.partyName}."
+                ), "QR Amount Needed", ms)
+                val formatted = GstInvoicePdfGenerator.formatInr(amount)
+                val summary = "UPI QR • ${draft.partyName} • $formatted"
+                return askConfirm(draft.copy(missingSlot = null), summary, localized(
+                    dialect, "${draft.partyName} ke liye $formatted ka QR bana doon? Haan bolein.",
+                    "${draft.partyName} यांच्यासाठी $formatted चा QR बनवू का? हो म्हणा.",
+                    "${draft.partyName} ku $formatted QR uruvaakkalama? Aama sollungal.",
+                    "Create a $formatted QR for ${draft.partyName}? Say yes to confirm."
+                ), ms)
+            }
+
             VoiceActionType.ADD_PRODUCT -> {
                 if (draft.productName.isBlank()) {
                     val q = localized(
@@ -939,6 +931,10 @@ class OnDeviceVyaparAgent {
             }
 
             "partyName" -> {
+                if (draft.targetAction == VoiceActionType.ADD_UDHAAR) {
+                    val name = creditCustomerName(raw)
+                    return draft.copy(partyName = name)
+                }
                 val cleanName = raw.replace(Regex("(?i)(for|to|ke naam|ka|ki|chya navavar|peyaril)"), "")
                     .trim()
                     .split(" ")
@@ -1011,6 +1007,8 @@ class OnDeviceVyaparAgent {
         latencyMs: Long
     ): VoiceCommandResult {
         return when (draft.targetAction) {
+            VoiceActionType.OPEN_UPI_QR -> qrResult(draft.partyName, draft.amountInr ?: 0.0, dialect, latencyMs)
+
             VoiceActionType.ADD_PRODUCT -> {
                 val rule = matchHsnRule(draft.productName.lowercase(Locale.US))
                 val price = draft.priceInr ?: 500.0
@@ -1364,41 +1362,104 @@ class OnDeviceVyaparAgent {
         return null
     }
 
-    internal fun isQrCodeIntent(lower: String): Boolean {
-        if (com.example.voice.VyaparSemanticNormalizer.isQrIntent(lower)) return true
-        val hasQr = containsAny(lower, listOf(
-            "qr", "upi qr", "qr code", "counter qr", "payment qr", "scanner",
-            "ki or", "ki ओर", "की ओर", "की और", "गुड़", "क्युआर्", "क्युआर", "कीआर", "किआर"
-        ))
-        if (!hasQr) return false
-        val qrActionWords = listOf(
-            "banao", "banayein", "banaiye", "bana do", "bana", "generate", "create", "make",
-            "kholo", "open", "show", "dikhao", "display", "ka qr", "ke naam", "ke liye", "sathi",
-            "peyaril", "receive", "payment", "rupaye", "rupees", "rs", "₹", "counter", "pos", "code", "udhaar", "udhar"
-        )
-        return containsAny(lower, qrActionWords) || lower.trim().matches(Regex("""^(?:show\s+)?(?:upi\s+)?qr(?:\s+code)?$"""))
-    }
+    internal fun isQrCodeIntent(lower: String): Boolean =
+        !containsAny(lower, listOf("supplier bill", "wholesaler bill", "scan bill", "purchase bill", "purchase invoice", "bill scanner", "restock bill", "input tax credit", "claim itc")) &&
+        Regex("""\b(?:qr|scanner)\b|क्यूआर|क्युआर|कीआर|किआर|ki or|की ओर|की और""").containsMatchIn(lower) &&
+            (VyaparSemanticNormalizer.isQrIntent(lower) || qrEnglishPayee.containsMatchIn(lower))
 
-    internal fun extractPartyNameForQr(raw: String): String {
-        val normalizedParty = com.example.voice.VyaparSemanticNormalizer.extractPartyName(raw)
-        if (normalizedParty.isNotBlank()) return normalizedParty
-        val patterns = listOf(
-            Regex("""\b([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?(?:\s+ji|\s+jee|\s+जी)?)\s+(?:ke\s+naam(?:\s+ka)?|ka|ki|ke\s+liye|sathi|chya\s+navavar|peyaril)\b""", RegexOption.IGNORE_CASE),
-            Regex("""\b(?:(?:upi\s+)?qr(?:\s+code)?)\s+(?:for|to|sathi|peyaril)\s+([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?(?:\s+ji|\s+jee|\s+जी)?)\b""", RegexOption.IGNORE_CASE),
-            Regex("""^([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?(?:\s+ji|\s+jee|\s+जी)?)\s+(?:ko|ke\s+naam|ka|ki|la|ku)\b""", RegexOption.IGNORE_CASE)
-        )
-        val stopWords = setOf("banao", "banayein", "banaiye", "kholo", "dikhao", "show", "open", "qr", "code", "upi", "rupaye", "rupees", "rs", "payment", "counter", "pos", "ek", "do", "teen", "four", "five", "new", "naya", "nayi", "amount", "total")
-        for (p in patterns) {
-            val match = p.find(raw)
-            val candidate = match?.groupValues?.getOrNull(1)?.trim()
-            if (!candidate.isNullOrBlank()) {
-                val words = candidate.split(" ").filterNot { stopWords.contains(it.lowercase(Locale.US)) }
-                if (words.isNotEmpty() && words.none { it.matches(Regex("""\d+""")) }) {
-                    return words.joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } }.take(40)
-                }
+    private val qrPayeeSuffix = Regex("""(?iu)\s+(?:ke\s+(?:liye|naam|udhaar)|ka\s+udhaar|sathi|peyaril|के\s+(?:लिए|नाम|उधार)|का\s+उधार)(?=\s|$)""")
+    private val qrAfterVerb = Regex("""(?iu)^.*\b(?:qr(?:\s+code)?|banao(?:\s+do)?|kholo|dikhao)\s+""")
+    private val qrEnglishPayee = Regex("""(?iu)\bqr(?:\s+code)?\s+(?:for|to)\s+(.+)$""")
+    private val qrLeadingAmount = Regex("""(?iu)^₹?\s*[+-]?\d[\d,.]*\s*(?:rupaye|rupaya|rupees?|rs|रुपये|रुपए)?\s+(?:(?:ke|ka|की|के|का)\s+)?""")
+    private val qrPayeeEnd = Regex("""(?iu)\s+(?:(?:for\s+)?[₹+\-\d]|(?:banao|kholo|please|now|ka\s+qr)\b)""")
+    private val qrCredit = Regex("""(?iu)\b(?:udhaar|udhar|credit)\b|उधार|उधारी""")
+    private val qrPronoun = Regex("""(?iu)\b(?:unke|uske|inke|unko|usko|inko)\b|उनके|उसके|इनके|उनको|उसको|इनको""")
+    private val qrReference = Regex("""(?iu)^(?:him|her|them|that customer|this customer|same customer|same party|unke|uske|inke|unko|usko|inko|un|us|in|उनके|उसके|इनके|उनको|उसको|इनको|उन|उस|इन)$""")
+    private val qrAmountDigits = Regex("""(?<![\p{L}\p{N}.,])[+-]?\d+(?:,\d+)*(?:\.\d+)?(?![\p{L}\p{N}.,])""")
+
+    private fun readQrAmount(text: String): Double? = qrAmountDigits.findAll(text)
+        .mapNotNull { it.value.replace(",", "").toDoubleOrNull() }.toList().let { amounts ->
+            when (amounts.size) {
+                0 -> extractPriceInr(text)
+                1 -> amounts.single()
+                else -> Double.NaN // Ask rather than select one of several spoken amounts.
             }
         }
-        return ""
+
+    private fun reviewQr(
+        raw: String, lower: String, recentParty: String?, pending: JarvisPendingDraft?,
+        dialect: VoiceDialect, ledger: List<LedgerEntry>, startedNs: Long
+    ): EdgeTurnOutcome {
+        val fresh = isQrCodeIntent(lower)
+        val draft = if (fresh || pending == null) JarvisPendingDraft(VoiceActionType.OPEN_UPI_QR) else pending
+        val amount = if (fresh || draft.missingSlot == "amountInr") readQrAmount(lower) else draft.amountInr
+        val suffix = qrPayeeSuffix.find(lower)
+        val englishPayee = qrEnglishPayee.find(lower)?.groupValues?.get(1)
+            ?.takeUnless { amount != null && (it.firstOrNull()?.let { c -> c.isDigit() || c in "₹+-" } == true || readQrAmount(it) == amount && it.contains("rupaye")) }
+        val candidate = when {
+            !fresh && draft.missingSlot == "partyName" -> raw.trim()
+            !fresh -> draft.partyName
+            suffix != null -> lower.substring(0, suffix.range.first).replace(qrAfterVerb, "").replace(qrLeadingAmount, "").trim()
+            englishPayee != null -> englishPayee.split(qrPayeeEnd, limit = 2).first().trim()
+            else -> VyaparSemanticNormalizer.extractPartyName(raw)
+        }
+        val contextual = qrCredit.containsMatchIn(lower) || qrPronoun.containsMatchIn(lower)
+        val generic = if (fresh) candidate.isBlank() && suffix == null && !contextual else
+            draft.partyName.isBlank() && draft.missingSlot == "amountInr"
+        if (generic) {
+            if ((fresh && amount == null) || amount != null && amount in 1.0..100000.0) {
+                return EdgeTurnOutcome(handled = true, result = qrResult("", amount ?: 0.0, dialect, elapsedMs(startedNs)))
+            }
+            return askSlot(draft.copy(missingSlot = "amountInr"), localized(dialect,
+                "QR ke liye 1 se 100000 rupaye tak ki rakam bolein.", "QR साठी 1 ते 100000 रुपयांची रक्कम सांगा.",
+                "QR ku 1 mudhal 100000 roobai varai thogai sollungal.", "Say one QR amount from ₹1 to ₹100,000."
+            ), "QR Amount Needed", elapsedMs(startedNs))
+        }
+        val accounts = udhaarAccounts(ledger)
+        val requested = when {
+            qrReference.matches(candidate) || candidate.isBlank() && contextual && suffix == null -> recentParty.orEmpty()
+            else -> candidate
+        }
+        val party = resolveUdhaarParty(requested, accounts.keys)
+        val balance = accounts[party]?.filterNot { it.settled }?.sumOf { it.amountInr }
+        val reviewedAmount = amount ?: balance?.let(GstCalculator::round2).takeUnless { draft.missingSlot == "amountInr" }
+        return buildNextSlotOrConfirm(draft.copy(partyName = party.orEmpty(), amountInr = if (party == null) amount else reviewedAmount), dialect, startedNs)
+    }
+
+    private fun udhaarAccounts(ledger: List<LedgerEntry>): Map<String, List<LedgerEntry>> = ledger
+        .filter { it.entryType == "UDHAAR_GIVEN" && it.partyName.isNotBlank() }
+        .groupBy { it.partyName.trim().lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ") }
+        .values.associateBy { it.first().partyName.trim() }
+
+    private fun resolveUdhaarParty(candidate: String, parties: Set<String>): String? {
+        parties.singleOrNull { it.equals(candidate, ignoreCase = true) }?.let { return it }
+        val needle = partyWords(candidate).replace(" ", "").replace(Regex("j+$"), "")
+        if (needle.isBlank()) return null
+        val named = parties.map { it to partyWords(it).replace(" ", "").replace(Regex("j+$"), "") }
+        val exact = named.filter { it.second == needle }
+        if (exact.isNotEmpty()) return exact.singleOrNull()?.first
+        // ponytail: one edit, unique match only; use stable customer IDs before loosening this.
+        if (needle.length < 5) return null
+        return named.singleOrNull { (_, name) ->
+            if (kotlin.math.abs(needle.length - name.length) > 1) false
+            else if (needle.length == name.length) needle.indices.count { needle[it] != name[it] } == 1
+            else {
+                val (short, long) = if (needle.length < name.length) needle to name else name to needle
+                val mismatch = short.indices.firstOrNull { short[it] != long[it] } ?: short.length
+                long.removeRange(mismatch, mismatch + 1) == short
+            }
+        }?.first
+    }
+
+    private fun qrResult(party: String, amount: Double, dialect: VoiceDialect, ms: Long): VoiceCommandResult {
+        val label = if (party.isBlank()) "UPI QR" else "UPI QR for $party"
+        val detail = if (amount > 0.0) "$label • ${GstInvoicePdfGenerator.formatInr(amount)}" else label
+        return VoiceCommandResult(
+            actionType = VoiceActionType.OPEN_UPI_QR,
+            spokenReply = localized(dialect, "$detail khol raha hoon.", "$detail उघडत आहे.", "$detail thiraikiren.", "Opening $detail."),
+            summaryTitle = label, summaryDetail = detail, partyName = party, amountInr = amount,
+            engineBadge = "ON-DEVICE", latencyMs = ms, targetTabIndex = 0
+        )
     }
 
     private fun isAddProductIntent(lower: String): Boolean {
@@ -1430,18 +1491,23 @@ class OnDeviceVyaparAgent {
         return hasUdhaar && hasClear && !isUdhaarStatusQuery(lower)
     }
 
+    private val udhaarAmountQuestion = Regex("""\bkitn[ai]\b.*\b(?:baki|baaki|pending)\b""")
+    private val misheardUdhaar = Regex("""(?<![\p{L}\p{M}])(?:udhar|udher|uddhar|उधर)(?![\p{L}\p{M}])""")
+    private val namedUdhaarBalance = Regex("""^(.+?)\s*(?:\b(?:ka|ki|ke)\b|का|की|के)\s+(?=(?:kitn[ai]\s+)?(?:udhaar|udhar|credit|baaki|baki)\b)""")
+    private val englishUdhaarBalance = Regex("""\b(?:udhaar|udhar|credit|balance)\s+(?:for|of)\s+(.+?)(?:\s+(?:is|still|pending|left|due)\b.*)?$""")
+
     internal fun isUdhaarStatusQuery(lower: String): Boolean {
         val hasUdhaarWord = containsAny(lower, listOf("udhaar", "udhar", "kadan", "khata", "baki", "baaki", "credit"))
         val isQuery = containsAny(
             lower,
             listOf(
-                "status", "summary", "report", "hisab", "hisaab", "kitna", "kiti", "evvalavu",
+                "status", "summary", "report", "hisab", "hisaab", "kitna", "kitni", "kiti", "evvalavu",
                 "how much", "how many", "total", "pending", "balance", "kya hai", "kya status",
                 "check", "show", "tell me", "batao", "bataiye", "list", "dekh", "dekho", "know", "due"
             )
         ) || lower.endsWith("?")
-        val isExplicitAdd = containsAny(lower, listOf("add", "likh", "likho", "daal", "daalo", "chadao", "record", "give"))
-        return hasUdhaarWord && isQuery && !isExplicitAdd
+        val readRequest = Regex("""\bgive\s+me\b""").containsMatchIn(lower)
+        return hasUdhaarWord && isQuery && (!creditAddVerb.containsMatchIn(lower) || readRequest)
     }
 
     private fun isAddUdhaarIntent(lower: String): Boolean {
@@ -1449,7 +1515,7 @@ class OnDeviceVyaparAgent {
             return false
         }
         val hasUdhaarWord = containsAny(lower, listOf("udhaar", "udhar", "kadan", "on credit", "credit note", "baaki likh", "baki likh"))
-        val hasAddAction = containsAny(lower, listOf("add", "likh", "likho", "likh do", "daal", "daalo", "daal do", "record", "chadh", "log", "enter", "on credit", "baaki likh", "baki likh", "give"))
+        val hasAddAction = creditAddVerb.containsMatchIn(lower) || containsAny(lower, listOf("chadh", "on credit"))
         val hasAmount = extractPriceInr(lower) != null || extractFirstNumber(lower) != null
         return hasUdhaarWord && (hasAddAction || hasAmount || containsAny(lower, listOf("on credit", "credit note", "baaki likh", "baki likh")))
     }
@@ -1724,19 +1790,21 @@ class OnDeviceVyaparAgent {
         amount: Double?,
         dialect: VoiceDialect,
         ledger: List<LedgerEntry>,
-        startedNs: Long = System.nanoTime()
+        startedNs: Long = System.nanoTime(),
+        scopedParty: String? = null
     ): EdgeTurnOutcome {
         val question = partyWords(customerOrQuestion)
         val entries = ledger.filter { it.entryType == "UDHAAR_GIVEN" }
-        val byCustomer = entries.filter { entry ->
-            val name = partyWords(entry.partyName).trim()
+        val byCustomer = if (scopedParty != null) udhaarAccounts(entries)[scopedParty].orEmpty() else entries.filter { entry ->
+            val name = partyWords(entry.partyName)
             name.isNotEmpty() && " $question ".contains(" $name ")
         }
         val matched = byCustomer.filter { amount == null || kotlin.math.abs(it.amountInr - amount) < 0.005 }
-        val names = matched.map { partyWords(it.partyName) }.distinct()
+        val names = udhaarAccounts(matched).keys
         val pending = matched.filterNot { it.settled }
-        val mentionedParty = extractPartyNameFromQuestion(customerOrQuestion)
+        val mentionedParty = if (scopedParty == null) extractPartyNameFromQuestion(customerOrQuestion) else ""
         val summary = when {
+            scopedParty == "" -> localized(dialect, "Khata mein yeh naam pakka nahi mila. Customer ka poora naam bolein.", "खात्यात हे नाव निश्चित सापडले नाही. ग्राहकाचे पूर्ण नाव सांगा.", "Peyarai urudhi seiya mudiyavillai. Muzhu peyarai sollungal.", "I couldn't match that customer in Khata. Say the full name.")
             names.size > 1 -> localized(dialect, "Kaunse customer ka udhaar? Poora naam bolein.", "कोणत्या ग्राहकाचे उधार? पूर्ण नाव सांगा.", "Endha vaadikkaiyaalar? Muzhu peyarai sollungal.", "Which customer? Say the full name.")
             matched.isEmpty() -> {
                 if (mentionedParty.isNotBlank()) {
@@ -1766,7 +1834,7 @@ class OnDeviceVyaparAgent {
             result = VoiceCommandResult(
                 actionType = VoiceActionType.BUSINESS_QUERY, spokenReply = summary,
                 summaryTitle = "Udhaar Payment Status", summaryDetail = summary,
-                engineBadge = "KHATA", latencyMs = elapsedMs(startedNs)
+                partyName = names.singleOrNull().orEmpty(), engineBadge = "KHATA", latencyMs = elapsedMs(startedNs)
             )
         )
     }
@@ -1786,18 +1854,24 @@ class OnDeviceVyaparAgent {
         return ""
     }
 
-    private fun partyWords(value: String): String {
-        val latin = if (android.os.Build.VERSION.SDK_INT >= 29) {
-            android.icu.text.Transliterator.getInstance("Devanagari-Latin").transliterate(value)
-                .replace("ś", "sh").replace("ṣ", "sh").let {
-                    android.icu.text.Transliterator.getInstance("Latin-ASCII").transliterate(it)
-                }
-        } else value
-        return latin.lowercase(Locale.ROOT)
-            .replace(Regex("""(?<=\p{L})(?:ji|jee|जी)\b"""), "")
-            .replace(Regex("""[^\p{L}\p{M}\p{N}]+"""), " ")
-            .split(' ').filter { it.isNotBlank() && it !in setOf("ji", "jee", "जी") }.joinToString(" ")
-    }
+    private val devanagariToLatinNames = mapOf(
+        "शर्मा" to "sharma", "वर्मा" to "verma", "गुप्ता" to "gupta", "मिश्रा" to "mishra",
+        "सिंह" to "singh", "यादव" to "yadav", "पटेल" to "patel", "जोशी" to "joshi",
+        "पाटिल" to "patil", "देशमुख" to "deshmukh", "जैन" to "jain", "अग्रवाल" to "agarwal"
+    )
+
+    private fun partyWords(value: String): String = value.lowercase(Locale.ROOT)
+        .replace(Regex("""(?<=[\p{L}\p{M}])(?:ji|jee|जी)(?![\p{L}\p{M}\p{N}])"""), "")
+        .replace(Regex("""[^\p{L}\p{M}\p{N}]+"""), " ")
+        .split(' ').filter { it.isNotBlank() && it !in setOf("ji", "jee", "जी") }
+        .joinToString(" ") { token ->
+            devanagariToLatinNames[token] ?: if (android.os.Build.VERSION.SDK_INT >= 29 && token.any { it in 'ऀ'..'ॿ' }) {
+                android.icu.text.Transliterator.getInstance("Devanagari-Latin").transliterate(token)
+                    .replace("ś", "sh").replace("ṣ", "sh").let {
+                        android.icu.text.Transliterator.getInstance("Latin-ASCII").transliterate(it)
+                    }
+            } else token
+        }
 
     private fun extractSettleUdhaarDraft(raw: String, lower: String, ledger: List<LedgerEntry>): JarvisPendingDraft? {
         val pendingList = ledger.filter { it.entryType == "UDHAAR_GIVEN" && !it.settled }
@@ -1816,13 +1890,19 @@ class OnDeviceVyaparAgent {
         )
     }
 
+    private fun creditCustomerName(name: String): String = name.trim().replace(Regex("""\s+"""), " ")
+        .takeIf { it.length <= 60 && it.any(Char::isLetter) && creditName.matches(it) && it.lowercase(Locale.ROOT) !in unclearCreditNames }
+        .orEmpty().split(' ').joinToString(" ") { it.replaceFirstChar(Char::titlecase) }
+
     private fun extractUdhaarDraft(raw: String, lower: String): JarvisPendingDraft {
         val amount = extractPriceInr(lower) ?: extractFirstNumber(lower)
-        val afterCurrency = raw.split(Regex("""(?i)\b(?:rupaye|rupaya|rupees?)\b"""), limit = 2).last().trim()
-        val party = creditParty.matchEntire(afterCurrency)?.groupValues?.get(1) ?: extractPartyName(raw)
+        val afterCurrency = raw.replace(creditAmountPrefix, "").trim()
+        val ambiguous = Regex("""(?i)^(?:dal|daal)\s+""").containsMatchIn(afterCurrency)
+        val clean = afterCurrency.replace(Regex("""(?i)^(?:add|likh|likho|dalo|daalo|record|log|enter|give)\s+"""), "")
+        val party = if (ambiguous) "" else creditParty.find(clean)?.groupValues?.get(1) ?: extractPartyName(clean)
         return JarvisPendingDraft(
             targetAction = VoiceActionType.ADD_UDHAAR,
-            partyName = party,
+            partyName = creditCustomerName(party),
             amountInr = amount,
             paymentMode = "UDHAAR",
             description = raw.take(120)
@@ -1890,18 +1970,23 @@ class OnDeviceVyaparAgent {
         val newOrders = orders.filter { it.status == "NEW" }
 
         val lowStockText = if (lowStock.isEmpty()) "none" else lowStock.take(3).joinToString(", ") { "${it.nameEnglish} (${it.stockQty} left)" }
-        val udhaarTop = pendingUdhaar.take(2).joinToString(", ") { "${it.partyName} ${GstInvoicePdfGenerator.formatInr(it.amountInr)}" }
+        val openAccounts = udhaarAccounts(pendingUdhaar)
+        val udhaarTop = openAccounts.entries.take(2).joinToString(", ") { (party, rows) ->
+            "$party ${GstInvoicePdfGenerator.formatInr(rows.sumOf { it.amountInr })}"
+        }
 
         val (title, detail, spoken) = when {
             containsAny(lower, listOf("udhaar", "udhar", "kadan", "baki", "baaki", "due")) && !containsAny(lower, listOf("profit", "sales")) -> {
+                val total = GstInvoicePdfGenerator.formatInr(totalUdhaar)
+                val count = openAccounts.size
                 val sp = localized(
                     dialect,
-                    hi = "Kul pending udhaar ${totalUdhaar.toInt()} rupaye hai (${pendingUdhaar.size} khate). ${if (udhaarTop.isNotBlank()) "Mukhya: $udhaarTop." else "Sab clear hai!"}",
-                    mr = "Ekun udhaar ${totalUdhaar.toInt()} rupaye aahe (${pendingUdhaar.size} khate). $udhaarTop.",
-                    ta = "Mottha kadan baaki ${totalUdhaar.toInt()} roobai (${pendingUdhaar.size} kanakkugal).",
-                    en = "Total pending Udhaar is ${GstInvoicePdfGenerator.formatInr(totalUdhaar)} across ${pendingUdhaar.size} accounts${if (udhaarTop.isNotBlank()) ": $udhaarTop" else ""}."
+                    hi = "Kul pending udhaar $total hai ($count khate). ${if (udhaarTop.isNotBlank()) "Mukhya: $udhaarTop." else "Sab clear hai!"}",
+                    mr = "Ekun udhaar $total aahe ($count khate). $udhaarTop.",
+                    ta = "Mottha kadan baaki $total ($count kanakkugal).",
+                    en = "Total pending Udhaar is $total across $count accounts${if (udhaarTop.isNotBlank()) ": $udhaarTop" else ""}."
                 )
-                Triple("Pending Udhaar Summary", "Total: ${GstInvoicePdfGenerator.formatInr(totalUdhaar)} (${pendingUdhaar.size} accounts) • $udhaarTop", sp)
+                Triple("Pending Udhaar Summary", "Total: $total ($count accounts) • $udhaarTop", sp)
             }
 
             containsAny(lower, listOf("low stock", "khatam", "sampat", "kammi")) && !containsAny(lower, listOf("profit", "sales", "labam", "nafa")) -> {
@@ -1972,7 +2057,8 @@ class OnDeviceVyaparAgent {
                 spokenReply = spoken,
                 summaryTitle = title,
                 summaryDetail = detail,
-                engineBadge = if (title.contains("Udhaar", ignoreCase = true)) "KHATA" else "ON-DEVICE",
+                partyName = if (title == "Pending Udhaar Summary") openAccounts.keys.singleOrNull().orEmpty() else "",
+                engineBadge = if (title == "Pending Udhaar Summary") "KHATA" else "ON-DEVICE",
                 latencyMs = ms
             )
         )

@@ -11,6 +11,7 @@ assert len(doc.pages) == 8 and all((p.width, p.height) == (1280, 720) for p in d
 assert any('hul.co.in/our-company/at-a-glance' in str(link) for link in doc.pages[3].links)
 assert {
     'https://vyaparflow-frontend.vercel.app/',
+    'https://youtu.be/3tfOctj_QQE',
     'https://github.com/Xombi17/vyaparflow',
     'https://github.com/Xombi17/vyaparflow/releases',
 } <= {target for kind, target, *_ in doc.pages[-1].links if kind == 'external'}
@@ -22,7 +23,7 @@ checks = [
     ('The problem', 'Stock arrives while the shop', 'notebooks', 'separate tools', 'retype quantities and prices', 'who owes what'),
     ('Voice on the phone.', 'Speak the item', 'Review and confirm', 'shared catalog', 'physical Android phone', 'without a refresh', 'simulation', 'khaata'),
     ('9 million+', 'retail outlets', 'First users', 'Pilot segment', '7 May 2025', '10 July 2026', 'not an estimate of eligible shops.'),
-    ('Designed around the shop.', 'Local entry and optional AI', 'Android', 'Voice & parsing', 'Review & save', 'Shared records', 'Web dashboard', 'Speech unavailable', 'Cloud cost & availability', 'Network or hosting loss', 'Local Docker walkthrough', 'Cloud AI is optional.'),
+    ('Designed around the shop.', 'Local entry and optional AI', 'Speech unavailable', 'Cloud cost & availability', 'Network or hosting loss', 'Local Docker walkthrough', 'Android', 'Voice & parsing', 'Review & save', 'Shared records', 'Web dashboard', 'Cloud AI is optional.'),
     ('manual entry as a fallback', 'Android voice', 'type the entry', 'Cloud voice', 'set usage caps', 'Shared records', 'Firebase availability', 'Web & API hosting', 'without provider keys', 'Live cross-device sync needs connectivity.'),
     ('Start in one market.', 'Recruit', 'Onboard', 'Observe', 'Expand', 'Proposed measures:', 'successful phone-to-laptop sync'),
     ('Small shops.', 'Smarter workdays.', 'Scan to open the live app', 'Explore the project', 'Live web app', 'YouTube demo', 'GitHub repository', 'Android APK releases', 'Thank you.', 'Goa be chillin'),

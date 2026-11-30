@@ -1,13 +1,5 @@
 package com.example.voice
 
-import com.example.data.JarvisConversationState
-import com.example.data.JarvisPhase
-import com.example.data.JarvisPendingDraft
-import com.example.data.LedgerEntry
-import com.example.data.Order
-import com.example.data.Product
-import com.example.data.VoiceActionType
-import com.example.data.VoiceDialect
 import java.util.Locale
 
 /**
@@ -30,21 +22,6 @@ import java.util.Locale
  */
 object VyaparSemanticNormalizer {
 
-    data class NormalizedSemanticTurn(
-        val actionType: VoiceActionType,
-        val partyName: String? = null,
-        val productName: String? = null,
-        val amountInr: Double? = null,
-        val priceInr: Double? = null,
-        val stockQty: Int? = null,
-        val stockDelta: Int? = null,
-        val absoluteStock: Int? = null,
-        val rawTranscript: String,
-        val normalizedTranscript: String,
-        val confidence: Float = 0.95f,
-        val engineBadge: String = "NORMALIZER"
-    )
-
     private val devanagariNumerals = mapOf(
         '०' to '0', '१' to '1', '२' to '2', '३' to '3', '४' to '4',
         '५' to '5', '६' to '6', '७' to '7', '८' to '8', '९' to '9'
@@ -66,6 +43,7 @@ object VyaparSemanticNormalizer {
         "गुड़" to "code", "गॉड" to "code",
         // Ledger & Finance
         "उधार" to "udhaar", "उधारी" to "udhaar", "udhar" to "udhaar", "udhaar" to "udhaar",
+        "कितना" to "kitna", "कितनी" to "kitni", "बाकी" to "baaki", "बकाया" to "baaki",
         "जमा" to "settled", "चुक्ता" to "settled", "दे दिए" to "settled",
         // Products
         "कॉटन" to "cotton", "सिल्क" to "silk",
@@ -100,12 +78,6 @@ object VyaparSemanticNormalizer {
         "nabbe" to 90, "ninety" to 90, "नब्बे" to 90
     )
 
-    private val spokenMultipliers = mapOf(
-        "sau" to 100, "hundred" to 100, "सौ" to 100, "shambhar" to 100,
-        "hazaar" to 1000, "hazar" to 1000, "thousand" to 1000, "हजार" to 1000, "हज़ार" to 1000,
-        "lakh" to 100000, "लाख" to 100000
-    )
-
     /**
      * Translates and normalizes raw spoken transcript into canonical phonetic tokens.
      */
@@ -122,6 +94,9 @@ object VyaparSemanticNormalizer {
 
         // 1b. Pre-normalize common phonetic misrecognitions of "QR code" and spoken numbers
         text = text
+            .replace(Regex("""(?i)(?<![\p{L}\p{M}])((?:un|us|in)ke)liye(?![\p{L}\p{M}])"""), "$1 liye")
+            .replace(Regex("""(?<![\p{L}\p{M}])(उनके|उसके|इनके)लिए(?![\p{L}\p{M}])"""), "$1 लिए")
+            .replace(Regex("""(?i)\bqrcode\b"""), "qr code")
             // "ki ओर गुड़", "की ओर गुड़", "ki or gud", "key or good", "ki or code", "की ओर कोड", "की और कोड"
             .replace(Regex("""(?i)\b(?:ki|key|की|कि)\s+(?:or|ore|ओर|और)\s*(?:gud|good|गुड़|गॉड|कोड|code)?\b"""), "qr code")
             // "क्युआर्", "क्यु आर", "क्यू आर", "कीआर", "किआर"
@@ -142,52 +117,6 @@ object VyaparSemanticNormalizer {
         }
 
         return normalizedTokens.joinToString(" ")
-    }
-
-    /**
-     * Extracts numerical amount from normalized transcript.
-     * Handles digits ("500", "800"), spoken units ("aath sau pachas" -> 850, "paanch sau" -> 500).
-     */
-    fun extractAmount(text: String): Double? {
-        val lower = text.lowercase(Locale.ROOT)
-
-        // 1. Check for explicit currency patterns with digits: "500 rupaye", "₹500", "rs 500"
-        val digitRegex = Regex("""(?:₹|rs\.?|inr|price|daam|rate)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupaye|rupees|rupee|rs\.?|₹|inr|each|ka|ki)?""")
-        for (m in digitRegex.findAll(lower)) {
-            val numStr = m.groupValues[1].replace(",", "")
-            val parsed = numStr.toDoubleOrNull()
-            if (parsed != null && parsed > 0.0) {
-                // If it's explicitly a currency match or standing alone
-                return parsed
-            }
-        }
-
-        // 2. Check for spoken compound Indian numbers (e.g., "aath sau pachas", "paanch sau", "hazaar")
-        val words = lower.split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotBlank() }
-        var currentTotal = 0.0
-        var currentChunk = 0.0
-        var foundAny = false
-
-        for (w in words) {
-            val unit = spokenUnits[w]
-            val mult = spokenMultipliers[w]
-            if (unit != null) {
-                currentChunk += unit
-                foundAny = true
-            } else if (mult != null) {
-                if (currentChunk == 0.0) currentChunk = 1.0
-                currentTotal += currentChunk * mult
-                currentChunk = 0.0
-                foundAny = true
-            } else if (w.matches(Regex("\\d+"))) {
-                val digitVal = w.toDoubleOrNull() ?: 0.0
-                currentChunk += digitVal
-                foundAny = true
-            }
-        }
-        currentTotal += currentChunk
-
-        return if (foundAny && currentTotal > 0.0) currentTotal else null
     }
 
     /**
@@ -255,60 +184,4 @@ object VyaparSemanticNormalizer {
         return actionMarkers.any { lower.contains(it) } || lower.trim().matches(Regex("""^(?:show\s+)?(?:upi\s+)?qr(?:\s+code)?$"""))
     }
 
-    private val devanagariToLatinNames = mapOf(
-        "शर्मा" to "sharma", "वर्मा" to "verma", "गुप्ता" to "gupta", "मिश्रा" to "mishra",
-        "सिंह" to "singh", "यादव" to "yadav", "पटेल" to "patel", "जोशी" to "joshi",
-        "पाटिल" to "patil", "देशमुख" to "deshmukh", "जैन" to "jain", "अग्रवाल" to "agarwal"
-    )
-
-    fun matchesPartyName(candidate: String, ledgerName: String): Boolean {
-        val cLower = candidate.lowercase(Locale.ROOT).replace(" ji", "").replace(" जी", "").replace("jee", "").trim()
-        val lLower = ledgerName.lowercase(Locale.ROOT).replace(" ji", "").replace(" जी", "").replace("jee", "").trim()
-        if (cLower.isEmpty() || lLower.isEmpty()) return false
-        if (cLower == lLower || lLower.contains(cLower) || cLower.contains(lLower)) return true
-        val cLatin = devanagariToLatinNames[cLower] ?: cLower
-        val lLatin = devanagariToLatinNames[lLower] ?: lLower
-        return cLatin == lLatin || lLatin.contains(cLatin) || cLatin.contains(lLatin)
-    }
-
-    /**
-     * Dispatches the normalized semantic intent for a turn, filling all available slots.
-     */
-    fun interpret(
-        transcript: String,
-        dialect: VoiceDialect,
-        currentState: JarvisConversationState,
-        products: List<Product>,
-        orders: List<Order>,
-        ledger: List<LedgerEntry>
-    ): NormalizedSemanticTurn? {
-        val normalized = normalizeTranscript(transcript)
-        val lower = normalized.lowercase(Locale.ROOT)
-
-        // 1. UPI QR Code Intent
-        if (isQrIntent(normalized)) {
-            val party = extractPartyName(transcript).ifBlank { extractPartyName(normalized) }
-            val explicitAmount = extractAmount(normalized)
-
-            // If customer name given but no amount spoken, check if customer has pending Udhaar in Khata!
-            val pendingFromLedger = if (explicitAmount == null && party.isNotBlank()) {
-                ledger.firstOrNull { entry ->
-                    entry.entryType == "UDHAAR_GIVEN" && !entry.settled &&
-                        matchesPartyName(party, entry.partyName)
-                }?.amountInr
-            } else null
-
-            val finalAmount = explicitAmount ?: pendingFromLedger ?: 0.0
-            return NormalizedSemanticTurn(
-                actionType = VoiceActionType.OPEN_UPI_QR,
-                partyName = party.ifBlank { null },
-                amountInr = finalAmount,
-                rawTranscript = transcript,
-                normalizedTranscript = normalized,
-                confidence = 0.98f
-            )
-        }
-
-        return null
-    }
 }

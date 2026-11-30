@@ -441,6 +441,7 @@ class VyaparAiEngine(
         if (localCommand != null &&
             (aiMode != AiExecutionMode.CLOUD_GEMINI || conversationState.isActive ||
                 localCommand.engineBadge == "KHATA" ||
+                edgeOutcome.updatedDraft?.targetAction == VoiceActionType.OPEN_UPI_QR ||
                 (edgeOutcome.updatedDraft == null && localCommand.actionType != VoiceActionType.BUSINESS_QUERY))
         ) {
             return Result.success(edgeOutcome.toEngineResponse())
@@ -547,6 +548,9 @@ class VyaparAiEngine(
                 ).toEngineResponse())
             }
             val action = VoiceActionType.safeValueOf(actionName)
+            if (action == VoiceActionType.OPEN_UPI_QR) {
+                return Result.failure(IllegalArgumentException("Please say ‘QR for’ followed by the full customer name, or ‘open counter QR’."))
+            }
             if (action in proposedChanges) {
                 val proposal = reviewCloudCommand(action, json, dialect, products, orders, ledger)
                 return proposal.recoverCatching {

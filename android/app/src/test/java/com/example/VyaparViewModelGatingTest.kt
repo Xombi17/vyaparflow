@@ -189,6 +189,71 @@ class VyaparViewModelGatingTest {
     }
 
     @Test
+    fun offlineUdhaarFollowupRemembersPartyWithoutWritingLedger() = runTest {
+        val repository = GuestDemoRepository()
+        val user = GuestDemoRepository.GUEST_UID
+        val viewModel = VyaparViewModel(repository, VyaparAiEngine(), user, "Test Merchant", isGuestDemo = true)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.ledgerState.collect {} }
+        testDispatcher.scheduler.advanceUntilIdle()
+        val original = repository.observeLedger(user).first()
+        val due = original.filter { it.partyName == "Suresh Textiles" && it.entryType == "UDHAAR_GIVEN" && !it.settled }
+            .sumOf { it.amountInr }
+        assertTrue(due > 0)
+        viewModel.setDeviceOnline(false)
+        suspend fun say(text: String) {
+            viewModel.executeVoiceCommand(text)
+            viewModel.processingVoice.first { !it }
+        }
+        say("kitna udhar baki hai")
+        say("Suresh Textiles ka kitna udhar baki hai")
+        assertEquals("Suresh Textiles", viewModel.jarvisState.value.recentUdhaarParty)
+        say("unkeliye qr banao")
+        assertEquals(JarvisPhase.AWAITING_CONFIRMATION, viewModel.jarvisState.value.phase)
+        assertEquals(null, viewModel.upiQrLaunchRequest.value)
+        viewModel.confirmJarvisPendingAction()
+        val request = requireNotNull(viewModel.upiQrLaunchRequest.value)
+        assertEquals(due, request.second, 0.0)
+        assertEquals("Suresh Textiles", request.third)
+        assertEquals(original, repository.observeLedger(user).first())
+        assertEquals(null, viewModel.voiceSaveState.value)
+
+        say("Suresh Textiles ka udhaar kitna baaki hai?")
+        viewModel.cancelJarvisSession()
+        say("Unke liye QR bana do")
+        assertEquals("partyName", viewModel.jarvisState.value.pendingDraft?.missingSlot)
+        viewModel.confirmJarvisPendingAction()
+        assertEquals(request, viewModel.upiQrLaunchRequest.value)
+    }
+
+    @Test
+    fun clearedSessionDoesNotRestoreConversationAfterSave() = runTest {
+        val guest = GuestDemoRepository()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val repo = object : com.example.data.VyaparDataSource by guest {
+            override suspend fun addProduct(userId: String, draft: com.example.data.CatalogDraft, ondcPublished: Boolean,
+                whatsappPublished: Boolean, photoThumbnailBase64: String?, documentId: String?): Result<String> {
+                entered.complete(Unit)
+                gate.await()
+                return guest.addProduct(userId, draft, ondcPublished, whatsappPublished, photoThumbnailBase64, documentId)
+            }
+        }
+        val vm = VyaparViewModel(repo, VyaparAiEngine(), GuestDemoRepository.GUEST_UID, "Test", isGuestDemo = true)
+        vm.setJarvisStateForTesting(JarvisConversationState(phase = JarvisPhase.AWAITING_CONFIRMATION,
+            pendingDraft = JarvisPendingDraft(targetAction = VoiceActionType.ADD_PRODUCT, productName = "Test item", priceInr = 100.0, stockQty = 3)))
+        vm.confirmJarvisPendingAction()
+        entered.await()
+        vm.cancelJarvisSession()
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(JarvisPhase.IDLE, vm.jarvisState.value.phase)
+        assertTrue(vm.jarvisState.value.turns.isEmpty())
+        assertEquals(null, vm.spokenEvent.value)
+        assertFalse(vm.processingVoice.value)
+        assertNotNull(vm.voiceSaveState.value)
+    }
+
+    @Test
     fun rapidDoubleTapConfirmIgnoresSecondCallWhileProcessing() = runTest {
         val repo = GuestDemoRepository()
         val viewModel = VyaparViewModel(
