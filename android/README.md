@@ -122,7 +122,7 @@ Cactus transcription, local command parsing and Soundbox readback do not require
    - Wait for **Gradle Sync** to finish.
    - *(Optional)* If you want `./gradlew` on CLI and didn't run the script, open Android Studio's Terminal and run `gradle wrapper --gradle-version 9.3.1`.
 
-5. **Configure App Check for local debugging:** Existing debug installations may retain the formerly shared token. Preserve any needed local data before clearing app data: clearing removes local app data, including unsynced work. After clearing, run the debug app and privately register its newly generated token in **Firebase Console → App Check → Apps → VyaparFlow → Manage debug tokens**. Coordinate replacement registrations across developers before revoking the shared token. Do not share tokens or distribute debug APKs.
+5. **Configure App Check for local debugging:** Existing debug installations may retain the formerly shared token. Preserve any needed local data before clearing app data: clearing removes local app data, including unsynced work. After clearing, run the debug app, find its newly generated token in Logcat under `DebugAppCheckProvider`, and privately register it in **Firebase Console → App Check → Apps → VyaparFlow → Manage debug tokens**. Coordinate replacement registrations across developers before revoking the shared token. Do not share tokens or distribute debug APKs.
 
 6. **Run on Device or Emulator:**
    - Select an Android 7.0+ (API 24+) emulator **with Google Play Services** (required for Google Sign-In via Credential Manager) or a physical Android device with USB Debugging enabled.

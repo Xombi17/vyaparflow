@@ -239,6 +239,11 @@ class VoiceDraftReviewTest {
             agent.processTurn(text, VoiceDialect.HINDI, state, emptyList(), emptyList(), emptyList())
 
         assertEquals(VoiceActionType.ADD_UDHAAR, turn("give Sharma 500 rupees udhaar", JarvisConversationState()).updatedDraft?.targetAction)
+        for (verb in listOf("add", "likh", "dal", "record")) {
+            val draft = requireNotNull(turn("$verb Sharma ka udhaar 500", JarvisConversationState()).updatedDraft)
+            assertEquals("Sharma", draft.partyName)
+            assertEquals(500.0, requireNotNull(draft.amountInr), 0.0)
+        }
         val clean = turn("1000rs ka tanmay ke naam ka udhaar dalo", active)
         assertEquals(JarvisPhase.AWAITING_CONFIRMATION, clean.updatedPhase)
         assertEquals(VoiceActionType.ADD_UDHAAR, clean.updatedDraft?.targetAction)

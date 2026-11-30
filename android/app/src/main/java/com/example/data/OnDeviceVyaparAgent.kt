@@ -1891,7 +1891,8 @@ class OnDeviceVyaparAgent {
     private fun extractUdhaarDraft(raw: String, lower: String): JarvisPendingDraft {
         val amount = extractPriceInr(lower) ?: extractFirstNumber(lower)
         val afterCurrency = raw.replace(creditAmountPrefix, "").trim()
-        val party = creditParty.find(afterCurrency)?.groupValues?.get(1) ?: extractPartyName(raw)
+            .replace(Regex("""(?i)^(?:add|likh|likho|dal|dalo|daal|daalo|record|log|enter|give)\s+"""), "")
+        val party = creditParty.find(afterCurrency)?.groupValues?.get(1) ?: extractPartyName(afterCurrency)
         return JarvisPendingDraft(
             targetAction = VoiceActionType.ADD_UDHAAR,
             partyName = creditCustomerName(party),
