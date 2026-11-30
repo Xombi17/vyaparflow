@@ -56,8 +56,6 @@ export default function Hero() {
         <div className="launch-actions">
           {mode === "user" ? (
             <Link className="btn btn-primary" href="/dashboard">{openDash}</Link>
-          ) : mode === "loading" ? (
-            <Link className="btn btn-primary" href="/dashboard" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden="true">{openDash}</Link>
           ) : (
             <a className="btn btn-primary" href="#demo">{actions[0]}</a>
           )}

@@ -4,6 +4,8 @@
 
 ## Current assignments
 
+**30 November landing scroll story (WEB-01).** Local `main` based on `da79baa`. The hero, feature previews and live demo each have a distinct entrance. The walkthrough comes before the demo and stays in view through four reversible steps on desktop. TypeScript, 111 tests and the production build pass. Obscura verified the sticky frame at 1280 × 720, direct `#demo` navigation, manual step selection, compact and reduced-motion layouts, and draft-to-confirm inventory changes. Shreyesh owns the visual review on a physical phone and native keyboard activation.
+
 **29 November judging Docker build (BUILD-02):** Varad owns submission integration; Shreyesh owns frontend review. On `codex/landing-motion`, a clean export of public `main` (`67241ce`) plus only the new Docker files passed `docker compose up --build --wait` with no `.env` or provider keys. Obscura confirmed the landing page on port 3000 and ran a sugar restock: 38 kg during draft, 58 kg after confirmation. Docker runs the fictional web demo only. Next: Varad includes the Docker files in the submission revision and asks a teammate to repeat the README steps from GitHub.
 
 **Production readiness, 29 November:** [Audit, test evidence and release gates](PRODUCTION-READINESS.md). Uncommitted work from baseline `67241ce`; keep separate from concurrent landing changes. Web: 111 tests, typecheck and build passed. API: 34 tests passed. Expo: typecheck and one transaction-double test passed. Installed Android build 1004 hot-launched; no merchant writes. Emulator declined, rules not runtime-verified or deployed. Varad owns rules/console verification and AI Studio Android financial integrity; Shreyesh owns browser two-account QA before promotion.

@@ -108,8 +108,8 @@ export default function Navbar() {
 
   const navItems = [
     { id: "product", label: n.product, icon: Boxes },
-    { id: "demo", label: SITE[lang].footer.demo, icon: Mic },
     { id: "how", label: n.how, icon: Workflow },
+    { id: "demo", label: SITE[lang].footer.demo, icon: Mic },
     { id: "uses", label: n.useCases, icon: Store },
     { id: "languages", label: n.languages, icon: Globe },
     { id: "faq", label: SITE[lang].footer.faq, icon: CircleHelp },

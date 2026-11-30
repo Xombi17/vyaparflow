@@ -24,6 +24,8 @@
 
 VF-01 Docker judging run, 29 November. The public baseline plus the submission Docker files started on port 3000 with no `.env` or API keys. Obscura verified the fictional inventory updated only after confirmation. See [run instructions](README.md#run-the-hackathon-prototype).
 
+VF-01 local update, 30 November. The hero phone and chips enter in sequence, scroll moves the brass circuit, and the walkthrough shows the same sample credit moving from speech to the dashboard before the live demo. Obscura verified both scroll directions at 1280 × 720, stacked controls at 320 and 390 px and at 1280 × 650, the reduced-motion layout, a direct demo link, and the sample restock changing from 38 kg to 58 kg after confirmation.
+
 VF-01 local update, 29 November. The About Vyapar Flow and Core Features labels use React Bits SpecularButton with a highlight that moves without hover. Obscura checked the static fallback at desktop and phone widths, and an OpenGL ES check verified the moving edge highlight. Idle animation and pointer tracking await browser verification.
 
 [Release scope and implementation contract](.planning/ROADMAP.md) · [Acceptance requirements](.planning/REQUIREMENTS.md) · [Team ownership and assignments](.planning/TEAM-HANDOFF.md)
