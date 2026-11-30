@@ -5,7 +5,7 @@ import { ArrowRight, ArrowUp, ArrowUpRight } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { SITE } from "@/lib/dict/site";
 import { EXTRA } from "@/lib/dict/extra";
-import { useAuth } from "@/lib/auth";
+import { isSignedInUi, useAuth } from "@/lib/auth";
 import { Mark } from "./Nav";
 import { BRASS_SPECULAR } from "./SectionHeading";
 import SpecularButton from "./SpecularButton/SpecularButton";
@@ -14,8 +14,8 @@ export default function Footer() {
   const { lang } = useI18n();
   const { cta, footer, hero, nav } = SITE[lang];
   const extra = EXTRA[lang];
-  const { mode } = useAuth();
-  const signedIn = mode === "user";
+  const { mode, sessionHint } = useAuth();
+  const signedIn = isSignedInUi(mode, sessionHint);
   const ActionIcon = signedIn ? ArrowRight : ArrowUpRight;
   const primary = (
     <SpecularButton as="span" {...BRASS_SPECULAR} className="footer-primary" size="md" radius={99} textColor="#3b1d1a" lineColor="#fff9e4">

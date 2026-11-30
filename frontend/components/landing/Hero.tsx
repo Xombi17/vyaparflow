@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Languages, MonitorSmartphone, ShieldCheck } from "lucide-react";
 import { useRef } from "react";
-import { useAuth } from "@/lib/auth";
+import { isSignedInUi, useAuth } from "@/lib/auth";
 import { EXTRA } from "@/lib/dict/extra";
 import { SITE } from "@/lib/dict/site";
 import { gsap, MOTION_OK, useGSAP } from "@/lib/gsap";
@@ -46,10 +46,10 @@ export default function Hero() {
   const root = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const { lang } = useI18n();
-  const { mode } = useAuth();
+  const { mode, sessionHint } = useAuth();
   const { headline, summary, android } = INTRO[lang];
   const { chips, openDash } = EXTRA[lang].hero;
-  const signedIn = mode === "user";
+  const signedIn = isSignedInUi(mode, sessionHint);
 
   useGSAP(() => {
     const hero = root.current!;

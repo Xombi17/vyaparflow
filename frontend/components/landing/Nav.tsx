@@ -19,16 +19,10 @@ import {
 import { LANGS, useI18n } from "@/lib/i18n";
 import { SITE } from "@/lib/dict/site";
 import { EXTRA } from "@/lib/dict/extra";
-import { useAuth } from "@/lib/auth";
+import { isSignedInUi, useAuth } from "@/lib/auth";
 
 export function Mark() {
-  return (
-    <span className="logo-mark" aria-hidden>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round">
-        <path d="M3 12h3M9 7v10M14 4v16M19 8v8" />
-      </svg>
-    </span>
-  );
+  return <span className="logo-mark" aria-hidden><img src="/app-icon.svg" alt="" /></span>;
 }
 
 /** Language selector: listbox pattern with arrow keys, Escape to close and focus returned to the trigger. */
@@ -100,9 +94,10 @@ export default function Navbar() {
   const { lang } = useI18n();
   const n = SITE[lang].nav;
   const x = EXTRA[lang].nav;
-  const { mode } = useAuth();
-  const authHref = mode === "user" ? "/dashboard" : "/login";
-  const authLabel = mode === "user" ? x.dashboard : n.login;
+  const { mode, sessionHint } = useAuth();
+  const signedIn = isSignedInUi(mode, sessionHint);
+  const authHref = signedIn ? "/dashboard" : "/login";
+  const authLabel = signedIn ? x.dashboard : n.login;
 
   const [activeSection, setActiveSection] = useState("");
   const [isScrolled, setIsScrolled] = useState(false);
