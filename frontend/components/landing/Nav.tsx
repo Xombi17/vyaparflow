@@ -101,6 +101,8 @@ export default function Navbar() {
   const n = SITE[lang].nav;
   const x = EXTRA[lang].nav;
   const { mode } = useAuth();
+  const authHref = mode === "user" ? "/dashboard" : "/login";
+  const authLabel = mode === "user" ? x.dashboard : n.login;
 
   const [activeSection, setActiveSection] = useState("");
   const [isScrolled, setIsScrolled] = useState(false);
@@ -213,29 +215,10 @@ export default function Navbar() {
 
               <LangSwitcher />
 
-              {mode === "user" ? (
-                <Link href="/dashboard" className="vj-nav-cta-btn">
-                  <span>{x.dashboard}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              ) : mode === "loading" ? (
-                <span className="vj-nav-cta-btn" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden="true">
-                  {x.dashboard}
-                </span>
-              ) : (
-                <>
-                  <Link href="/login" className="vj-nav-ghost-btn">
-                    {n.login}
-                  </Link>
-                  <a
-                    href="#demo"
-                    className="vj-nav-cta-btn"
-                  >
-                    <span>{n.demo}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </a>
-                </>
-              )}
+              <Link href={authHref} className="vj-nav-cta-btn">
+                <span>{authLabel}</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
 
               <button
                 type="button"
@@ -295,26 +278,10 @@ export default function Navbar() {
                   </a>
                 </div>
 
-                {mode === "user" ? (
-                  <Link href="/dashboard" className="vj-nav-cta-btn" onClick={() => setMobileMenuOpen(false)}>
-                    <span>{x.dashboard}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                ) : mode === "loading" ? null : (
-                  <div className="vj-mobile-auth-group">
-                    <Link href="/login" className="vj-nav-ghost-btn" onClick={() => setMobileMenuOpen(false)}>
-                      {n.login}
-                    </Link>
-                    <a
-                      href="#demo"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="vj-nav-cta-btn"
-                    >
-                      <span>{n.demo}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </a>
-                  </div>
-                )}
+                <Link href={authHref} className="vj-nav-cta-btn" onClick={() => setMobileMenuOpen(false)}>
+                  <span>{authLabel}</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
               </div>
             </div>
           </motion.div>

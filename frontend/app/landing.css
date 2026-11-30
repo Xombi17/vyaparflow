@@ -177,6 +177,7 @@
 .cta .h-display .muted { color: inherit; }
 ::selection { background: rgba(110, 44, 51, 0.85); color: #fff; }
 html:has(.uni) { scroll-padding-top: 72px; }
+.landing [data-scroll-reveal]:focus-within { opacity: 1 !important; transform: none !important; }
 
 /* ---------- one continuous page ----------
    The landing and pricing pages sit on a single canvas: no maroon frame, no gaps and no rounded section edges.
@@ -476,11 +477,11 @@ html:has(.uni) { scroll-padding-top: 72px; }
 .fc-toggle::after { content: ""; width: 10px; aspect-ratio: 1; border-radius: 50%; background: #f2cd95; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .launch-features::before { animation: feature-light 8s ease-in-out infinite alternate; }
-  .fc-orb line { animation: launch-wave .68s ease-in-out infinite alternate; }
-  .fc-orb::before { animation: feature-pulse 2s ease-out infinite; }
-  .fc-chip-art svg { animation: feature-chip 2.5s ease-in-out infinite alternate; }
-  .fc-toggle::after { animation: feature-chip 2.5s ease-in-out infinite alternate; }
+  .launch-features[data-motion-visible]::before { animation: feature-light 8s ease-in-out infinite alternate; }
+  .launch-features[data-motion-visible] .fc-orb line { animation: launch-wave .68s ease-in-out infinite alternate; }
+  .launch-features[data-motion-visible] .fc-orb::before { animation: feature-pulse 2s ease-out infinite; }
+  .launch-features[data-motion-visible] .fc-chip-art svg { animation: feature-chip 2.5s ease-in-out infinite alternate; }
+  .launch-features[data-motion-visible] .fc-toggle::after { animation: feature-chip 2.5s ease-in-out infinite alternate; }
 }
 @keyframes feature-light { from { opacity: .78; transform: translate(-1%, 1%); } to { opacity: 1; transform: translate(1%, -1%); } }
 @keyframes launch-wave { from { transform: scaleY(.36); } to { transform: scaleY(1); } }
@@ -642,9 +643,9 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .uni :is(.sec-head
 }
 .footer-cta {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 24px;
+  grid-template-columns: minmax(0, 34rem);
+  align-content: center;
+  gap: clamp(18px, 3vw, 28px);
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -669,12 +670,25 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .uni :is(.sec-head
 .footer-pitch h2 { color: #fbefdf; text-wrap: balance; }
 .footer-pitch h2 span { color: #e4c39f; }
 .footer-pitch p { color: #e7cfc5; margin-top: 10px; max-width: 45ch; }
-.footer-actions { display: grid; gap: 11px; justify-items: start; }
-.footer-actions .btn { background: var(--paper); border-color: var(--paper); color: var(--maroon); border-radius: 999px; padding: 11px 19px; }
-.footer-actions .btn:hover { background: #fffaf0; }
-.footer-actions .btn svg { transition: transform .22s var(--ease-out); }
-.footer-actions .btn:hover svg { transform: translate(2px, 1px); }
-.footer-sample { color: #f4e0ce; text-decoration: underline; text-underline-offset: 4px; }
+.footer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 11px; }
+.footer-actions > a { display: inline-flex; align-items: center; max-width: 100%; border-radius: 999px; }
+.footer-actions .footer-primary {
+  min-height: 46px;
+  padding: 10px 19px;
+  gap: 10px;
+  background: linear-gradient(150deg, #fff5e6, #f2d9b6);
+  font-size: var(--public-label);
+  font-weight: 650;
+}
+.footer-actions .footer-primary svg { flex: none; }
+.footer-sample { min-height: 46px; padding-inline: 17px; border: 1px solid #e4c39f6b; color: #f4e0ce; }
+@media (hover: hover) and (pointer: fine) {
+  .footer-sample:hover { background-color: #fff0dc14; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .footer-primary svg { transition: transform .22s var(--ease-out); }
+  .footer-actions a:hover .footer-primary svg { transform: translateX(2px); }
+}
 .uni .ft-top {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -716,14 +730,13 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .uni :is(.sec-head
 }
 .footer-top:hover { background: #f6e0c922; }
 @media (max-width: 680px) {
-  .footer-cta, .uni .ft-top { grid-template-columns: 1fr; }
-  .footer-actions { gap: 13px; }
+  .uni .ft-top { grid-template-columns: 1fr; }
   .uni .ft-bot { grid-template-columns: 1fr auto; }
   .ft-bot p { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .uni :is(.logo-mark, .public-menu-list a, .footer-actions svg, .footer-top) { transition: none; }
-  .uni :is(.logo:hover .logo-mark, .footer-actions .btn:hover svg, .btn:hover, .btn:active) { transform: none; }
+  .uni :is(.logo-mark, .public-menu-list a, .footer-top) { transition: none; }
+  .uni :is(.logo:hover .logo-mark, .btn:hover, .btn:active) { transform: none; }
 }
 
 /* Launch references */
@@ -757,24 +770,6 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .uni :is(.sec-head
   background: linear-gradient(150deg, #412a1f, #22130e);
   box-shadow: -3px 3px 0 #432b20, 0 14px 26px -12px #3a151799;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .launch-device {
-    animation: hero-device-enter .85s var(--ease-out) backwards;
-  }
-  .launch-stage .chip {
-    animation: hero-chip-enter .65s var(--ease-out) backwards;
-  }
-  .launch-stage .chip:nth-child(1) { animation-delay: .16s; }
-  .launch-stage .chip:nth-child(2) { animation-delay: .23s; }
-  .launch-stage .chip:nth-child(3) { animation-delay: .30s; }
-}
-@keyframes hero-chip-enter {
-  from { opacity: 0; translate: 0 14px; }
-}
-@keyframes hero-device-enter {
-  from { opacity: .5; transform: translateY(28px) scale(.96); }
-}
-
 .launch-about {
   background:
     linear-gradient(to bottom,
@@ -796,7 +791,6 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .uni :is(.sec-head
   color: #fffdf7;
 }
 .launch-statement .launch-word { color: inherit; }
-.launch-about[data-motion] .launch-word { color: #a08170; }
 .landing .launch-about .launch-statement, .launch-stats dt { letter-spacing: -.022em; }
 html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .landing .launch-about .launch-statement,
 html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .launch-stats dt { letter-spacing: 0; }
@@ -1082,30 +1076,6 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .launch-stats dt {
   color: var(--ink, #201614);
 }
 
-.vj-nav-ghost-btn {
-  display: none;
-  align-items: center;
-  padding: 6px 12px;
-  border-radius: 9999px;
-  font-size: 13px;
-  font-weight: 550;
-  color: #4a3b38;
-  background: transparent;
-  border: 1px solid transparent;
-  transition: all 0.2s;
-  text-decoration: none;
-}
-@media (min-width: 640px) {
-  .vj-nav-ghost-btn {
-    display: inline-flex;
-  }
-}
-.vj-nav-ghost-btn:hover {
-  color: var(--ink, #201614);
-  background: rgba(32, 22, 20, 0.05);
-  border-color: rgba(32, 22, 20, 0.08);
-}
-
 .vj-nav-cta-btn {
   display: none;
   align-items: center;
@@ -1239,13 +1209,7 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .launch-stats dt {
   align-items: center;
   gap: 10px;
 }
-.vj-mobile-auth-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.vj-mobile-footer .vj-nav-cta-btn,
-.vj-mobile-footer .vj-nav-ghost-btn {
+.vj-mobile-footer .vj-nav-cta-btn {
   display: inline-flex;
 }
 /* Warm paper between the dark product surfaces. */
@@ -1275,6 +1239,10 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .launch-stats dt {
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
+.landing .landing-heading .h-section { color: #3f271f; font-weight: 470; }
+.landing .landing-heading em { color: var(--launch-wine); font-style: normal; }
+.landing .on-dark .landing-heading .h-section { color: #f7ead7; }
+.landing .on-dark .landing-heading em { color: #d4b397; }
 .landing .how {
   border-block: 1px solid #a2886529;
   background-color: #f5ecdd;
@@ -1697,7 +1665,8 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .launch-stats dt {
 .faq-scroller { display: grid; gap: 14px; }
 .faq-scroll-window { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
 .faq-scroll-window:focus-visible { outline: 2px solid #713d2b; outline-offset: 3px; }
-.faq-scroll-track { display: flex; width: max-content; animation: faq-scroll 60s linear infinite; }
+.faq-scroll-track { display: flex; width: max-content; animation: faq-scroll 60s linear infinite paused; }
+.faq[data-motion-visible] .faq-scroll-track { animation-play-state: running; }
 .faq-scroll-window:nth-child(2) .faq-scroll-track { animation-direction: reverse; animation-duration: 68s; }
 .faq-scroll-group { display: flex; flex: none; gap: 14px; padding-right: 14px; }
 .faq-scroll-card { flex: none; width: clamp(300px, 32vw, 390px); min-height: 190px; padding: clamp(22px, 2.5vw, 30px); border: 1px solid #d7c3b0; border-radius: 17px; background: #fffaf1; box-shadow: 0 16px 30px -28px #5c352b99; }
@@ -1721,14 +1690,14 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .launch-stats dt {
   background: #21130f;
 }
 .landing .footer-cta {
+  --footer-photo-shade: #2817114d;
   min-height: 300px;
   padding: clamp(30px, 5vw, 64px);
   border-color: #dfb89542;
-  background: linear-gradient(90deg, #21110ff2 0%, #291711db 48%, #28171188 100%), url("/landing/footer-counter.webp") center / cover;
+  background: linear-gradient(90deg, #21110ff5 0%, #291711df 48%, var(--footer-photo-shade)), url("/landing/footer-counter.webp") right center / cover;
 }
 .landing .footer-pitch h2 { max-width: 17ch; }
 .landing .footer-pitch p { color: #f2dfcf; }
-.landing .footer-actions .btn { background: #f9eee0; border-color: #f9eee0; color: #3b1d1a; }
 .landing .footer-logo .logo-mark { background: var(--launch-wine); }
 .landing .ft-top { padding-block: clamp(40px, 5vw, 66px); }
 .landing .ft-group h2 { color: #e7c9a7; }
@@ -1736,6 +1705,7 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .launch-stats dt {
 .landing .ft-bot { color: #d8c2b4; }
 
 @media (max-width: 660px) {
+  .landing .footer-cta { --footer-photo-shade: #281711b8; }
   .lg { grid-template-columns: minmax(0, 1fr); }
   .lg-stage { min-height: 205px; }
 }

@@ -6,6 +6,7 @@ import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { useI18n } from "@/lib/i18n";
 import { DASH2 } from "@/lib/dict/dash2";
 import { SITE } from "@/lib/dict/site";
+import SectionHeading from "./SectionHeading";
 import "./How.css";
 
 const ICONS = [Mic, ClipboardCheck, Check, Monitor];
@@ -13,7 +14,7 @@ const WAVE = [8, 16, 11, 23, 15, 32, 19, 43, 27, 52, 34, 45, 24, 38, 20, 30, 14,
 
 export default function How() {
   const { lang } = useI18n();
-  const { how, steps, demo } = SITE[lang];
+  const { how, steps, demo, nav } = SITE[lang];
   const section = useRef<HTMLElement>(null);
   const [scrollStep, setScrollStep] = useState<number | null>(null);
   const [selectedStep, setSelectedStep] = useState<number | null>(null);
@@ -51,7 +52,7 @@ export default function How() {
   return (
     <section ref={section} className="how card" id="how" aria-labelledby="how-h">
       <div className="wrap how-inner">
-        <h2 className="h-display h-section" id="how-h">{how.title}</h2>
+        <SectionHeading id="how-h" label={nav.how} title={how.title} className="how-heading" />
         <div className="how-layout">
           <ol className="how-steps">
             {steps.map((step, index) => {

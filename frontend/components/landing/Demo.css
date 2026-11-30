@@ -2,7 +2,7 @@
 .uni.landing .demo {
   display: grid;
   align-items: start;
-  --demo-inset: clamp(18px, calc(10svh - 35px), 62px);
+  --demo-inset: clamp(14px, calc(8svh - 34px), 54px);
   min-height: 100svh;
   scroll-margin-top: calc(0px - var(--public-nav-height));
   padding-block: calc(var(--public-nav-height) + var(--demo-inset)) var(--demo-inset);
@@ -29,12 +29,9 @@
   text-align: center;
 }
 .landing .demo .h-section {
-  color: var(--launch-ink);
   font-size: clamp(1.95rem, min(4.1vw, 5.5svh), 3.35rem);
-  font-weight: 540;
   line-height: 1.12;
 }
-.landing .demo .h-section em { color: var(--launch-wine); font-weight: inherit; }
 .landing .demo .dm-heading p {
   max-width: 70ch;
   margin: 0;
@@ -278,16 +275,16 @@
 .dm-view .dm-list:focus-visible, .dm-stage .dm-seg button:focus-visible { outline-offset: -2px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .demo.motion-entered .dm-aurora {
+  .demo[data-motion-visible] .dm-aurora {
     animation: dm-light-sweep 2.45s var(--ease-out);
   }
-  .demo.motion-entered .dm-voice[data-phase="idle"] .dm-wave span {
+  .demo[data-motion-visible] .dm-voice[data-phase="idle"] .dm-wave span {
     animation: dm-wave-idle 2s ease-in-out 2;
   }
-  .dm-voice:is([data-phase="listening"], [data-phase="processing"]) .dm-wave span {
+  .demo[data-motion-visible] .dm-voice:is([data-phase="listening"], [data-phase="processing"]) .dm-wave span {
     animation: dm-wave-active .52s ease-in-out infinite alternate;
   }
-  .dm-voice:is([data-phase="listening"], [data-phase="processing"])::after {
+  .demo[data-motion-visible] .dm-voice:is([data-phase="listening"], [data-phase="processing"])::after {
     content: "";
     position: absolute;
     grid-area: 1 / 1;

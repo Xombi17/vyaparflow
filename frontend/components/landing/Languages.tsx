@@ -6,6 +6,7 @@ import { DICTS, LANGS, useI18n } from "@/lib/i18n";
 import { SITE } from "@/lib/dict/site";
 import { EXTRA } from "@/lib/dict/extra";
 import { gsap, useGSAP, MOTION_OK } from "@/lib/gsap";
+import SectionHeading from "./SectionHeading";
 
 const firstGrapheme = (s: string) =>
   typeof Intl !== "undefined" && "Segmenter" in Intl ? (new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)[Symbol.iterator]().next().value?.segment ?? s[0]) : Array.from(s)[0];
@@ -44,10 +45,7 @@ export default function Languages() {
   return (
     <section className="langs card" id="languages" aria-labelledby="langs-h" ref={root}>
       <div className="wrap">
-        <div className="sec-head">
-          <h2 className="h-display h-section" id="langs-h">{L.title}</h2>
-          <p>{L.sub}</p>
-        </div>
+        <SectionHeading id="langs-h" label={SITE[lang].nav.languages} title={L.title} description={L.sub} />
 
         <div className="lg">
           <div className="lg-stage" role="tabpanel" id="lg-panel" aria-labelledby={`lg-tab-${cur.code}`} lang={cur.html}>

@@ -12,6 +12,7 @@ import { DASH2 } from "@/lib/dict/dash2";
 import Link from "next/link";
 import { EXTRA } from "@/lib/dict/extra";
 import { ArrowRight, Mic, Store, Terminal } from "lucide-react";
+import SectionHeading from "./SectionHeading";
 import "./Demo.css";
 
 type Phase = "idle" | "listening" | "processing" | "draft" | "saved" | "synced";
@@ -41,7 +42,6 @@ const freshState = (): DemoState => cloneState({ products: SAMPLE_PRODUCTS, ledg
 export default function Demo() {
   const { lang } = useI18n();
   const s = SITE[lang].demo;
-  const [title, emphasis] = s.title.split("\n");
   const x = DASH2[lang];
   const [cmdLang, setCmdLang] = useState<Lang>(lang);
   const ex = SITE[cmdLang].demo.examples;
@@ -194,12 +194,7 @@ export default function Demo() {
     <section className="demo card" id="demo" aria-labelledby="demo-h">
       <div className="dm-aurora" aria-hidden="true" />
       <div className="wrap">
-        <div className="sec-head dm-heading">
-          <h2 className="h-display h-section" id="demo-h">
-            {title}{emphasis && <> <em>{emphasis}</em></>}
-          </h2>
-          <p>{s.sub}</p>
-        </div>
+        <SectionHeading id="demo-h" label={SITE[lang].footer.demo} title={s.title} description={s.sub} className="dm-heading" />
 
         <div className="dm-stage" data-phase={phase}>
           <div className="dm-console">

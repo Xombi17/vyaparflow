@@ -26,6 +26,16 @@ VF-01 Docker judging run, 29 November. The public baseline plus the submission D
 
 VF-01 local update, 30 November. The hero phone and chips enter in sequence, scroll moves the brass circuit, and the walkthrough shows the same sample credit moving from speech to the dashboard before the live demo. Obscura verified both scroll directions at 1280 × 720, stacked controls at 320 and 390 px and at 1280 × 650, the reduced-motion layout, a direct demo link, and the sample restock changing from 38 kg to 58 kg after confirmation.
 
+VF-01 title and entrance follow-up, 30 November. The four Core Features cards enter from below in order, and the remaining landing sections reveal their content in groups. The walkthrough, live demo, shop types, languages and FAQ use matching branded headings. Obscura measured the stagger and checked the compact and reduced-motion layouts.
+
+VF-01 specular and CTA follow-up, 30 November. The new section labels and footer primary action share the existing specular component. Obscura verified the static outline and alignment of the footer actions below the copy at desktop and phone widths.
+
+VF-01 hero and dashboard entry, 30 November. The hero circuit runs on a timer. The hero and navbar offer dashboard sign-in, and the live demo remains available further down the page. Obscura verified the hero link opens the configured Google sign-in screen.
+
+VF-01 reversible reveals, 30 November. The landing headings, cards, demo and footer replay their scroll transitions on reentry from either direction. The hero circuit, demo and feature accents pause or stop outside their sections. Obscura verified repeat playback at 1280 and 390 px, the sticky walkthrough, and the reduced-motion layout.
+
+VF-01 About reveal follow-up, 30 November. The word highlights, paragraph and stats now reverse together while the About copy is visible and replay when scrolling back from Features or the hero.
+
 VF-01 local update, 29 November. The About Vyapar Flow and Core Features labels use React Bits SpecularButton with a highlight that moves without hover. Obscura checked the static fallback at desktop and phone widths, and an OpenGL ES check verified the moving edge highlight. Idle animation and pointer tracking await browser verification.
 
 [Release scope and implementation contract](.planning/ROADMAP.md) · [Acceptance requirements](.planning/REQUIREMENTS.md) · [Team ownership and assignments](.planning/TEAM-HANDOFF.md)

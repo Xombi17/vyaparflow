@@ -1,5 +1,4 @@
 .landing .how .how-inner { max-width: 1280px; }
-.landing .how .how-inner > h2 { max-width: 900px; margin: 0 auto clamp(32px, 4vw, 56px); text-align: center; text-wrap: balance; }
 .how-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(24px, 4vw, 58px); align-items: center; }
 .how-steps { display: grid; gap: 9px; list-style: none; }
 .how-step-button { width: 100%; display: grid; grid-template-columns: 46px minmax(0, 1fr) 20px; gap: 16px; align-items: start; padding: 18px; text-align: left; border: 1px solid transparent; border-radius: 17px; transition: background-color .2s, border-color .2s, box-shadow .2s; }
@@ -52,11 +51,13 @@
 
 .landing .how[data-how-scroll] { padding-block: 0; }
 .how[data-how-scroll]::after { content: ""; display: block; height: 108svh; }
-.how[data-how-scroll] .how-inner { position: sticky; top: var(--public-nav-height); padding-block: clamp(14px, 2.8svh, 28px); }
-.landing .how[data-how-scroll] .how-inner > h2 { max-width: none; margin-bottom: clamp(18px, 3svh, 34px); font-size: clamp(2rem, 5svh, 3.25rem); }
+.how[data-how-scroll] .how-inner { position: sticky; top: var(--public-nav-height); padding-block: clamp(8px, 1.6svh, 16px) clamp(14px, 2.8svh, 28px); }
+.landing .how[data-how-scroll] .how-heading { gap: 7px; margin-bottom: clamp(12px, 2.2svh, 24px); }
+.landing .how[data-how-scroll] .how-heading .h-section { font-size: clamp(2rem, 5svh, 3.25rem); }
+.how[data-how-scroll] .how-heading .launch-label { padding-block: 4px; }
 .how[data-how-scroll] .how-step-button { padding-block: clamp(12px, 1.9svh, 18px); }
-.how[data-how-scroll] :is(.how-scene-top, .how-scene-bottom) { padding-block: clamp(10px, 1.7svh, 16px); }
-.how[data-how-scroll] .how-scene-body { padding-block: clamp(16px, 2.7svh, 32px); }
+.how[data-how-scroll] :is(.how-scene-top, .how-scene-bottom) { padding-block: clamp(10px, 1.45svh, 16px); }
+.how[data-how-scroll] .how-scene-body { padding-block: clamp(15px, 2.25svh, 30px); }
 .how[data-how-scroll] .how-scene-label { margin-bottom: 12px; padding-block: 5px; }
 .how[data-how-scroll] .how-voice-card, .how[data-how-scroll] .how-record-card { padding-block: 14px; }
 .how[data-how-scroll] .how-voice-card p { margin-block: 10px 12px; }
@@ -64,7 +65,7 @@
 .how[data-how-scroll] .how-record-row { margin-block: 14px; }
 .how[data-how-scroll] .how-record-footer { padding-block: 8px; }
 @media (prefers-reduced-motion: no-preference) {
-  .how-scene[data-scroll-step] :is(.how-voice-card, .how-dashboard-card, .how-flow-arrow, .how-record-card, .how-sound) {
+  .how[data-motion-visible] .how-scene[data-scroll-step] :is(.how-voice-card, .how-dashboard-card, .how-flow-arrow, .how-record-card, .how-sound) {
     transition: transform .55s var(--ease-out), opacity .4s var(--ease-out);
   }
 }

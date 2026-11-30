@@ -1,24 +1,10 @@
 "use client";
 
 import { useId } from "react";
-import { AudioWaveform, ChevronLeft, Cpu, FileText, Mic, Package, ScanLine } from "lucide-react";
+import { ChevronLeft, Cpu, FileText, Mic, Package, ScanLine } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { INTRO } from "./intro-copy";
-import SpecularButton from "./SpecularButton/SpecularButton";
-
-const SECTION_LABEL = {
-  className: "launch-label",
-  size: "sm",
-  radius: 18,
-  tint: "#edbc8a",
-  tintOpacity: 0.1,
-  textColor: "#fff0dc",
-  lineColor: "#f7d6a4",
-  baseColor: "#ae805c",
-  autoAnimate: true,
-  speed: 0.8,
-  proximity: 140,
-} as const;
+import { SectionLabel } from "./SectionHeading";
 
 export function About() {
   const { lang } = useI18n();
@@ -30,9 +16,7 @@ export function About() {
     <section className="launch-about on-dark" id="about" aria-labelledby="about-title">
       <div className="wrap">
         <h2 id="about-title">
-          <SpecularButton as="span" {...SECTION_LABEL}>
-            <AudioWaveform size={17} aria-hidden="true" />{about[0]}
-          </SpecularButton>
+          <SectionLabel>{about[0]}</SectionLabel>
         </h2>
         <p className="launch-statement">
           {about[1]}{" "}
@@ -138,9 +122,7 @@ export function CoreFeatures() {
     <section className="launch-features on-dark" id="product" aria-labelledby="features-title">
       <div className="wrap" id="features">
         <div className="launch-feature-heading">
-          <SpecularButton as="span" {...SECTION_LABEL}>
-            <AudioWaveform size={17} aria-hidden="true" />{features[0]}
-          </SpecularButton>
+          <SectionLabel>{features[0]}</SectionLabel>
           <h2 id="features-title">{features[1]} <br /><span>{features[2]}</span> {features[3]}</h2>
           <p>{features[4]}</p>
         </div>

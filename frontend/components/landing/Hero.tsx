@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Languages, MonitorSmartphone, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { EXTRA } from "@/lib/dict/extra";
+import { SITE } from "@/lib/dict/site";
 import { useI18n } from "@/lib/i18n";
 import { INTRO } from "./intro-copy";
 
@@ -42,8 +43,9 @@ function Circuit() {
 export default function Hero() {
   const { lang } = useI18n();
   const { mode } = useAuth();
-  const { headline, summary, actions } = INTRO[lang];
+  const { headline, summary, android } = INTRO[lang];
   const { chips, openDash } = EXTRA[lang].hero;
+  const signedIn = mode === "user";
 
   return (
     <section className="launch-hero" id="top" aria-labelledby="launch-heading">
@@ -54,12 +56,10 @@ export default function Hero() {
         </h1>
         <p className="launch-summary">{summary}</p>
         <div className="launch-actions">
-          {mode === "user" ? (
-            <Link className="btn btn-primary" href="/dashboard">{openDash}</Link>
-          ) : (
-            <a className="btn btn-primary" href="#demo">{actions[0]}</a>
-          )}
-          <a className="btn btn-light" href="https://github.com/Xombi17/vyaparflow/releases/latest">{actions[1]}</a>
+          <Link className="btn btn-primary" href={signedIn ? "/dashboard" : "/login"}>
+            {signedIn ? openDash : SITE[lang].nav.login}
+          </Link>
+          <a className="btn btn-light" href="https://github.com/Xombi17/vyaparflow/releases/latest">{android}</a>
         </div>
       </div>
       <div className="launch-stage">
