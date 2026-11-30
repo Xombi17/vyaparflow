@@ -3,11 +3,6 @@
 .claude/settings.local.json
 .idea/
 *.iml
-.claude/
-.agents/
-submission/
-
-
 
 .env*
 !.env.example

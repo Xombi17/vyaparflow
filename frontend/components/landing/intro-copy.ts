@@ -12,7 +12,7 @@ type Feature = { title: [string, string]; description: string };
 type IntroCopy = {
   headline: [string, string, string];
   summary: string;
-  actions: [string, string];
+  android: string;
   about: [string, string, string, string];
   stats: [[string, string], [string, string], [string, string]];
   features: [string, string, string, string, string];
@@ -23,7 +23,7 @@ export const INTRO: Record<Lang, IntroCopy> = {
   en: {
     headline: ["Smarter Business Flow,", "Powered", "by Voice."],
     summary: "The offline-first, on-device AI assistant for billing, inventory & Khata. Sync when you’re online.",
-    actions: ["Try live demo", "Get Android app"],
+    android: "Get Android app",
     about: [
       "About Vyapar Flow",
       "Vyapar Flow",
@@ -42,7 +42,7 @@ export const INTRO: Record<Lang, IntroCopy> = {
   hi: {
     headline: ["दुकान का काम आसान,", "सिर्फ़", "बोलकर।"],
     summary: "बिल, स्टॉक और खाते के लिए ऑफ़लाइन वॉइस AI। इंटरनेट आने पर रिकॉर्ड सिंक करें।",
-    actions: ["लाइव डेमो आज़माएँ", "Android ऐप लें"],
+    android: "Android ऐप लें",
     about: ["Vyapar Flow के बारे में", "Vyapar Flow", "भारतीय दुकानदारों का लिखने-पढ़ने का काम कम करता है और दुकान का हाल दिखाता है।", "ऑफ़लाइन वॉइस AI से खाता, GST और स्टॉक संभालें।"],
     stats: [["हिंदी + हिंग्लिश", "ऑफ़लाइन वॉइस भाषाएँ"], ["ऑफ़लाइन-फ़र्स्ट", "फ़ोन पर Cactus AI"], ["लोकल AI", "फ़ोन पर आवाज़ की प्रोसेसिंग"]],
     features: ["मुख्य सुविधाएँ", "दमदार टूल", "तेज़ काम और", "तरक्की के लिए", "भारतीय दुकानदारों के लिए तेज़ वॉइस एंट्री और ऑफ़लाइन काम।"],
@@ -56,7 +56,7 @@ export const INTRO: Record<Lang, IntroCopy> = {
   hinglish: {
     headline: ["Dukaan ka kaam aasaan,", "Bas", "bolkar."],
     summary: "Billing, stock aur khata ke liye offline voice AI. Online hone par records sync karein.",
-    actions: ["Live Demo Try Karein", "Android App Lein"],
+    android: "Android App Lein",
     about: ["About Vyapar Flow", "Vyapar Flow", "Indian shopkeepers ka bookkeeping ka kaam kam karta hai aur dukaan ka haal dikhata hai.", "Offline voice AI se khata, GST aur stock sambhalein."],
     stats: [["Hindi + Hinglish", "Offline Voice Languages"], ["Offline-First", "Phone par Cactus AI"], ["Local AI", "Phone par Voice Processing"]],
     features: ["Core Features", "Powerful Tools", "Tez kaam aur", "growth ke liye", "Indian shopkeepers ke liye tez voice entry aur offline kaam."],
@@ -70,7 +70,7 @@ export const INTRO: Record<Lang, IntroCopy> = {
   mr: {
     headline: ["दुकानाचे काम सोपे,", "फक्त", "बोलून."],
     summary: "बिल, साठा आणि खात्यासाठी ऑफलाइन वॉइस AI. इंटरनेट आल्यावर नोंदी सिंक करा.",
-    actions: ["लाइव्ह डेमो पाहा", "Android अॅप मिळवा"],
+    android: "Android अॅप मिळवा",
     about: ["Vyapar Flow बद्दल", "Vyapar Flow", "भारतीय दुकानदारांचे हिशेब लिहिण्याचे काम कमी करते आणि दुकानाची स्थिती दाखवते.", "ऑफलाइन वॉइस AI ने खाते, GST आणि साठा सांभाळा."],
     stats: [["हिंदी + हिंग्लिश", "ऑफलाइन वॉइस भाषा"], ["ऑफलाइन-फर्स्ट", "फोनवरील Cactus AI"], ["लोकल AI", "फोनवर आवाजाची प्रक्रिया"]],
     features: ["मुख्य सुविधा", "सक्षम साधने", "वेग आणि", "वाढीसाठी", "भारतीय दुकानदारांसाठी जलद वॉइस नोंदी आणि ऑफलाइन काम."],
@@ -84,7 +84,7 @@ export const INTRO: Record<Lang, IntroCopy> = {
   ta: {
     headline: ["கடை வேலை எளிதாகும்,", "பேசினாலே", "போதும்."],
     summary: "பில், சரக்கு மற்றும் கணக்குக்கான ஆஃப்லைன் குரல் AI. இணையம் கிடைக்கும்போது பதிவுகளை ஒத்திசைக்கவும்.",
-    actions: ["செயல்விளக்கம்", "Android செயலி"],
+    android: "Android செயலி",
     about: ["Vyapar Flow பற்றி", "Vyapar Flow", "இந்தியக் கடைக்காரர்களுக்குக் கணக்கு எழுதும் நேரத்தைக் குறைத்து, கடையின் நிலையைத் தெரிந்துகொள்ள உதவுகிறது.", "ஆஃப்லைன் குரல் AI மூலம் கணக்கு, GST மற்றும் சரக்கை நிர்வகிக்கவும்."],
     stats: [["இந்தி + ஹிங்லிஷ்", "ஆஃப்லைன் குரல் மொழிகள்"], ["ஆஃப்லைன் வசதி", "சாதனத்தில் Cactus AI"], ["உள்ளூர் AI", "சாதனத்திலேயே குரல் செயலாக்கம்"]],
     features: ["முக்கிய அம்சங்கள்", "பயனுள்ள கருவிகள்", "வேகத்திற்கும்", "வளர்ச்சிக்கும்", "இந்தியக் கடைக்காரர்களுக்கு விரைவான குரல் பதிவு மற்றும் ஆஃப்லைன் வசதி."],

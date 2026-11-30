@@ -2,25 +2,12 @@
 .uni.landing .demo {
   display: grid;
   align-items: start;
-  --demo-inset: clamp(18px, calc(10svh - 35px), 62px);
+  --demo-inset: clamp(14px, calc(8svh - 34px), 54px);
   min-height: 100svh;
   scroll-margin-top: calc(0px - var(--public-nav-height));
   padding-block: calc(var(--public-nav-height) + var(--demo-inset)) var(--demo-inset);
-  background:
-    radial-gradient(ellipse 44% 58% at 16% 76%, #bf967b75, #bf967b00 100%),
-    radial-gradient(ellipse 63% 68% at 60% 30%, #fff9ed, #fff4df00 100%),
-    linear-gradient(146deg, var(--launch-hero-edge), var(--launch-paper) 42%, #dbcaaf);
-  color: var(--launch-ink);
 }
 
-.dm-aurora {
-  position: absolute;
-  inset: 0 -16%;
-  background: linear-gradient(112deg, #fff5d900 22%, #fff5d9bb 39%, #fff5d900 57%);
-  transform: translateX(20%);
-  opacity: .22;
-  pointer-events: none;
-}
 .landing .demo .wrap { position: relative; width: min(1120px, 100%); padding-inline: clamp(16px, 3.2vw, 40px); }
 .landing .demo .dm-heading {
   justify-items: center;
@@ -29,16 +16,12 @@
   text-align: center;
 }
 .landing .demo .h-section {
-  color: var(--launch-ink);
   font-size: clamp(1.95rem, min(4.1vw, 5.5svh), 3.35rem);
-  font-weight: 540;
   line-height: 1.12;
 }
-.landing .demo .h-section em { color: var(--launch-wine); font-weight: inherit; }
 .landing .demo .dm-heading p {
   max-width: 70ch;
   margin: 0;
-  color: #594539;
   font-size: clamp(.875rem, 1.35vw, 1.03rem);
   line-height: 1.45;
   text-wrap: balance;
@@ -266,28 +249,25 @@
   justify-content: space-between;
   gap: 8px 24px;
   margin-top: 12px;
-  color: #594539;
+  color: var(--chapter-light);
   font-size: .78125rem;
   line-height: 1.4;
 }
-.dm-foot a { display: inline-flex; flex: none; align-items: center; gap: 7px; max-width: 100%; color: var(--launch-wine); font-weight: 650; }
+.dm-foot a { display: inline-flex; flex: none; align-items: center; gap: 7px; max-width: 100%; color: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .dm-foot a svg { flex: none; }
-.dm-foot a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dm-foot a:hover { text-decoration-thickness: 2px; }
 .dm-console :focus-visible { outline: 2px solid #efc78e; outline-offset: 2px; }
-.dm-view :focus-visible, .dm-foot a:focus-visible { outline: 2px solid var(--launch-wine); outline-offset: 2px; }
+.dm-view :focus-visible { outline: 2px solid var(--launch-wine); outline-offset: 2px; }
 .dm-view .dm-list:focus-visible, .dm-stage .dm-seg button:focus-visible { outline-offset: -2px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .demo.motion-entered .dm-aurora {
-    animation: dm-light-sweep 2.45s var(--ease-out);
-  }
-  .demo.motion-entered .dm-voice[data-phase="idle"] .dm-wave span {
+  .demo[data-motion-visible] .dm-voice[data-phase="idle"] .dm-wave span {
     animation: dm-wave-idle 2s ease-in-out 2;
   }
-  .dm-voice:is([data-phase="listening"], [data-phase="processing"]) .dm-wave span {
+  .demo[data-motion-visible] .dm-voice:is([data-phase="listening"], [data-phase="processing"]) .dm-wave span {
     animation: dm-wave-active .52s ease-in-out infinite alternate;
   }
-  .dm-voice:is([data-phase="listening"], [data-phase="processing"])::after {
+  .demo[data-motion-visible] .dm-voice:is([data-phase="listening"], [data-phase="processing"])::after {
     content: "";
     position: absolute;
     grid-area: 1 / 1;
@@ -310,11 +290,6 @@
     animation: dm-shop-signal .58s var(--ease-out) both;
   }
   .dm-list li[data-flash]::before { animation: dm-record-highlight .65s var(--ease-out) backwards; }
-}
-@keyframes dm-light-sweep {
-  0% { transform: translateX(-28%); opacity: .1; }
-  60% { opacity: .7; }
-  100% { transform: translateX(20%); opacity: .22; }
 }
 @keyframes dm-wave-idle {
   0%, 100% { transform: scaleY(1); }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useI18n } from "@/lib/i18n";
 import { SITE } from "@/lib/dict/site";
 import Nav from "./Nav";
@@ -20,6 +20,12 @@ export default function Landing() {
   const root = useRef<HTMLDivElement>(null);
 
   useLandingMotion(root, lang);
+
+  useEffect(() => {
+    // The walkthrough adds scroll space after hydration, so resolve incoming anchors against the new layout.
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (target && root.current?.contains(target)) target.scrollIntoView({ behavior: "instant" });
+  }, []);
 
   return (
     <div ref={root} className="uni landing">
@@ -47,8 +53,8 @@ export default function Landing() {
         />
         <About />
         <CoreFeatures />
-        <Demo />
         <How />
+        <Demo />
         <UseCases />
         <Languages />
         <Faq />

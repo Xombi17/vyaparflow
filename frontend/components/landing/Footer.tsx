@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowDownRight, ArrowRight, ArrowUp } from "lucide-react";
+import { ArrowRight, ArrowUp, ArrowUpRight } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { SITE } from "@/lib/dict/site";
 import { EXTRA } from "@/lib/dict/extra";
 import { useAuth } from "@/lib/auth";
 import { Mark } from "./Nav";
+import { BRASS_SPECULAR } from "./SectionHeading";
+import SpecularButton from "./SpecularButton/SpecularButton";
 
 export default function Footer() {
   const { lang } = useI18n();
@@ -14,6 +16,12 @@ export default function Footer() {
   const extra = EXTRA[lang];
   const { mode } = useAuth();
   const signedIn = mode === "user";
+  const ActionIcon = signedIn ? ArrowRight : ArrowUpRight;
+  const primary = (
+    <SpecularButton as="span" {...BRASS_SPECULAR} className="footer-primary" size="md" radius={99} textColor="#3b1d1a" lineColor="#fff9e4">
+      {signedIn ? extra.cta.openDash : cta.b1}<ActionIcon size={17} aria-hidden="true" />
+    </SpecularButton>
+  );
   const linkGroups = [
     { title: footer.product, links: [
       { href: "#product", label: nav.product },
@@ -36,12 +44,10 @@ export default function Footer() {
           </div>
           <div className="footer-actions">
             {signedIn ? (
-              <Link href="/dashboard" className="btn btn-primary">{extra.cta.openDash}<ArrowRight size={17} aria-hidden="true" /></Link>
-            ) : mode === "loading" ? (
-              <span className="btn btn-primary" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden="true">{extra.cta.openDash}</span>
+              <Link href="/dashboard">{primary}</Link>
             ) : (
               <>
-                <a href="#demo" className="btn btn-primary">{cta.b1}<ArrowDownRight size={17} aria-hidden="true" /></a>
+                <a href="#demo">{primary}</a>
                 <Link href="/login" className="footer-sample">{footer.login}</Link>
               </>
             )}

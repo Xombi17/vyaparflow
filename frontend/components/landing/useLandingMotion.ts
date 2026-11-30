@@ -1,75 +1,100 @@
 import type { RefObject } from "react";
 import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "@/lib/gsap";
 
-const entrance = {
-  duration: 0.65,
-  ease: "power3.out",
-  y: 16,
-  opacity: 0.55,
-  stagger: 0.075,
-  clearProps: "transform,opacity",
-};
+type RevealOptions = { distance?: number; opacity?: number; duration?: number; split?: boolean };
 
 export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: string) {
   useGSAP(() => {
     const media = gsap.matchMedia();
-    media.add(MOTION_OK, (context) => {
+    media.add({ motion: MOTION_OK, wide: "(min-width: 760px) and (min-height: 620px)" }, ({ conditions }) => {
+      if (!conditions?.motion) return;
       const find = gsap.utils.selector(root);
       const hero = find(".launch-hero")[0] as HTMLElement;
+      const about = find(".launch-about")[0] as HTMLElement;
 
-      if (hero.getBoundingClientRect().bottom > window.innerHeight * 0.35) {
-        gsap.timeline({ defaults: entrance })
-          .from(find(".nav-inner > *"), { y: -9, duration: 0.5 }, 0)
-          .from(find(".hero-circuit .tr, .hero-circuit .nd"), { y: 0, opacity: 0, stagger: 0.025, clearProps: "opacity" }, 0.18);
+      if (conditions.wide) {
+        about.dataset.motion = "";
+        const frame = about.firstElementChild as HTMLElement;
+        const words = frame.querySelectorAll(".launch-word");
+        const mutedWord = "#b4957d";
+
+        gsap.timeline({
+          scrollTrigger: {
+            trigger: about,
+            start: () => `top ${getComputedStyle(about).getPropertyValue("--public-nav-height").trim()}`,
+            end: () => `+=${about.offsetHeight - frame.offsetHeight}`,
+            scrub: true,
+          },
+        })
+          .fromTo(words, { color: mutedWord }, {
+            color: "#fffdf7", duration: 0.28, stagger: { amount: 0.2 }, ease: "none",
+          })
+          .to(words, {
+            color: mutedWord, duration: 0.24, stagger: { amount: 0.22, from: "end" }, ease: "none",
+          }, 0.58);
+
+        // The walkthrough registers before this hook adds About's scroll space.
+        ScrollTrigger.refresh();
       }
 
-      // One full dash and gap makes the start and end of the loop identical.
+      const watchViewport = (trigger: Element, change: (visible: boolean) => void) => {
+        const sync = ({ isActive }: ScrollTrigger) => change(isActive);
+        ScrollTrigger.create({ trigger, start: "top 100%", end: "bottom 0%", onToggle: sync, onRefresh: sync });
+      };
+
       const pulseOffset = (distance: number) => (index: number, path: SVGPathElement) => {
         const phase = index * 300 + distance;
         return path.closest("[data-mirrored]") ? phase - 1000 : 185 - phase;
       };
 
-      gsap.timeline({
-        repeat: -1,
-        scrollTrigger: { trigger: hero, start: "top bottom", end: "bottom top", toggleActions: "play pause resume pause" },
-      }).fromTo(find(".hero-circuit .glow"),
-        { attr: { "stroke-dashoffset": pulseOffset(0) }, opacity: 0.82 },
-        { attr: { "stroke-dashoffset": pulseOffset(1200) }, duration: 3.2, ease: "none" },
-      );
+      const circuit = gsap.timeline({ paused: true })
+        .from(find(".hero-circuit .tr, .hero-circuit .nd"), {
+          duration: 0.65, ease: "power3.out", opacity: 0.55, stagger: 0.025, clearProps: "opacity",
+        })
+        .fromTo(find(".hero-circuit .glow"),
+          { attr: { "stroke-dashoffset": pulseOffset(0) }, opacity: 0.78 },
+          { attr: { "stroke-dashoffset": pulseOffset(1200) }, duration: 3.2, ease: "none", repeat: -1 },
+          0,
+        );
+      watchViewport(hero, (visible) => { circuit.paused(!visible); });
 
-      const entrances = new Map<Element, () => void>();
-      const observer = new IntersectionObserver((entries) => {
-        for (const { target, isIntersecting } of entries) {
-          if (!isIntersecting) continue;
-          entrances.get(target)?.();
-          entrances.delete(target);
-          observer.unobserve(target);
-        }
-      }, { rootMargin: "0px 0px -4% 0px" });
+      const reveal = (trigger: Element, targets: Element[], { distance = 34, opacity = 0.18, duration = 0.18, split = false }: RevealOptions = {}) => {
+        for (const item of targets) item.setAttribute("data-scroll-reveal", "");
+        const x = (index: number) => split && window.innerWidth > 760 ? (index === 0 ? -22 : 22) : 0;
 
-      const observe = (trigger: Element, animate: () => void) => {
-        entrances.set(trigger, () => { context.add(animate); });
-        observer.observe(trigger);
+        gsap.timeline({
+          scrollTrigger: {
+            trigger, start: "top 100%", end: "bottom 0%", scrub: true, invalidateOnRefresh: true,
+          },
+        })
+          .fromTo(targets, { x, y: distance, opacity }, {
+            x: 0, y: 0, opacity: 1, duration, stagger: 0.012, ease: "power3.out", immediateRender: false,
+          })
+          .to(targets, { x: (index: number) => -x(index), y: -distance, opacity, duration: 0.18, ease: "power3.in" }, 0.82);
       };
 
-      const reveal = (targets: Element[], trigger = targets[0]) => {
-        if (!trigger || !targets.length) return;
-        observe(trigger, () => { gsap.from(targets, entrance); });
-      };
-
-      for (const heading of find("main .sec-head")) {
-        reveal(Array.from(heading.children), heading);
+      // The section bounds stay in flow while the walkthrough is sticky.
+      reveal(find("#how")[0], find(".how-heading > *, .how-layout"));
+      for (const heading of find(".launch-feature-heading, main .sec-head:not(.how-heading)")) {
+        reveal(heading, Array.from(heading.children), { distance: 24, opacity: 0.35 });
       }
-
-      const featureHeading = find(".launch-feature-heading")[0];
-      if (featureHeading) {
-        gsap.fromTo(Array.from(featureHeading.children), { opacity: 0, y: 12 }, {
-          opacity: 1,
-          y: 0,
-          stagger: 0.14,
-          ease: "none",
-          scrollTrigger: { trigger: featureHeading, start: "top 90%", end: "top 58%", scrub: true },
+      find(".fc-card").forEach((card, index) => {
+        reveal(card, [card], {
+          distance: gsap.utils.clamp(44, 76, window.innerHeight * 0.09), opacity: 0.08, duration: 0.18 + index * 0.03,
         });
+      });
+      reveal(find(".dm-stage")[0], find(".dm-console, .dm-view"), { distance: 38, split: true });
+      reveal(find(".dm-foot")[0], find(".dm-foot > *"), { distance: 24 });
+      for (const photo of find(".uses-photo")) reveal(photo, [photo]);
+      reveal(find(".use-grid")[0], find(".use-card"));
+      reveal(find(".lg")[0], find(".lg-stage, .lg-controls, .langs-note"));
+      reveal(find(".faq-scroller")[0], find(".faq-scroll-window, .faq-motion-toggle"), { distance: 26 });
+      reveal(find(".footer-cta")[0], find(".footer-pitch > *, .footer-actions"), { distance: 22 });
+      reveal(find(".ft-top")[0], find(".ft-brand, .ft-group, .ft-bot > *"), { distance: 22 });
+
+      const chapters = find("#product, #how, #demo, #uses, #languages, #faq");
+      for (const chapter of chapters) {
+        watchViewport(chapter, (visible) => { chapter.toggleAttribute("data-motion-visible", visible); });
       }
 
       const storyTrigger = (card: Element) => ({ trigger: card, start: "top 84%", end: "top 40%", scrub: true });
@@ -92,7 +117,9 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
         timeline.fromTo(rows, { opacity: 0, y: 7 }, { opacity: 1, y: 0, stagger: 0.16, ease: "none" });
         if (pdf) timeline.fromTo(pdf, { opacity: 0, y: 6 }, { opacity: 1, y: 0, ease: "none" });
         if (graph) timeline.fromTo(graph, { opacity: 0, y: 7 }, { opacity: 1, y: 0, ease: "none" });
-        if (trend) timeline.fromTo(trend, { strokeDashoffset: 1 }, { strokeDashoffset: 0, ease: "none" });
+        if (trend) timeline.fromTo(trend, { attr: { "stroke-dashoffset": 1 } }, {
+          attr: { "stroke-dashoffset": 0 }, ease: "none",
+        });
       }
       const catalogCard = find('.fc-card[data-feature-story="2"]')[0];
       if (catalogCard) {
@@ -101,8 +128,8 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
         const stock = catalogCard.querySelectorAll(".fc-stock");
         const timeline = gsap.timeline({ scrollTrigger: storyTrigger(catalogCard) });
         if (scan) timeline.fromTo(scan, { yPercent: -110, opacity: 0 }, { yPercent: 280, opacity: 1, duration: 0.7, ease: "none" });
-        if (receipt) timeline.fromTo(receipt, { opacity: 0, y: 6 }, { opacity: 1, y: 0, ease: "none" });
-        timeline.fromTo(stock, { opacity: 0, y: 6 }, { opacity: 1, y: 0, stagger: 0.18, ease: "none" });
+        if (receipt) timeline.fromTo(receipt, { opacity: 0, y: 14 }, { opacity: 1, y: 0, ease: "none" });
+        timeline.fromTo(stock, { opacity: 0, y: 10 }, { opacity: 1, y: 0, stagger: 0.18, ease: "none" });
       }
       const offlineCard = find('.fc-card[data-feature-story="3"]')[0];
       if (offlineCard) {
@@ -113,74 +140,11 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
         if (status) timeline.fromTo(status, { opacity: 0, y: 6 }, { opacity: 1, y: 0, ease: "none" });
       }
 
-      const demo = find("#demo")[0];
-      if (demo) {
-        gsap.from(find(".dm-console, .dm-view"), {
-          ...entrance,
-          y: 26,
-          opacity: 0.25,
-          scale: 0.975,
-          immediateRender: false,
-          scrollTrigger: {
-            trigger: find(".dm-stage")[0],
-            start: "top 86%",
-            once: true,
-            onEnter: () => demo.classList.add("motion-entered"),
-          },
-        });
-      }
-      find(".use-card").forEach((card) => {
-        observe(card, () => { gsap.from(card, { ...entrance, y: 30, opacity: 0, duration: 0.85 }); });
-      });
-      reveal(find(".dm-foot > *"));
-      reveal(find(".hw-stage"));
-      reveal(find(".lg > *"));
-      reveal(find(".sx-tabs, .sx-panel"));
-      reveal(find(".footer-pitch > *, .footer-actions"));
-      reveal(find(".ft-brand, .ft-group"));
-      reveal(find(".ft-bot > *"));
-
-      find(".fc-card").forEach((card) => {
-        gsap.fromTo(card, { opacity: 0, y: 22, scale: 0.985 }, {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          ease: "none",
-          scrollTrigger: { trigger: card, start: "top 88%", end: "top 58%", scrub: true },
-        });
-      });
-      find(".pb-slips > li").forEach((card) => {
-        observe(card, () => {
-          card.classList.add("motion-entered");
-          gsap.from(card, entrance);
-        });
-      });
-
       return () => {
-        observer.disconnect();
-        find(".motion-entered").forEach((element) => element.classList.remove("motion-entered"));
+        about.removeAttribute("data-motion");
+        for (const chapter of chapters) chapter.removeAttribute("data-motion-visible");
+        for (const item of find("[data-scroll-reveal]")) item.removeAttribute("data-scroll-reveal");
       };
-    });
-    media.add(`${MOTION_OK} and (min-width: 760px) and (min-height: 620px)`, () => {
-      const find = gsap.utils.selector(root);
-      const about = find(".launch-about")[0] as HTMLElement | undefined;
-      if (!about) return;
-      about.dataset.motion = "";
-      gsap.to(find(".launch-word"), {
-        color: "#fffdf7",
-        stagger: 0.045,
-        ease: "none",
-        scrollTrigger: {
-          trigger: about,
-          start: () => `top ${getComputedStyle(root.current!).getPropertyValue("--public-nav-height").trim()}`,
-          end: () => `+=${window.innerHeight * 0.7}`,
-          scrub: true,
-          invalidateOnRefresh: true,
-        },
-      });
-      // The About scroll space shifts the triggers below it.
-      ScrollTrigger.refresh();
-      return () => about.removeAttribute("data-motion");
     });
     return () => media.revert();
   }, { scope: root, dependencies: [lang], revertOnUpdate: true });

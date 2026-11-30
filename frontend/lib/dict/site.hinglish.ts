@@ -74,7 +74,7 @@ const hinglish: Site = {
     labels: { item: "Item", price: "Daam", stock: "Stock", customer: "Customer", before: "Pehle", added: "Joda", after: "Baad mein", synced: "Synced", saving: "Save ho raha hai…", offline: "Offline" },
     try: "Demo mein try karo",
   },
-  how: { title: "Ek sentence se save hui entry tak" },
+  how: { title: "Ek sentence se\nsave hui entry tak" },
   steps: [
     { t: "Bolo", d: "Mic dabao aur aise bolo jaise helper ko batate ho. Hindi, Marathi, Tamil, English ya mix." },
     { t: "Draft check karo", d: "Item, daam aur rakam text mein dekho. Save se pehle kuch bhi theek kar sakte ho." },
@@ -82,7 +82,7 @@ const hinglish: Site = {
     { t: "Har jagah dekho", d: "Confirm hui entries laptop ke dashboard par saaf sync status ke saath dikhti hain." },
   ],
   uses: {
-    title: "Chhoti dukaanon ke asli kaam ke hisaab se bana",
+    title: "Chhoti dukaanon ke\nasli kaam ke hisaab se bana",
     items: [
       { t: "Kirana aur grocery", d: "Kilo aur litre mein bikne wala saaman, packets, dozen aur regular customers ka udhaar." },
       { t: "Handloom aur kapde", d: "Saree, dupatta aur kapda, piece ya meter mein, do bhashaon ke naamon ke saath." },
@@ -90,7 +90,7 @@ const hinglish: Site = {
       { t: "General retail", d: "Koi bhi counter jise simple catalog, stock levels aur customer accounts chahiye." },
     ],
   },
-  langs: { title: "Waise bolo jaise aap bolte ho", sub: "Site, dashboard aur demo commands aapke saath bhasha badalte hain. Paanchon bhashaon mein bole command samjhe jaate hain.", note: "Interface ki bhasha aur bolne ki bhasha alag ho sakti hain. Phone app aapke shop profile mein chuni bhasha use karta hai." },
+  langs: { title: "Waise bolo\njaise aap bolte ho", sub: "Site, dashboard aur demo commands aapke saath bhasha badalte hain. Paanchon bhashaon mein bole command samjhe jaate hain.", note: "Interface ki bhasha aur bolne ki bhasha alag ho sakti hain. Phone app aapke shop profile mein chuni bhasha use karta hai." },
   status: {
     tag: "Sachchi sthiti",
     title: "Aaj kya chalta hai, aur kya abhi nahi",
@@ -102,7 +102,7 @@ const hinglish: Site = {
     ],
   },
   faq: {
-    title: "Security, control aur kya ummeed rakhein",
+    title: "Security, control aur\nkya ummeed rakhein",
     items: [
       { q: "Kya mere confirm kiye bina kuch save hota hai?", a: "Nahi. Har voice command pehle draft banta hai. Stock, daam aur khaata aapke confirm karne ke baad hi badalte hain." },
       { q: "Meri dukaan ka data kaun dekh sakta hai?", a: "Sirf woh Google account jiski dukaan hai. Yeh database rules se lagu hai, isliye ek dukaan doosri ka data nahi padh sakti." },

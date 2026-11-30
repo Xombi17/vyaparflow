@@ -7,6 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { SITE } from "@/lib/dict/site";
 import { EXTRA } from "@/lib/dict/extra";
 import shopkeeper from "@/public/landing/kirana-shopkeeper.webp";
+import SectionHeading from "./SectionHeading";
 
 const PROBLEM_ICONS = [Boxes, NotebookText, Repeat, Languages];
 const PROBLEM_ACCENTS = ["#6e2c33", "#a8681a", "#2f6b49", "#3c4f8a"];
@@ -50,14 +51,12 @@ const USE_ICONS = [
 
 export function UseCases() {
   const { lang } = useI18n();
-  const { uses } = SITE[lang];
+  const { uses, nav } = SITE[lang];
 
   return (
-    <section className="uses card on-dark" id="uses" aria-labelledby="uses-h">
+    <section className="uses card" id="uses" aria-labelledby="uses-h">
       <div className="wrap uses-layout">
-        <div className="sec-head">
-          <h2 className="h-display h-section" id="uses-h">{uses.title}</h2>
-        </div>
+        <SectionHeading id="uses-h" label={nav.useCases} title={uses.title} />
         <div className="uses-photo">
           <Image src={shopkeeper} alt="" fill sizes="(max-width: 760px) calc(100vw - 32px), (max-width: 1180px) 41vw, 460px" />
         </div>
@@ -140,7 +139,7 @@ export function Faq() {
   return (
     <section className="faq card card-cream" id="faq" aria-labelledby="faq-h">
       <div className="wrap">
-        <div className="sec-head"><h2 className="h-display h-section" id="faq-h">{f.title}</h2></div>
+        <SectionHeading id="faq-h" label={SITE[lang].footer.faq} title={f.title} />
         <div className="faq-scroller" data-paused={paused || undefined}>
           {[f.items.slice(0, 3), f.items.slice(3)].map((row, index) => (
             <div className="faq-scroll-window" key={index} tabIndex={0}>

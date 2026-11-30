@@ -74,7 +74,7 @@ const en = {
     labels: { item: "Item", price: "Price", stock: "Stock", customer: "Customer", before: "Before", added: "Added", after: "After", synced: "Synced", saving: "Saving…", offline: "Offline" },
     try: "Try it in the demo",
   },
-  how: { title: "From a sentence to a saved entry" },
+  how: { title: "From a sentence to a\nsaved entry" },
   steps: [
     { t: "Speak", d: "Tap the mic and say it like you would tell a helper. Use Hindi, Marathi, Tamil, English or a mix." },
     { t: "Check the draft", d: "See the item, price and amount as text. Fix anything before it is saved." },
@@ -82,7 +82,7 @@ const en = {
     { t: "See it everywhere", d: "Confirmed items appear on your laptop dashboard, with a clear sync status." },
   ],
   uses: {
-    title: "Built around how small shops actually work",
+    title: "Built around how\nsmall shops actually work",
     items: [
       { t: "Kirana and grocery", d: "Staples sold by the kilo and litre, packets, dozens and quick udhaar for regulars." },
       { t: "Handloom and apparel", d: "Sarees, dupattas and fabric sold by the piece or the metre, with bilingual names." },
@@ -90,7 +90,7 @@ const en = {
       { t: "General retail", d: "Any counter that needs a simple catalog, stock levels and customer accounts." },
     ],
   },
-  langs: { title: "Speak the way you already do", sub: "The site, the dashboard and the demo commands switch with you. Voice commands are understood in all five.", note: "Interface language and speech language can differ. The phone app uses the language set in your shop profile." },
+  langs: { title: "Speak\nthe way you already do", sub: "The site, the dashboard and the demo commands switch with you. Voice commands are understood in all five.", note: "Interface language and speech language can differ. The phone app uses the language set in your shop profile." },
   status: {
     tag: "Honest status",
     title: "What works today, and what doesn't yet",
@@ -102,7 +102,7 @@ const en = {
     ],
   },
   faq: {
-    title: "Security, control and what to expect",
+    title: "Security, control and\nwhat to expect",
     items: [
       { q: "Does anything save without my confirmation?", a: "No. Every voice command becomes a draft first. Your stock, prices and khaata change only after you confirm." },
       { q: "Who can see my shop's data?", a: "Only the Google account that owns the shop. Access is enforced by the database rules, so one shop can't read another." },
