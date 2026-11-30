@@ -6,13 +6,13 @@ type RevealOptions = { distance?: number; opacity?: number; duration?: number; s
 export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: string) {
   useGSAP(() => {
     const media = gsap.matchMedia();
-    media.add({ motion: MOTION_OK, wide: "(min-width: 760px) and (min-height: 620px)" }, ({ conditions }) => {
+    media.add({ motion: MOTION_OK, wide: "(min-width: 760px) and (min-height: 620px)", mobile: "(min-width: 320px) and (max-width: 759px) and (min-height: 720px)" }, ({ conditions }) => {
       if (!conditions?.motion) return;
       const find = gsap.utils.selector(root);
       const hero = find(".launch-hero")[0] as HTMLElement;
       const about = find(".launch-about")[0] as HTMLElement;
 
-      if (conditions.wide) {
+      if (conditions.wide || conditions.mobile) {
         about.dataset.motion = "";
         const frame = about.firstElementChild as HTMLElement;
         const words = frame.querySelectorAll(".launch-word");

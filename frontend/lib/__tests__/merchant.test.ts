@@ -89,14 +89,18 @@ describe("live merchant state", () => {
 
   it("reuses four live feeds across navigation and replays the latest mutation, not the old snapshot", () => {
     const metadata = { fromCache: false };
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
     render();
     state.listeners[1].success({ docs: [{ id: 'p', data: () => ({ stockQty: 3 }) }], metadata });
     state.effects.forEach(e => e.cleanup?.());
     state.values = []; state.effects = [];
     state.listeners[1].success({ docs: [{ id: 'p', data: () => ({ stockQty: 2 }) }], metadata });
+    clock.mockReturnValue(2000);
     render();
     expect(state.listeners).toHaveLength(4);
     expect(render().items[0].stockQty).toBe(2);
+    expect(render().lastSyncedAt).toBe(1000);
+    clock.mockRestore();
     selectLiveOwner('other');
     expect(state.listeners.every(l => l.unsubscribe.mock.calls.length === 1)).toBe(true);
   });
@@ -151,7 +155,7 @@ describe('live cache policy', () => {
       vi.advanceTimersByTime(4999); expect(stop).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1); expect(stop).toHaveBeenCalledTimes(1);
       const old = emit; liveFeed('B','ledger',attach,b,vi.fn()); old(99);
-      expect(b).not.toHaveBeenCalled(); emit(2); expect(b).toHaveBeenCalledExactlyOnceWith(2);
+      expect(b).not.toHaveBeenCalled(); emit(2); expect(b).toHaveBeenCalledExactlyOnceWith(2, expect.any(Number));
     } finally { selectLiveOwner(null); vi.useRealTimers(); }
   });
 });

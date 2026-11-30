@@ -96,17 +96,17 @@ export function useMerchant() {
 
     const { db } = getFirebase();
     const options = { includeMetadataChanges: true } as const;
-    const synced = (feed: Feed, metadata: { fromCache: boolean; hasPendingWrites?: boolean }, hasData: boolean) => {
+    const synced = (feed: Feed, metadata: { fromCache: boolean; hasPendingWrites?: boolean }, hasData: boolean, receivedAt: number) => {
       const { fromCache, hasPendingWrites = false } = metadata;
       setPending((previous) => previous[feed] === hasPendingWrites ? previous : { ...previous, [feed]: hasPendingWrites });
       setFeeds((previous) => ({
         ...previous,
         [feed]: !fromCache ? "server" : hasData || previous[feed] !== "waiting" ? "cache" : "waiting",
       }));
-      if (!fromCache && !hasPendingWrites) setLastSyncedAt(Date.now());
+      if (!fromCache && !hasPendingWrites) setLastSyncedAt(previous => Math.max(previous ?? 0, receivedAt));
     };
     const failed = (feed: Feed) => () => setFeeds((previous) => ({ ...previous, [feed]: "error" }));
-    const unsubProfile = liveFeed<DocumentSnapshot>(uid, "profile", (next, error) => onSnapshot(doc(db, "users", uid), options, next, error), (snap) => {
+    const unsubProfile = liveFeed<DocumentSnapshot>(uid, "profile", (next, error) => onSnapshot(doc(db, "users", uid), options, next, error), (snap, receivedAt) => {
       const d = snap.data();
       if (d || !snap.metadata.fromCache) {
         setProfile(d ? {
@@ -118,10 +118,10 @@ export function useMerchant() {
           onboardingCompleted: d.onboardingCompleted === true,
         } : null);
       }
-      synced("profile", snap.metadata, snap.exists());
+      synced("profile", snap.metadata, snap.exists(), receivedAt);
     }, failed("profile"));
 
-    const unsubProducts = liveFeed<QuerySnapshot>(uid, "products", (next, error) => onSnapshot(collection(db, "users", uid, "products"), options, next, error), (snap) => {
+    const unsubProducts = liveFeed<QuerySnapshot>(uid, "products", (next, error) => onSnapshot(collection(db, "users", uid, "products"), options, next, error), (snap, receivedAt) => {
       setItems(snap.docs.map((row) => {
         const d = row.data();
         return {
@@ -134,15 +134,15 @@ export function useMerchant() {
           lowStockThreshold: Number.isInteger(d.lowStockThreshold) ? d.lowStockThreshold : undefined,
         };
       }));
-      synced("products", snap.metadata, snap.docs.length > 0);
+      synced("products", snap.metadata, snap.docs.length > 0, receivedAt);
     }, failed("products"));
 
-    const unsubLedger = liveFeed<QuerySnapshot>(uid, "ledger", (next, error) => onSnapshot(collection(db, "users", uid, "ledger"), options, next, error), (snap) => {
+    const unsubLedger = liveFeed<QuerySnapshot>(uid, "ledger", (next, error) => onSnapshot(collection(db, "users", uid, "ledger"), options, next, error), (snap, receivedAt) => {
       setLedger(snap.docs.map((row) => readLedger(row.id, row.data({ serverTimestamps: "estimate" }))).sort(newestFirst));
-      synced("ledger", snap.metadata, snap.docs.length > 0);
+      synced("ledger", snap.metadata, snap.docs.length > 0, receivedAt);
     }, failed("ledger"));
 
-    const unsubOrders = liveFeed<QuerySnapshot>(uid, "orders", (next, error) => onSnapshot(collection(db, "users", uid, "orders"), options, next, error), (snap) => {
+    const unsubOrders = liveFeed<QuerySnapshot>(uid, "orders", (next, error) => onSnapshot(collection(db, "users", uid, "orders"), options, next, error), (snap, receivedAt) => {
       setOrders(snap.docs.map((row): ShopOrder => {
         const d = row.data({ serverTimestamps: "estimate" });
         return {
@@ -153,7 +153,7 @@ export function useMerchant() {
           createdAtMs: millis(d.createdAt),
         };
       }).sort(newestFirst));
-      synced("orders", snap.metadata, snap.docs.length > 0);
+      synced("orders", snap.metadata, snap.docs.length > 0, receivedAt);
     }, failed("orders"));
 
     return () => { unsubProfile(); unsubProducts(); unsubLedger(); unsubOrders(); };

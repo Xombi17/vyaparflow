@@ -40,7 +40,7 @@
 .how-record-row strong { font-size: 16px; }
 .how-amount { margin-left: auto; text-align: right; }
 .how-record-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border-radius: 10px; background: #71343a; color: #fff5e8; font-size: 13px; font-weight: 600; }
-.how-scene[data-step="0"] .how-voice-card { transform: translateY(50px); }
+.how-scene[data-step="0"] .how-voice-card { transform: translateY(0); }
 .how-scene[data-step="0"] :is(.how-flow-arrow, .how-record-card) { opacity: 0; transform: translateY(18px); }
 .how-scene:is([data-step="1"], [data-step="2"]) .how-sound { opacity: .65; transform: scaleY(.54); }
 .how-scene[data-step="3"] .how-voice-card { opacity: 0; transform: translateY(-12px) scale(.97); }
@@ -52,6 +52,30 @@
 .landing .how[data-how-scroll] { padding-block: 0; }
 .how[data-how-scroll]::after { content: ""; display: block; height: 108svh; }
 .how[data-how-scroll] .how-inner { position: sticky; top: var(--public-nav-height); padding-block: clamp(8px, 1.6svh, 16px) clamp(14px, 2.8svh, 28px); }
+@media (max-width: 900px) and (min-height: 780px) {
+  .landing .how[data-how-scroll] .how-layout { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 12px; }
+  .landing .how[data-how-scroll] .how-steps { grid-template-columns: 1fr; gap: 3px; }
+  .landing .how[data-how-scroll] .how-step-button { min-height: 0; grid-template-columns: 30px minmax(0, 1fr); gap: 7px; padding: 6px; }
+  .landing .how[data-how-scroll] .how-step-icon { width: 30px; height: 30px; }
+  .landing .how[data-how-scroll] .how-step-icon svg { width: 16px; }
+  .landing .how[data-how-scroll] .how-step-text { gap: 2px; }
+  .landing .how[data-how-scroll] .how-step-text strong { font-size: 13px; }
+  .landing .how[data-how-scroll] .how-step-text > span { font-size: 11px; line-height: 1.25; }
+  .landing .how[data-how-scroll] .how-scene-top, .landing .how[data-how-scroll] .how-scene-bottom { padding-inline: 10px; }
+  .landing .how[data-how-scroll] .how-scene-body { padding-inline: 10px; }
+  .landing .how[data-how-scroll] .how-voice-card, .landing .how[data-how-scroll] .how-record-card { padding-inline: 10px; }
+  .landing .how[data-how-scroll] .how-record-row { gap: 6px; }
+}
+@media (max-width: 600px) and (min-height: 780px) {
+  .landing .how[data-how-scroll] .how-layout { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 7px; }
+  .landing .how[data-how-scroll] .how-step-text > span { font-size: 10px; }
+  .landing .how[data-how-scroll] .how-scene-body { padding-inline: 7px; }
+  .landing .how[data-how-scroll] .how-scene-label { max-width: 100%; font-size: 10px; }
+}
+@media (max-width: 360px) and (min-height: 780px) {
+  .landing .how[data-how-scroll] .how-layout { grid-template-columns: 1fr; }
+  .landing .how[data-how-scroll] .how-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .landing .how[data-how-scroll] .how-heading { gap: 7px; margin-bottom: clamp(12px, 2.2svh, 24px); }
 .landing .how[data-how-scroll] .how-heading .h-section { font-size: clamp(2rem, 5svh, 3.25rem); }
 .how[data-how-scroll] .how-heading .launch-label { padding-block: 4px; }
