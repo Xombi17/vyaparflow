@@ -235,12 +235,12 @@ enum class AiExecutionMode(
     ON_DEVICE_FIRST(
         displayName = "Edge AI First",
         shortBadge = "EDGE AI",
-        subtitle = "Instant <20ms on-device • Cloud only for complex/vision"
+        subtitle = "On-device command parsing first • Gemini fallback when online"
     ),
     OFFLINE_ONLY(
-        displayName = "100% Offline",
+        displayName = "On-Device AI Only",
         shortBadge = "OFFLINE",
-        subtitle = "Strictly on-phone AI • Zero data sent to external servers"
+        subtitle = "No Gemini fallback • Speech recognition and shop sync are separate"
     ),
     CLOUD_GEMINI(
         displayName = "Gemini 3 Cloud",
@@ -349,7 +349,9 @@ data class JarvisConversationState(
     val pendingDraft: JarvisPendingDraft? = null,
     val confirmationSummary: String? = null,
     val currentPrompt: String? = null,
-    val engineBadge: String = "ON-DEVICE"
+    val engineBadge: String = "ON-DEVICE",
+    val recentUdhaarParty: String? = null,
+    val recentUdhaarAtNanos: Long = 0L
 ) {
     val isActive: Boolean
         get() = phase != JarvisPhase.IDLE

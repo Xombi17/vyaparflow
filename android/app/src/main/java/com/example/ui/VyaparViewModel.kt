@@ -362,8 +362,11 @@ class VyaparViewModel(
             repository.ensureMerchantProfile(currentUserId, defaultOwnerName)
         }
         viewModelScope.launch {
+            var shopName: String? = null
             profileState.collect { state ->
                 if (state is UiState.Success) {
+                    if (shopName != null && shopName != state.data.shopName) clearVoiceSession()
+                    shopName = state.data.shopName
                     _selectedDialect.value = VoiceDialect.fromLocaleTag(state.data.preferredDialect)
                 }
             }
@@ -833,7 +836,7 @@ class VyaparViewModel(
     fun resetDemoData() {
         repository.resetDemoData()
         _executionFeed.value = emptyList()
-        _jarvisState.value = JarvisConversationState()
+        clearVoiceSession()
         _notifications.value = emptyList()
         _latestAddedProductId.value = null
         _starterChecklist.value = StarterChecklistState()
@@ -1119,12 +1122,10 @@ class VyaparViewModel(
 
     fun confirmJarvisPendingAction() {
         if (_processingVoice.value) return
+        val state = _jarvisState.value
+        if (state.phase != JarvisPhase.AWAITING_CONFIRMATION) return
+        val draft = state.pendingDraft ?: return
         _processingVoice.value = true
-        val draft = _jarvisState.value.pendingDraft
-        if (draft == null) {
-            _processingVoice.value = false
-            return
-        }
         executeConfirmedDraft(draft)
     }
 
@@ -1163,6 +1164,13 @@ class VyaparViewModel(
         }
         val trackedDraft = draft.copy(draftId = stableDraftId)
         val cmd = aiEngine.buildEdgeExecutionResult(trackedDraft, _selectedDialect.value)
+        if (cmd.actionType == VoiceActionType.OPEN_UPI_QR) {
+            _jarvisState.value = JarvisConversationState()
+            _processingVoice.value = false
+            _upiQrLaunchRequest.value = Triple(System.nanoTime(), cmd.amountInr, cmd.partyName)
+            triggerSpokenReply(cmd.spokenReply)
+            return
+        }
         viewModelScope.launch {
             _processingVoice.value = true
             val userTurn = JarvisChatTurn(isMerchant = true, text = "Confirmed")
@@ -1230,8 +1238,15 @@ class VyaparViewModel(
         }
     }
 
-    fun cancelJarvisSession() {
+    private var voiceSessionGeneration = 0L
+
+    private fun clearVoiceSession() {
+        voiceSessionGeneration++
         _jarvisState.value = JarvisConversationState()
+    }
+
+    fun cancelJarvisSession() {
+        clearVoiceSession()
         _statusBanner.value = "Cancelled active voice conversation"
     }
 
@@ -1247,7 +1262,12 @@ class VyaparViewModel(
         val currentProducts = (productsState.value as? UiState.Success)?.data.orEmpty()
         val currentOrders = (ordersState.value as? UiState.Success)?.data.orEmpty()
         val currentLedger = (ledgerState.value as? UiState.Success)?.data.orEmpty()
-        val prevJarvis = _jarvisState.value
+        val session = voiceSessionGeneration
+        val prevJarvis = _jarvisState.value.let { state ->
+            // ponytail: one recent party in memory; no transcript persistence or cross-shop lookup.
+            if (System.nanoTime() - state.recentUdhaarAtNanos in 0L..120_000_000_000L) state
+            else state.copy(recentUdhaarParty = null)
+        }
 
         viewModelScope.launch {
             _voiceError.value = null
@@ -1263,6 +1283,10 @@ class VyaparViewModel(
                 ledger = currentLedger
             )
 
+            if (session != voiceSessionGeneration) {
+                _processingVoice.value = false
+                return@launch
+            }
             turnResult.onSuccess { response ->
                 val cmd = response.result
                 val latencyTag = "${cmd.engineBadge} • ${cmd.latencyMs}ms"
@@ -1285,7 +1309,9 @@ class VyaparViewModel(
                             pendingDraft = response.updatedDraft,
                             confirmationSummary = response.confirmationSummary,
                             currentPrompt = cmd.spokenReply,
-                            engineBadge = latencyTag
+                            engineBadge = latencyTag,
+                            recentUdhaarParty = prevJarvis.recentUdhaarParty,
+                            recentUdhaarAtNanos = prevJarvis.recentUdhaarAtNanos
                         )
                         _starterChecklist.value = _starterChecklist.value.copy(triedVoiceCommand = true)
                         _processingVoice.value = false
@@ -1306,10 +1332,15 @@ class VyaparViewModel(
                     else -> {
                         // Ready to execute immediately (either confirmed draft or direct single-turn query/navigation/action)
                         val badge = performResolvedVoiceAction(cmd, response.updatedDraft, clean)
+                        if (session != voiceSessionGeneration) {
+                            _processingVoice.value = false
+                            return@launch
+                        }
+                        val khataAnswer = cmd.actionType == VoiceActionType.BUSINESS_QUERY && cmd.engineBadge == "KHATA"
                         _jarvisState.value = JarvisConversationState(
-                            phase = JarvisPhase.IDLE,
-                            turns = emptyList(),
-                            engineBadge = latencyTag
+                            engineBadge = latencyTag,
+                            recentUdhaarParty = if (khataAnswer) cmd.partyName.ifBlank { null } else null,
+                            recentUdhaarAtNanos = if (khataAnswer) System.nanoTime() else 0L
                         )
                         appendFeed(clean, cmd, badge)
                         _starterChecklist.value = _starterChecklist.value.copy(triedVoiceCommand = true)

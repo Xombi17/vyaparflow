@@ -178,8 +178,8 @@ Provision Cactus Needle and Shruti on supported devices, use Android TTS for off
 
 **Plans**: 3 plans
 
-- [ ] 06-01: Select the candidate and audit release evidence
-- [ ] 06-02: Verify the device walkthrough and recording
+- [x] 06-01: Select the candidate and audit release evidence ([evidence](phases/06-freeze-and-submit/06-RELEASE-EVIDENCE.md); not a freeze approval)
+- [ ] 06-02: Verify the device walkthrough and recording ([blocked at human checkpoint](phases/06-freeze-and-submit/06-DEVICE-EVIDENCE.md))
 - [ ] 06-03: Assemble the submission and record confirmation
 
 Fresh-clone smoke, CI run, APK install, live URLs and public repository scan. Label demo-only paths. Freeze the tested commit, produce the recording and complete portal submission with time to spare.

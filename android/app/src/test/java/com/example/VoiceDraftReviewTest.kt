@@ -148,45 +148,60 @@ class VoiceDraftReviewTest {
     }
 
     @Test
-    fun spokenQrExtractsPartyAndPendingUdhaar() {
-        val ledger = listOf(
-            com.example.data.LedgerEntry(
-                id = "sharma_udhaar_1",
-                partyName = "Sharma Ji",
-                entryType = "UDHAAR_GIVEN",
-                amountInr = 350.0,
-                settled = false
-            )
-        )
-        // Case 1: Sharma ji ke naam ka QR code banayein (resolves pending udhaar of 350)
-        val cmd1 = requireNotNull(
-            agent.processTurn(
-                "Sharma ji ke naam ka QR code banayein",
-                VoiceDialect.HINDI,
-                JarvisConversationState(),
-                emptyList(),
-                emptyList(),
-                ledger
-            ).result
-        )
-        assertEquals(VoiceActionType.OPEN_UPI_QR, cmd1.actionType)
-        assertEquals("Sharma Ji", cmd1.partyName)
-        assertEquals(350.0, cmd1.amountInr, 0.0)
+    fun udhaarQrFollowsTheConversationWithoutGuessingTheCustomer() {
+        val first = com.example.data.LedgerEntry(id = "a", partyName = "Sharma Ji", entryType = "UDHAAR_GIVEN", amountInr = 150.25, settled = false)
+        val ledger = listOf(first, first.copy(id = "b", amountInr = 200.0),
+            first.copy(id = "c", amountInr = 30.0, settled = true), first.copy(id = "d", partyName = "Verma Ji"))
+        fun turn(text: String, state: JarvisConversationState = JarvisConversationState()) =
+            agent.processTurn(text, VoiceDialect.HINDI, state, emptyList(), emptyList(), ledger)
 
-        // Case 2: Sharma ji ke naam ka 500 rupaye ka QR code banayein (explicit amount overrides)
-        val cmd2 = requireNotNull(
-            agent.processTurn(
-                "Sharma ji ke naam ka 500 rupaye ka QR code banayein",
-                VoiceDialect.HINDI,
-                JarvisConversationState(),
-                emptyList(),
-                emptyList(),
-                ledger
-            ).result
-        )
-        assertEquals(VoiceActionType.OPEN_UPI_QR, cmd2.actionType)
-        assertEquals("Sharma Ji", cmd2.partyName)
-        assertEquals(500.0, cmd2.amountInr, 0.0)
+        for (question in listOf("kitna udhar baki hai", "कितना उधर बाकी है", "कितनी उधारी बाकी है?")) {
+            val total = turn(question).result
+            assertEquals(question, "Pending Udhaar Summary", total?.summaryTitle)
+            assertEquals("", total?.partyName)
+            assertTrue(total?.summaryDetail.orEmpty().contains("500.50"))
+        }
+        for (question in listOf("Sharma ji ka udhaar kitna baaki hai?", "sharmaji ka kitna udhar baki hai", "शर्माजी का कितना उधार बाकी है", "sharmjji ka kitna udhar baki hai")) {
+            val specific = turn(question).result
+            assertEquals(question, "Sharma Ji", specific?.partyName)
+            assertTrue(specific?.spokenReply.orEmpty().contains("350.25"))
+            assertFalse(specific?.spokenReply.orEmpty().contains("Verma"))
+        }
+        val unknown = turn("Mishraji ka kitna udhar baki hai").result
+        assertEquals("", unknown?.partyName)
+        assertFalse(unknown?.spokenReply.orEmpty().contains("500"))
+        val remembered = JarvisConversationState(recentUdhaarParty = turn("sharmaji ka kitna udhar baki hai").result?.partyName)
+
+        for ((text, state, expected) in listOf(
+            Triple("Sharmjji ke liye QR bana do", JarvisConversationState(), 350.25),
+            Triple("Unke liye QR bana do", remembered, 350.25),
+            Triple("unkeliye qr banao", remembered, 350.25),
+            Triple("उनकेलिए क्यूआर बनाओ", remembered, 350.25),
+            Triple("Sharma ji ke naam ka 125.75 rupaye ka QR code banayein", JarvisConversationState(), 125.75)
+        )) {
+            val review = turn(text, state)
+            assertEquals(text, JarvisPhase.AWAITING_CONFIRMATION, review.updatedPhase)
+            assertFalse(review.executeDraftNow)
+            val draft = requireNotNull(review.updatedDraft)
+            assertEquals("Sharma Ji", draft.partyName)
+            assertEquals(expected, requireNotNull(draft.amountInr), 0.0)
+            val pending = state.copy(phase = review.updatedPhase, pendingDraft = draft)
+            val confirmed = turn("yes", pending)
+            assertTrue(confirmed.executeDraftNow)
+            assertEquals(VoiceActionType.OPEN_UPI_QR, confirmed.result?.actionType)
+            assertEquals(expected, requireNotNull(confirmed.result).amountInr, 0.0)
+            assertEquals(VoiceActionType.CANCELLED, turn("cancel", pending).result?.actionType)
+        }
+
+        val ask = turn("Unke liye QR bana do")
+        assertEquals("partyName", ask.updatedDraft?.missingSlot)
+        val named = turn("Sharma Ji", JarvisConversationState(phase = ask.updatedPhase, pendingDraft = ask.updatedDraft))
+        assertEquals(JarvisPhase.AWAITING_CONFIRMATION, named.updatedPhase)
+        assertEquals("partyName", turn("make QR for Unknown Person", remembered).updatedDraft?.missingSlot)
+        val ambiguous = agent.processTurn("QR for Sharna Ji", VoiceDialect.HINDI, remembered, emptyList(), emptyList(),
+            ledger + first.copy(id = "e", partyName = "Sharda Ji"))
+        assertEquals("partyName", ambiguous.updatedDraft?.missingSlot)
+        assertEquals(VoiceActionType.OPEN_UPI_QR, turn("open counter QR").result?.actionType)
     }
 
     @Test
@@ -207,6 +222,32 @@ class VoiceDraftReviewTest {
             assertTrue(agent.processTurn(phrase, VoiceDialect.HINDI, pending, emptyList(), emptyList(), emptyList()).executeDraftNow)
         }
         assertFalse(agent.processTurn("yes but wait", VoiceDialect.HINDI, pending, emptyList(), emptyList(), emptyList()).executeDraftNow)
+    }
+
+    @Test
+    fun explicitUdhaarDoesNotFillCatalogPriceAndUnclearNameCanBeTyped() {
+        val catalog = JarvisPendingDraft(VoiceActionType.ADD_PRODUCT, productName = "Cotton kurta", missingSlot = "priceInr")
+        val active = JarvisConversationState(phase = JarvisPhase.AWAITING_INFO, pendingDraft = catalog)
+        fun turn(text: String, state: JarvisConversationState) =
+            agent.processTurn(text, VoiceDialect.HINDI, state, emptyList(), emptyList(), emptyList())
+
+        val clean = turn("1000rs ka tanmay ke naam ka udhaar dalo", active)
+        assertEquals(JarvisPhase.AWAITING_CONFIRMATION, clean.updatedPhase)
+        assertEquals(VoiceActionType.ADD_UDHAAR, clean.updatedDraft?.targetAction)
+        assertEquals("Tanmay", clean.updatedDraft?.partyName)
+        assertEquals(1000.0, requireNotNull(clean.updatedDraft?.amountInr), 0.0)
+        assertFalse(clean.executeDraftNow)
+
+        val unclear = turn("1000rs ka din mei ke naam ka udhaar dalo", active)
+        assertEquals(JarvisPhase.AWAITING_INFO, unclear.updatedPhase)
+        assertEquals("partyName", unclear.updatedDraft?.missingSlot)
+        val waiting = JarvisConversationState(phase = unclear.updatedPhase, pendingDraft = unclear.updatedDraft)
+        assertEquals("partyName", turn("din mei", waiting).updatedDraft?.missingSlot)
+        val corrected = turn("Tanmay", waiting)
+        assertEquals(JarvisPhase.AWAITING_CONFIRMATION, corrected.updatedPhase)
+        assertEquals("Tanmay", corrected.updatedDraft?.partyName)
+        assertEquals(1000.0, requireNotNull(corrected.updatedDraft?.amountInr), 0.0)
+        assertFalse(corrected.executeDraftNow)
     }
 
     @Test
@@ -510,19 +551,20 @@ class VoiceDraftReviewTest {
         assertEquals(500.0, cmdAmount.amountInr, 0.0)
 
         // Devanagari party: शर्मा जी के नाम का क्यूआर कोड बनाएं
-        val cmdParty = requireNotNull(
-            agent.processTurn(
-                "शर्मा जी के नाम का क्यूआर कोड बनाएं",
-                VoiceDialect.HINDI,
-                JarvisConversationState(),
-                emptyList(),
-                emptyList(),
-                ledger
-            ).result
+        val review = agent.processTurn(
+            "शर्मा जी के नाम का क्यूआर कोड बनाएं",
+            VoiceDialect.HINDI,
+            JarvisConversationState(),
+            emptyList(),
+            emptyList(),
+            ledger
         )
-        assertEquals(VoiceActionType.OPEN_UPI_QR, cmdParty.actionType)
-        assertTrue(cmdParty.partyName.contains("Sharma") || cmdParty.partyName.contains("शर्मा"))
-        assertEquals(350.0, cmdParty.amountInr, 0.0)
+        assertEquals(JarvisPhase.AWAITING_CONFIRMATION, review.updatedPhase)
+        assertFalse(review.executeDraftNow)
+        val draft = requireNotNull(review.updatedDraft)
+        assertEquals(VoiceActionType.OPEN_UPI_QR, draft.targetAction)
+        assertEquals("Sharma Ji", draft.partyName)
+        assertEquals(350.0, requireNotNull(draft.amountInr), 0.0)
     }
 
     @Test
@@ -572,10 +614,11 @@ class VoiceDraftReviewTest {
             orders = emptyList(),
             ledger = ledger
         )
-        val cmd = requireNotNull(outcome.result)
-        assertEquals(VoiceActionType.OPEN_UPI_QR, cmd.actionType)
-        assertEquals(850.0, cmd.amountInr, 0.0)
-        assertTrue(cmd.partyName.contains("Sharma", ignoreCase = true))
+        assertEquals(JarvisPhase.AWAITING_CONFIRMATION, outcome.updatedPhase)
+        val draft = requireNotNull(outcome.updatedDraft)
+        assertEquals(VoiceActionType.OPEN_UPI_QR, draft.targetAction)
+        assertEquals(850.0, requireNotNull(draft.amountInr), 0.0)
+        assertEquals("Sharma Ji", draft.partyName)
 
         // Also test: "Sharma ji ke udhaar ka QR code banao"
         val udhaarQrOutcome = agent.processTurn(
@@ -586,9 +629,10 @@ class VoiceDraftReviewTest {
             orders = emptyList(),
             ledger = ledger
         )
-        val udhaarCmd = requireNotNull(udhaarQrOutcome.result)
-        assertEquals(VoiceActionType.OPEN_UPI_QR, udhaarCmd.actionType)
-        assertEquals(850.0, udhaarCmd.amountInr, 0.0)
-        assertTrue(udhaarCmd.partyName.contains("Sharma", ignoreCase = true))
+        assertEquals(JarvisPhase.AWAITING_CONFIRMATION, udhaarQrOutcome.updatedPhase)
+        val udhaarDraft = requireNotNull(udhaarQrOutcome.updatedDraft)
+        assertEquals(VoiceActionType.OPEN_UPI_QR, udhaarDraft.targetAction)
+        assertEquals(850.0, requireNotNull(udhaarDraft.amountInr), 0.0)
+        assertEquals("Sharma Ji", udhaarDraft.partyName)
     }
 }

@@ -105,7 +105,7 @@ fun UpiQrPosSheet(
     val view = LocalView.current
     val glass = LocalVyaparGlass.current
 
-    var amountText by remember { mutableStateOf(if (initialAmount > 0) initialAmount.toInt().toString() else "") }
+    var amountText by remember { mutableStateOf(if (initialAmount > 0) String.format(Locale.US, "%.2f", initialAmount).trimEnd('0').trimEnd('.') else "") }
     var customerName by remember { mutableStateOf(initialCustomerName) }
     var gstRate by remember { mutableIntStateOf(5) }
     var currentUpiId by remember(profile.upiId) { mutableStateOf(profile.upiId) }

@@ -288,6 +288,10 @@ private fun VyaparSessionApp(
         }
     )
 
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.cancelJarvisSession() }
+    }
+
     val speechController = remember(context.applicationContext) {
         VoiceSpeechController(context.applicationContext)
     }

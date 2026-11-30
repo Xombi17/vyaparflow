@@ -9,17 +9,14 @@
 ## Ownership
 
 - Shreyesh, also called Shresh, owns the Next.js frontend in `frontend/`. An agent working on his behalf should use the frontend assignment in the handoff.
-- Android application development is handled via **Google AI Studio**. Google AI Studio builds, modifies, and exports the Android application code. Varad reviews and imports AI Studio Android ZIP/code exports into the monorepo (`android/`), manages local build toolchain verification (`./gradlew assembleDebug testDebugUnitTest`), provisions shared Firebase configuration and credentials, and validates the APK on physical devices.
+- Android is developed and built directly in the monorepo (`android/`); Google AI Studio is no longer part of the workflow. Varad owns local build verification, shared Firebase configuration, and physical-device QA.
 - Tanmay's assignment is pending. The handoff proposes device and release QA.
-- Use one shared Firebase project and named Firestore database. The AI Studio prototype uses fictional fixtures. Configure shared Firebase only during monorepo integration.
-- Review ZIP exports outside the checkout and import only relevant files. Never put provider credentials, signing material, private cloud configuration, or real merchant data in the repository or AI Studio prompts.
+- Use one shared Firebase project and named Firestore database. Use fictional fixtures for demos and tests. Never put provider credentials, signing material, private cloud configuration, or real merchant data in the repository.
 - Update the current assignment or status in the handoff in the same pull request when a deliverable, contract, or blocker changes. Record the test evidence and next owner.
 
-## Android source synchronization
+## Android verification
 
-- Android features and app code changes are developed and generated in Google AI Studio.
-- After exporting from AI Studio, review the export diff, import changes into the Android source (`android/`), and verify toolchain compilation and unit tests locally.
-- Keep proprietary secrets, private credentials, real merchant data, and release signing keys out of AI Studio prompts and exported artifacts. If a local fix is needed in the monorepo, keep track so it can be preserved across AI Studio exports.
+- From `android/`, run `./gradlew :app:assembleDebug :app:testDebugUnitTest` on JDK 17. Verify changed device behavior on a physical test phone before calling it verified.
 
 ## Parallel work and handoffs
 

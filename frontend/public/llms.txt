@@ -1,0 +1,20 @@
+# VyaparFlow
+
+> Voice-first inventory and customer credit for neighborhood shops.
+
+VyaparFlow helps kirana owners and small retailers record stock changes and customer credit. On Android, merchants can speak a command, review the draft, and confirm it. A connected laptop dashboard shows the same shop.
+
+## Public resources
+
+- [Website](https://vyaparflow-frontend.vercel.app/): Product overview and workflow.
+- [Interactive demo](https://vyaparflow-frontend.vercel.app/#demo): Browser-only simulation using fictional shop data; no account required.
+- [Source repository](https://github.com/Xombi17/vyaparflow): Project documentation, source code, and setup instructions.
+
+## Capabilities
+
+- Android voice capture with draft review and confirmation; typed entry is also available.
+- Inventory, low-stock indicators, and customer credit management.
+- Connected Android and web shop data through Firebase authentication and Firestore.
+- Website available in English, Hindi, Marathi, Tamil, and Hinglish.
+
+The interactive demo is a simulation, not a live AI service or a real merchant account. Production readiness for real merchants remains in progress.

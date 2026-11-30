@@ -189,6 +189,43 @@ class VyaparViewModelGatingTest {
     }
 
     @Test
+    fun offlineUdhaarFollowupRemembersPartyWithoutWritingLedger() = runTest {
+        val repository = GuestDemoRepository()
+        val user = GuestDemoRepository.GUEST_UID
+        val viewModel = VyaparViewModel(repository, VyaparAiEngine(), user, "Test Merchant", isGuestDemo = true)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.ledgerState.collect {} }
+        testDispatcher.scheduler.advanceUntilIdle()
+        val original = repository.observeLedger(user).first()
+        val due = original.filter { it.partyName == "Suresh Textiles" && it.entryType == "UDHAAR_GIVEN" && !it.settled }
+            .sumOf { it.amountInr }
+        assertTrue(due > 0)
+        viewModel.setDeviceOnline(false)
+        suspend fun say(text: String) {
+            viewModel.executeVoiceCommand(text)
+            viewModel.processingVoice.first { !it }
+        }
+        say("kitna udhar baki hai")
+        say("Suresh Textiles ka kitna udhar baki hai")
+        assertEquals("Suresh Textiles", viewModel.jarvisState.value.recentUdhaarParty)
+        say("unkeliye qr banao")
+        assertEquals(JarvisPhase.AWAITING_CONFIRMATION, viewModel.jarvisState.value.phase)
+        assertEquals(null, viewModel.upiQrLaunchRequest.value)
+        viewModel.confirmJarvisPendingAction()
+        val request = requireNotNull(viewModel.upiQrLaunchRequest.value)
+        assertEquals(due, request.second, 0.0)
+        assertEquals("Suresh Textiles", request.third)
+        assertEquals(original, repository.observeLedger(user).first())
+        assertEquals(null, viewModel.voiceSaveState.value)
+
+        say("Suresh Textiles ka udhaar kitna baaki hai?")
+        viewModel.cancelJarvisSession()
+        say("Unke liye QR bana do")
+        assertEquals("partyName", viewModel.jarvisState.value.pendingDraft?.missingSlot)
+        viewModel.confirmJarvisPendingAction()
+        assertEquals(request, viewModel.upiQrLaunchRequest.value)
+    }
+
+    @Test
     fun rapidDoubleTapConfirmIgnoresSecondCallWhileProcessing() = runTest {
         val repo = GuestDemoRepository()
         val viewModel = VyaparViewModel(

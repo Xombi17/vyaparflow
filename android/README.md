@@ -122,14 +122,7 @@ Cactus transcription, local command parsing and Soundbox readback do not require
    - Wait for **Gradle Sync** to finish.
    - *(Optional)* If you want `./gradlew` on CLI and didn't run the script, open Android Studio's Terminal and run `gradle wrapper --gradle-version 9.3.1`.
 
-5. **Configure Firebase App Check Debug Token (For Cloud Gemini & Protected Firestore):**
-   In `DEBUG` builds, `AppCheckSetup.kt` installs `DebugAppCheckProviderFactory` and accepts a pre-registered debug token via Launch Intent Extra `FIREBASE_APPCHECK_DEBUG_TOKEN`:
-   - **First run on a new emulator/device:** Run the app once, open **Logcat**, filter by `DebugAppCheckProvider`, and copy the generated UUID secret.
-   - Register that UUID in **Firebase Console → App Check → Apps → VyaparFlow → Manage debug tokens**.
-   - *(Optional, for repeatable launches)* In Android Studio: **Run → Edit Configurations → app → Launch Flags**:
-     ```text
-     --es FIREBASE_APPCHECK_DEBUG_TOKEN "YOUR-REGISTERED-UUID-HERE"
-     ```
+5. **Configure App Check for local debugging:** Run the debug app, then register its Firebase SDK-generated debug token privately in **Firebase Console → App Check → Apps → VyaparFlow → Manage debug tokens**. Do not share the token or distribute the debug APK.
 
 6. **Run on Device or Emulator:**
    - Select an Android 7.0+ (API 24+) emulator **with Google Play Services** (required for Google Sign-In via Credential Manager) or a physical Android device with USB Debugging enabled.
@@ -158,6 +151,18 @@ If you are deploying VyaparFlow under your own Firebase/GCP account instead of t
 8. Download the new `google-services.json` and replace `app/google-services.json`.
 
 ---
+
+## Public APK release
+
+Use the dedicated release keystore (`upload` alias). Set `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD` through your private environment. With the matching Firebase client config and ARM64 offline runtime provisioned, build with JDK 17:
+
+```bash
+VERSION_NAME=1.0.78 VERSION_CODE=1085 ./gradlew :app:assembleRelease :app:testDebugUnitTest --no-daemon
+```
+
+Use a version code above all prior builds. Register the release certificate SHA-1 and SHA-256 in Firebase; refresh client config when needed. Confirm the old shared App Check debug token is absent or revoked, and verify the release provider, Google sign-in, fictional shop sync and voice confirmation on a clean physical test device. An existing debug-signed install cannot be upgraded in place by an APK signed with a different key. Do not uninstall a user's app to force the upgrade.
+
+Only publish the verified, non-debuggable `app-release.apk` from the tagged source, with its SHA-256 and signing fingerprint. Never publish the keystore, credentials or a debug APK.
 
 ## Testing & Verification Commands
 

@@ -2251,7 +2251,7 @@ private fun JarvisActiveConversationCard(
                     if (draft.priceInr != null && draft.priceInr > 0) add("₹${draft.priceInr.toInt()}")
                     if (draft.stockQty != null) add("Stock: ${draft.stockQty}")
                     if (draft.partyName.isNotBlank()) add("Party: ${draft.partyName}")
-                    if (draft.amountInr != null && draft.amountInr > 0) add("Amt: ₹${draft.amountInr.toInt()}")
+                    if (draft.amountInr != null && draft.amountInr.isFinite() && draft.amountInr > 0) add("Amt: ${GstInvoicePdfGenerator.formatInr(draft.amountInr)}")
                     if (draft.hsnCode.isNotBlank()) add("HSN ${draft.hsnCode}")
                 }
                 if (chips.isNotEmpty()) {
