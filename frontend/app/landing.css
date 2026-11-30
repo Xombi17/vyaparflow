@@ -853,7 +853,7 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .launch-stats dt {
 .launch-about[data-motion] .launch-stats { width: 100%; }
 .launch-about[data-motion] > .wrap { position: sticky; top: var(--public-nav-height); }
 .launch-about[data-motion]::after { content: ""; display: block; height: 60svh; }
-@media (max-width: 759px) and (min-height: 720px) {
+@media (max-width: 759px) and (min-height: 700px) {
   .launch-about[data-motion] > .wrap { padding-block: 18px 20px; }
   .launch-about[data-motion] .launch-statement { margin-top: 12px; font-size: clamp(1.55rem, 7vw, 2.1rem); }
   .launch-about[data-motion] .launch-stats { margin-top: 18px; }
@@ -942,19 +942,15 @@ html:is([data-lang="hi"], [data-lang="mr"], [data-lang="ta"]) .launch-stats dt {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: var(--burgundy, #6e2c33);
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: transform 0.25s ease;
 }
-.vj-nav-brand {
-  font-family: var(--font-display, var(--font));
-  font-weight: 750;
-  letter-spacing: -0.02em;
-  font-size: 16px;
-  color: var(--ink, #201614);
-}
+.vj-nav-logo .logo-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vj-nav-brand { display: block; width: 116px; height: 29px; flex: 0 1 auto; }
+.vj-nav-brand img { width: 100%; height: 100%; display: block; object-fit: contain; }
 
 /* Center Desktop Menu */
 .vj-nav-menu {

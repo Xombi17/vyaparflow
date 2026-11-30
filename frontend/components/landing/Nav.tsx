@@ -158,8 +158,7 @@ export default function Navbar() {
               onClick={() => setMobileMenuOpen(false)}
               aria-label="VyaparFlow"
             >
-              <Mark />
-              <span className="vj-nav-brand">VyaparFlow</span>
+              <span className="vj-nav-brand"><img src="/logo.svg" alt="" /></span>
             </a>
 
             {/* Desktop Navigation with spring animated pill */}

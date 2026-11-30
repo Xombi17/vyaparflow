@@ -409,7 +409,7 @@ function Workspace() {
       <a href="#workspace-content" className="skip">{w.skip}</a>
       <aside className="d-side w-sidebar" data-lenis-prevent>
         <div className="w-brand">
-          <Link href="/" className="logo" aria-label="Vyapar Flow"><Mark />Vyapar Flow</Link>
+          <Link href="/" className="logo" aria-label="Vyapar Flow"><img className="brand-wordmark" src="/logo.svg" alt="" /></Link>
         </div>
         <div className="w-shop">
           <span className="w-glyph"><Store size={19} /></span>

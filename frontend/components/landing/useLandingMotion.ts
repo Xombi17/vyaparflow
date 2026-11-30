@@ -6,7 +6,7 @@ type RevealOptions = { distance?: number; opacity?: number; duration?: number; s
 export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: string) {
   useGSAP(() => {
     const media = gsap.matchMedia();
-    media.add({ motion: MOTION_OK, wide: "(min-width: 760px) and (min-height: 620px)", mobile: "(min-width: 320px) and (max-width: 759px) and (min-height: 720px)" }, ({ conditions }) => {
+    media.add({ motion: MOTION_OK, wide: "(min-width: 760px) and (min-height: 620px)", mobile: "(min-width: 320px) and (max-width: 759px) and (min-height: 700px)" }, ({ conditions }) => {
       if (!conditions?.motion) return;
       const find = gsap.utils.selector(root);
       const hero = find(".launch-hero")[0] as HTMLElement;
@@ -28,10 +28,7 @@ export function useLandingMotion(root: RefObject<HTMLDivElement | null>, lang: s
         })
           .fromTo(words, { color: mutedWord }, {
             color: "#fffdf7", duration: 0.28, stagger: { amount: 0.2 }, ease: "none",
-          })
-          .to(words, {
-            color: mutedWord, duration: 0.24, stagger: { amount: 0.22, from: "end" }, ease: "none",
-          }, 0.58);
+          });
 
         // The walkthrough registers before this hook adds About's scroll space.
         ScrollTrigger.refresh();

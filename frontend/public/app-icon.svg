@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 380" role="img" aria-label="VyaparFlow app icon"><title>VyaparFlow app icon</title><rect width="380" height="380" rx="92" fill="#800D2B"/>
+<!-- Five-panel shop awning -->
+<path d="M101 68H274Q284 68 291 79L330 139Q342 159 326 174Q305 189 282 164Q257 190 233 164Q210 189 187 164Q164 189 140 164Q115 190 92 164Q71 189 50 172Q37 156 49 138L91 77Q95 68 101 68Z" fill="#FFF5E7"/>
+<path d="M135 68H165L160 141Q158 161 139 161Q119 161 108 145Z" fill="#AD2C45"/>
+<path d="M210 68H245L270 142Q273 159 252 161Q233 161 222 145Z" fill="#AD2C45"/>
+<!-- Voice input -->
+<rect x="162" y="183" width="56" height="98" rx="28" fill="#FFF5E7"/>
+<g fill="none" stroke="#FFF5E7" stroke-linecap="round" stroke-linejoin="round" stroke-width="12">
+<path d="M146 246V258a44 44 0 0 0 88 0v-12M190 302v25M168 327h44"/>
+<path d="M77 241v20M101 226v50M125 210v82M255 210v82M279 226v50M303 241v20"/>
+</g></svg>

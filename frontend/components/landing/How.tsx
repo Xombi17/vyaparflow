@@ -25,8 +25,7 @@ export default function How() {
     const root = section.current!;
     const inner = root.querySelector<HTMLElement>(".how-inner")!;
     const media = gsap.matchMedia();
-    media.add({ motion: MOTION_OK, desktop: "(min-width: 901px) and (min-height: 700px)", mobile: "(min-width: 320px) and (max-width: 900px) and (min-height: 780px)" }, ({ conditions }) => {
-      if (!conditions?.motion || (!conditions.desktop && !conditions.mobile)) return;
+    media.add(`${MOTION_OK} and (min-width: 320px) and (min-height: 700px)`, () => {
       root.dataset.howScroll = "";
       let previous = -1;
       const update = ({ progress }: ScrollTrigger) => {
