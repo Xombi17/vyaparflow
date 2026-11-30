@@ -8,13 +8,13 @@ VyaparFlow helps kirana owners and small retailers record stock changes and cust
 
 | Resource | Link | What to expect |
 | --- | --- | --- |
-| **Live web demo** | [Open the interactive demo](https://vyaparflow-frontend.vercel.app/#demo) | Try the fictional sample shop without an account. |
+| **Live web demo** | [Open the interactive demo](https://vyaparflow-frontend.vercel.app/) | Try the fictional sample shop without an account. |
 | **Web app** | [Open VyaparFlow](https://vyaparflow-frontend.vercel.app/) | Landing page and signed-in dashboard for connected shops. |
 | **Android app** | [Download APK](https://github.com/Xombi17/vyaparflow/releases/download/v-latest/app-debug.apk) · [Release page](https://github.com/Xombi17/vyaparflow/releases/tag/v-latest) | Rolling **debug** build for Android; see [installation](#install-the-android-app). |
 | **Source and releases** | [GitHub repository](https://github.com/Xombi17/vyaparflow) · [All releases](https://github.com/Xombi17/vyaparflow/releases) | Source code and available Android builds. |
 | **Video demonstration** | [Watch on YouTube](https://youtu.be/3tfOctj_QQE) | Watch the VyaparFlow demonstration. |
 
-![VyaparFlow sample shop showing a customer credit draft beside the inventory and low-stock indicators](docs/images/shop-demo.webp)
+![VyaparFlow website showing its voice-first business assistant and Android app](docs/images/website-hero.webp)
 
 ## Judges: run the demo with Docker
 
@@ -81,7 +81,7 @@ docker compose down
   Open [http://localhost:3001](http://localhost:3001). In PowerShell, use `$env:VYAPARFLOW_PORT=3001` before running `docker compose up --build`.
 - **Need logs:** Run `docker compose logs web` from the project folder.
 - **Safari shows an unstyled page or unresponsive buttons:** Try Firefox or Chrome. Safari may upgrade local asset requests to HTTPS, while the container serves HTTP only.
-- **Cannot use Docker:** Try the [hosted demo](https://vyaparflow-frontend.vercel.app/#demo) instead.
+- **Cannot use Docker:** Try the [hosted demo](https://vyaparflow-frontend.vercel.app/) instead.
 
 ## Install the Android app
 
