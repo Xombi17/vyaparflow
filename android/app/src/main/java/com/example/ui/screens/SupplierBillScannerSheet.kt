@@ -1,6 +1,27 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.util.VoiceSpeechController
+import com.example.voice.BoundedPcmRecorder
+import com.example.voice.SupplierRestockVoiceClient
+import com.example.data.VoiceDialect
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CancellationException
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -85,6 +106,9 @@ import com.example.util.GstInvoicePdfGenerator
 @Composable
 fun SupplierBillScannerSheet(
     state: SupplierBillScanState,
+    speechController: VoiceSpeechController,
+    currentUserId: String,
+    cloudAllowed: Boolean,
     products: List<Product>,
     onConfirmRestock: (String, String, Bitmap?, Product, Long) -> Unit,
     onRestockPhoto: (String, Bitmap?) -> Unit,
@@ -97,7 +121,7 @@ fun SupplierBillScannerSheet(
 ) {
     var legacy by remember { mutableStateOf(false) }
     if (!legacy) {
-        SupplierRestockSheet(state, products, onRestockPhoto, onUpdateNotes, onConfirmRestock, onDismiss) { legacy = true }
+        SupplierRestockSheet(state, products, speechController, currentUserId, cloudAllowed, onRestockPhoto, onUpdateNotes, onConfirmRestock, onDismiss) { legacy = true }
         return
     }
     BackHandler { onDismiss() }
@@ -389,15 +413,107 @@ fun SupplierBillScannerSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Product>, onPhoto: (String, Bitmap?) -> Unit, onNotes: (String) -> Unit, onConfirm: (String, String, Bitmap?, Product, Long) -> Unit, onDismiss: () -> Unit, onLegacy: () -> Unit) {
+private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Product>, speechController: VoiceSpeechController, currentUserId: String, cloudAllowed: Boolean, onPhoto: (String, Bitmap?) -> Unit, onNotes: (String) -> Unit, onConfirm: (String, String, Bitmap?, Product, Long) -> Unit, onDismiss: () -> Unit, onLegacy: () -> Unit) {
     val context = LocalContext.current
     var selected by remember(state.operationId) { mutableStateOf<Product?>(null) }
     var quantity by remember(state.operationId) { mutableStateOf("") }
     var reviewed by remember(state.operationId) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current
+    val client = remember { SupplierRestockVoiceClient() }
+    val allowed by rememberUpdatedState(cloudAllowed)
+    var foreground by remember { mutableStateOf(lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var recorder by remember { mutableStateOf<BoundedPcmRecorder?>(null) }
+    var correction by remember(state.operationId) { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var revision by remember { mutableStateOf(0) }
+    fun cancelVoice() {
+        revision++
+        recorder?.stopRequested = true
+        job?.cancel()
+        job = null
+        speechController.setSupplierAudioActive(false)
+        speechController.stopSpeaking()
+    }
+    fun eligible(): Boolean {
+        val user = FirebaseAuth.getInstance().currentUser
+        return foreground && allowed && client.isConfigured() && user != null && !user.isAnonymous && user.uid == currentUserId
+    }
+    DisposableEffect(lifecycle, state.operationId, currentUserId) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) { foreground = false; cancelVoice() }
+            if (event == Lifecycle.Event.ON_RESUME) foreground = true
+        }
+        val auth = FirebaseAuth.getInstance()
+        val authListener = FirebaseAuth.AuthStateListener { authState ->
+            val user = authState.currentUser
+            if (user == null || user.isAnonymous || user.uid != currentUserId) cancelVoice()
+        }
+        lifecycle.lifecycle.addObserver(observer)
+        auth.addAuthStateListener(authListener)
+        onDispose { lifecycle.lifecycle.removeObserver(observer); auth.removeAuthStateListener(authListener); cancelVoice() }
+    }
+    LaunchedEffect(cloudAllowed) { if (!cloudAllowed) cancelVoice() }
+    suspend fun token(): String {
+        check(eligible())
+        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in required")
+        val result = user.getIdToken(false).await().token ?: error("Sign in required")
+        check(eligible() && FirebaseAuth.getInstance().currentUser?.uid == user.uid)
+        return result
+    }
+    fun capture() {
+        if (!eligible()) { status = "Cloud voice unavailable. Edit the correction manually."; return }
+        cancelVoice()
+        val version = revision
+        speechController.setSupplierAudioActive(true)
+        val activeRecorder = BoundedPcmRecorder()
+        recorder = activeRecorder
+        status = "Listening…"
+        job = scope.launch {
+            try {
+                val samples = withContext(Dispatchers.IO) { activeRecorder.record {} }
+                val idToken = token()
+                status = "Transcribing…"
+                check(version == revision && eligible())
+                val text = client.transcribe(samples, idToken, false)
+                if (version == revision && eligible()) { correction = text; reviewed = false; status = "Review the correction, then apply it." }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (version == revision) status = "Voice unavailable. Edit the correction manually." }
+            finally { if (version == revision) { recorder = null; speechController.setSupplierAudioActive(false) } }
+        }
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) capture() else status = "Microphone permission denied. Edit manually." }
+    fun readback(text: String) {
+        cancelVoice()
+        val version = revision
+        if (!eligible()) { status = "Device readback requested"; speechController.speak(text, VoiceDialect.ENGLISH_IN, forceSpeak = true); return }
+        speechController.setSupplierAudioActive(true)
+        job = scope.launch {
+            try {
+                val idToken = token()
+                check(version == revision && eligible())
+                val audio = client.readback(text, idToken, "en-IN")
+                check(version == revision && eligible())
+                withContext(Dispatchers.IO) {
+                    // Relay returns canonical PCM16 mono 48 kHz WAV.
+                    require(audio.size > 44)
+                    val track = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(AudioFormat.Builder().setSampleRate(48000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(audio.size - 44).setTransferMode(AudioTrack.MODE_STATIC).build()
+                    try {
+                        check(track.write(audio, 44, audio.size - 44) > 0)
+                        track.play()
+                        while (track.playState == AudioTrack.PLAYSTATE_PLAYING && track.playbackHeadPosition < (audio.size - 44) / 2) { kotlinx.coroutines.delay(50) }
+                    } finally { track.stop(); track.release() }
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (version == revision && foreground) { speechController.setSupplierAudioActive(false); status = "Device readback requested"; speechController.speak(text, VoiceDialect.ENGLISH_IN, forceSpeak = true) } }
+            finally { if (version == revision) speechController.setSupplierAudioActive(false) }
+        }
+    }
     var pendingPhotoId by remember { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         val id = pendingPhotoId; pendingPhotoId = null
-        if (bitmap != null && id != null && id == state.operationId) { onPhoto(id, bitmap); selected = null; reviewed = false }
+        if (bitmap != null && id != null && id == state.operationId) { cancelVoice(); onPhoto(id, bitmap); selected = null; reviewed = false }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it && pendingPhotoId == state.operationId) camera.launch(null) else pendingPhotoId = null
@@ -413,12 +529,12 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
             while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
             val options = BitmapFactory.Options().apply { inSampleSize = sample }
             val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            if (bitmap != null) { onPhoto(id, bitmap); selected = null; reviewed = false }
+            if (bitmap != null) { cancelVoice(); onPhoto(id, bitmap); selected = null; reviewed = false }
         } catch (_: Exception) { }
     }
     val candidates = products.filter { it.id.isNotBlank() }.distinctBy { it.id }
-    val suggestion = remember(state.notes, candidates) {
-        if (candidates.isEmpty()) null else (SupplierSkuMatcher(candidates.map { SkuCandidate(it.id, it.nameEnglish) }, SupplierSkuAliases.baseline).match(state.notes) as? SkuMatch.Accept)?.skuId
+    val suggestion = remember(state.notes, correction, candidates) {
+        if (candidates.isEmpty()) null else (SupplierSkuMatcher(candidates.map { SkuCandidate(it.id, it.nameEnglish) }, SupplierSkuAliases.baseline).match(correction.ifBlank { state.notes }) as? SkuMatch.Accept)?.skuId
     }
     ModalBottomSheet(onDismissRequest = { if (!state.applying) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -429,23 +545,37 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
                 OutlinedButton(onClick = { pendingPhotoId = state.operationId; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !state.applying && !state.restockFinished) { Text("Gallery") }
             }
             state.photoBitmap?.let { Image(it.asImageBitmap(), contentDescription = "Supplier note photo", modifier = Modifier.fillMaxWidth().height(220.dp), contentScale = ContentScale.Fit) }
-            OutlinedTextField(value = state.notes, onValueChange = { onNotes(it); selected = null; reviewed = false }, label = { Text("Manual line entry") }, modifier = Modifier.fillMaxWidth(), enabled = !state.applying && !state.restockFinished)
+            OutlinedTextField(value = state.notes, onValueChange = { cancelVoice(); onNotes(it); selected = null; reviewed = false }, label = { Text("Manual line entry") }, modifier = Modifier.fillMaxWidth(), enabled = !state.applying && !state.restockFinished)
+            OutlinedTextField(value = correction, onValueChange = { cancelVoice(); correction = it; reviewed = false }, label = { Text("Voice correction / manual edit") }, modifier = Modifier.fillMaxWidth(), enabled = !state.applying && !state.restockFinished)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) capture() else micPermission.launch(Manifest.permission.RECORD_AUDIO) }, enabled = !state.applying && !state.restockFinished) { Text("Speak correction") }
+                OutlinedButton(onClick = {
+                    cancelVoice()
+                    val match = Regex("(?i)(?:quantity|मात्रा)\\s*[:：]?\\s*(१२|बारह|12|[0-9]+)").find(correction)
+                    val value = match?.groupValues?.get(1)
+                    if (value != null) quantity = if (value == "बारह" || value == "१२") "12" else value
+                    reviewed = false
+                    status = if (value == null) "Enter quantity manually; no explicit quantity found." else "Quantity updated. Review and confirm."
+                }, enabled = correction.isNotBlank() && !state.applying && !state.restockFinished) { Text("Apply correction") }
+            }
+            if (status.isNotBlank()) Text(status)
             Text("Select existing SKU (suggestion requires confirmation)")
             candidates.forEach { product ->
-                OutlinedButton(onClick = { selected = product; reviewed = false }, enabled = !state.applying && !state.restockFinished, modifier = Modifier.fillMaxWidth()) { Text("${product.nameEnglish} · ${product.id} · stock ${product.stockQty}${if (product.id == suggestion) " · suggested" else ""}") }
+                OutlinedButton(onClick = { cancelVoice(); selected = product; reviewed = false }, enabled = !state.applying && !state.restockFinished, modifier = Modifier.fillMaxWidth()) { Text("${product.nameEnglish} · ${product.id} · stock ${product.stockQty}${if (product.id == suggestion) " · suggested" else ""}") }
             }
-            OutlinedTextField(value = quantity, onValueChange = { quantity = it; reviewed = false }, label = { Text("Quantity received") }, modifier = Modifier.fillMaxWidth(), enabled = !state.applying && !state.restockFinished)
+            OutlinedTextField(value = quantity, onValueChange = { cancelVoice(); quantity = it; reviewed = false }, label = { Text("Quantity received") }, modifier = Modifier.fillMaxWidth(), enabled = !state.applying && !state.restockFinished)
             val product = selected
             val amount = quantity.toLongOrNull()
             if (product != null && amount != null && amount in 1..1_000_000 && product.stockQty in 0..1_000_000 && amount <= 1_000_000 - product.stockQty && state.notes.isNotBlank() && !state.notes.contains('\n') && !state.notes.contains('\r') && state.photoBitmap != null) {
+                OutlinedButton(onClick = { readback("${product.nameEnglish}, quantity $amount") }, enabled = !state.applying && !state.restockFinished) { Text("Read back item and quantity") }
                 Text("Review: ${product.nameEnglish} · ${product.id}, ${product.stockQty} + $amount = ${product.stockQty + amount}")
                 if (!reviewed) OutlinedButton(onClick = { reviewed = true }, enabled = !state.applying && !state.restockFinished) { Text("Review item and quantity") }
-                else Button(onClick = { if (reviewed && selected == product && quantity.toLongOrNull() == amount) onConfirm(state.operationId, state.notes, state.photoBitmap, product, amount) }, enabled = !state.applying && !state.restockFinished) { Text("Confirm stock update") }
+                else Button(onClick = { if (reviewed && selected == product && quantity.toLongOrNull() == amount) { cancelVoice(); onConfirm(state.operationId, state.notes, state.photoBitmap, product, amount) } }, enabled = !state.applying && !state.restockFinished) { Text("Confirm stock update") }
             }
             state.error?.let { Text(it) }
             if (state.restockFinished && !state.applying) Text("This draft is finished. Verify stock before starting a new review if the outcome is unresolved.")
-            OutlinedButton(onClick = onLegacy, enabled = !state.applying && !state.restockFinished) { Text("Open legacy bill and GST scanner") }
-            OutlinedButton(onClick = onDismiss, enabled = !state.applying) { Text("Close") }
+            OutlinedButton(onClick = { cancelVoice(); onLegacy() }, enabled = !state.applying && !state.restockFinished) { Text("Open legacy bill and GST scanner") }
+            OutlinedButton(onClick = { cancelVoice(); onDismiss() }, enabled = !state.applying) { Text("Close") }
         }
     }
 }

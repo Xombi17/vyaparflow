@@ -286,7 +286,7 @@ class VoiceSpeechController(private val appContext: Context) {
         forceSpeak: Boolean = false,
         onComplete: (() -> Unit)? = null
     ) {
-        if (!isAppInForeground || _state.value.listening || _state.value.transcribing) return
+        if (supplierAudioActive || !isAppInForeground || _state.value.listening || _state.value.transcribing) return
         if ((!_state.value.soundboxEnabled && !forceSpeak) || text.isBlank()) {
             if (onComplete != null) onComplete() else scheduleWakeStandbyIfEligible(delayMs = 450L)
             return
@@ -360,16 +360,29 @@ class VoiceSpeechController(private val appContext: Context) {
         }
     }
 
+    private var supplierAudioActive = false
+
+    fun setSupplierAudioActive(active: Boolean) {
+        supplierAudioActive = active
+        if (active) {
+            stopListening(resumeWake = false)
+            stopSpeaking()
+            pauseWakeStandbyInternal()
+        } else {
+            scheduleWakeStandbyIfEligible(450L)
+        }
+    }
+
     private fun scheduleWakeStandbyIfEligible(delayMs: Long) {
         wakeRestartRunnable?.let { mainHandler.removeCallbacks(it) }
         wakeRestartRunnable = null
-        if (!_state.value.wakeWordEnabled || !isAppInForeground || _state.value.listening ||
+        if (supplierAudioActive || !_state.value.wakeWordEnabled || !isAppInForeground || _state.value.listening ||
             _state.value.transcribing || _state.value.speaking
         ) {
             return
         }
         val r = Runnable {
-            if (_state.value.wakeWordEnabled && isAppInForeground && !_state.value.listening &&
+            if (!supplierAudioActive && _state.value.wakeWordEnabled && isAppInForeground && !_state.value.listening &&
                 !_state.value.transcribing && !_state.value.speaking
             ) {
                 startWakeStandbyInternal()
@@ -401,7 +414,7 @@ class VoiceSpeechController(private val appContext: Context) {
 
     private fun startWakeStandbyInternal() {
         pauseWakeStandbyInternal()
-        if (!_state.value.wakeWordEnabled || !isAppInForeground || _state.value.listening || _state.value.speaking) {
+        if (supplierAudioActive || !_state.value.wakeWordEnabled || !isAppInForeground || _state.value.listening || _state.value.speaking) {
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) return
@@ -552,7 +565,7 @@ class VoiceSpeechController(private val appContext: Context) {
         onFallbackToSystemDialog: (() -> Unit)? = null,
         onFinalTranscript: (String) -> Unit
     ) {
-        if (!isAppInForeground || offlineCapture != null) return
+        if (supplierAudioActive || !isAppInForeground || offlineCapture != null) return
         val useShruti = (dialect == VoiceDialect.HINDI || dialect == VoiceDialect.ENGLISH_IN) &&
             offlineSpeechSetup.value.ready
         if (!useShruti && !SpeechRecognizer.isRecognitionAvailable(appContext)) {
