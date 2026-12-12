@@ -551,7 +551,7 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
                 OutlinedButton(onClick = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) capture() else micPermission.launch(Manifest.permission.RECORD_AUDIO) }, enabled = !state.applying && !state.restockFinished) { Text("Speak correction") }
                 OutlinedButton(onClick = {
                     cancelVoice()
-                    val match = Regex("(?i)(?:quantity|मात्रा)\\s*[:：]?\\s*(१२|बारह|12|[0-9]+)").find(correction)
+                    val match = Regex("(?i)(?:quantity|मात्रा)\\s*[:：]?\\s*(१२|बारह|[0-9]+)").find(correction)
                     val value = match?.groupValues?.get(1)
                     if (value != null) quantity = if (value == "बारह" || value == "१२") "12" else value
                     reviewed = false
