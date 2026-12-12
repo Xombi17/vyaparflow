@@ -9,3 +9,5 @@ Only `git diff --check` was run; no CI, local build or tests, provider calls, Fi
 ## Focused review repair
 
 In-memory MediaPlayer playback accepts supported WAV layouts without assuming a fixed header. Permission callbacks are tied to the originating draft and revision. Audio operations retain exclusive controller ownership until recorder or player release, and prevent overlapping operations and confirmation. Quantity parsing accepts only a complete explicit phrase; uncertain or multi-value corrections require manual entry. Readback requests mixed Hindi-English audio. Focused parser tests were added but not run; GitHub Actions, provider and device evidence remain pending. `git diff --check` passed.
+
+The final UI repair adds a bounded playback timeout, idempotent player release, synchronous modal-close cancellation, permission retry feedback and positive bounded quantity parsing with sentence punctuation. Parser tests were extended but remain unrun.

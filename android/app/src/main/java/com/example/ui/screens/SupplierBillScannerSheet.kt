@@ -23,6 +23,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import android.content.pm.PackageManager
@@ -431,8 +433,10 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
     var correction by remember(state.operationId) { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var revision by remember { mutableStateOf(0) }
+    var permissionRetry by remember { mutableStateOf(false) }
     fun cancelVoice() {
         revision++
+        if (status == "Listening…" || status == "Transcribing…") status = "Voice interrupted. Try again or edit manually."
         recorder?.stopRequested = true
         job?.cancel()
         if (job == null) speechController.setSupplierAudioActive(false)
@@ -445,7 +449,7 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
     DisposableEffect(lifecycle, state.operationId, currentUserId) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) { foreground = false; cancelVoice() }
-            if (event == Lifecycle.Event.ON_RESUME) foreground = true
+            if (event == Lifecycle.Event.ON_RESUME) { foreground = true; if (permissionRetry) { permissionRetry = false; status = "Permission granted. Tap Speak correction again." } }
         }
         val auth = FirebaseAuth.getInstance()
         val authListener = FirebaseAuth.AuthStateListener { authState ->
@@ -492,8 +496,12 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val request = pendingMic
         pendingMic = null
-        if (granted && request == (state.operationId to revision) && foreground && job == null) capture()
-        else if (!granted) status = "Microphone permission denied. Edit manually."
+        if (request?.first == state.operationId) {
+            if (granted && request.second == revision && foreground && job == null) capture()
+            else if (granted && foreground) status = "Permission granted. Tap Speak correction again."
+            else if (granted) permissionRetry = true
+            else if (foreground && request.second == revision) status = "Microphone permission denied. Edit manually."
+        }
     }
     fun readback(text: String) {
         if (job != null) { status = "Please wait for audio to stop."; return }
@@ -508,7 +516,7 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
                 check(version == revision && eligible())
                 val audio = client.readback(text, idToken, "hi-en")
                 check(version == revision && eligible())
-                playSupplierWav(audio)
+                check(withTimeoutOrNull(30_000L) { playSupplierWav(audio); true } == true)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { fallback = version == revision && foreground }
             finally {
@@ -548,7 +556,7 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
     val suggestion = remember(state.notes, correction, candidates) {
         if (candidates.isEmpty()) null else (SupplierSkuMatcher(candidates.map { SkuCandidate(it.id, it.nameEnglish) }, SupplierSkuAliases.baseline).match(correction.ifBlank { state.notes }) as? SkuMatch.Accept)?.skuId
     }
-    ModalBottomSheet(onDismissRequest = { if (!state.applying) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = { if (!state.applying) { cancelVoice(); onDismiss() } }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Supplier note · stock only", style = MaterialTheme.typography.headlineSmall)
             Text("Choose a photo, enter one line and explicitly review an existing product and quantity.")
@@ -560,7 +568,7 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
             OutlinedTextField(value = state.notes, onValueChange = { cancelVoice(); onNotes(it); selected = null; reviewed = false }, label = { Text("Manual line entry") }, modifier = Modifier.fillMaxWidth(), enabled = !state.applying && !state.restockFinished)
             OutlinedTextField(value = correction, onValueChange = { cancelVoice(); correction = it; reviewed = false }, label = { Text("Voice correction / manual edit") }, modifier = Modifier.fillMaxWidth(), enabled = !state.applying && !state.restockFinished)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) capture() else { pendingMic = state.operationId to revision; micPermission.launch(Manifest.permission.RECORD_AUDIO) } }, enabled = !state.applying && !state.restockFinished) { Text("Speak correction") }
+                OutlinedButton(onClick = { if (!eligible()) status = "Cloud voice unavailable. Edit the correction manually." else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) capture() else { pendingMic = state.operationId to revision; micPermission.launch(Manifest.permission.RECORD_AUDIO) } }, enabled = !state.applying && !state.restockFinished) { Text("Speak correction") }
                 OutlinedButton(onClick = {
                     cancelVoice()
                     val value = parseSupplierVoiceQuantity(correction)
@@ -569,6 +577,7 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
                     status = if (value == null) "Enter quantity manually; no explicit quantity found." else "Quantity updated. Review and confirm."
                 }, enabled = correction.isNotBlank() && !state.applying && !state.restockFinished) { Text("Apply correction") }
             }
+            Text("Try: quantity 12 or quantity बारह")
             if (status.isNotBlank()) Text(status)
             Text("Select existing SKU (suggestion requires confirmation)")
             candidates.forEach { product ->
@@ -593,9 +602,10 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
 
 // Accept one complete, explicit quantity phrase. Everything else stays for manual review.
 internal fun parseSupplierVoiceQuantity(text: String): String? {
-    val match = Regex("(?iu)^\\s*(?:quantity|मात्रा)\\s*[:：]?\\s*(बारह|barah|१२|[0-9]+)\\s*$").matchEntire(text) ?: return null
+    val match = Regex("(?iu)^\\s*(?:quantity|मात्रा)\\s*[:：]?\\s*(बारह|barah|१२|[0-9]+)\\s*[.!?।]?\\s*$").matchEntire(text) ?: return null
     val value = match.groupValues[1]
-    return if (value.equals("barah", true) || value == "बारह" || value == "१२") "12" else value
+    val number = if (value.equals("barah", true) || value == "बारह" || value == "१२") 12L else value.toLongOrNull() ?: return null
+    return number.takeIf { it in 1..1_000_000 }?.toString()
 }
 
 private suspend fun playSupplierWav(bytes: ByteArray) = suspendCancellableCoroutine<Unit> { continuation ->
@@ -610,11 +620,17 @@ private suspend fun playSupplierWav(bytes: ByteArray) = suspendCancellableCorout
         override fun close() = Unit
     }
     val player = MediaPlayer()
-    fun release() { runCatching { player.release() }; source.close() }
+    val released = AtomicBoolean(false)
+    fun release() { if (released.compareAndSet(false, true)) { runCatching { player.release() }; source.close() } }
     continuation.invokeOnCancellation { release() }
     try {
         player.setDataSource(source)
-        player.setOnPreparedListener { if (continuation.isActive) it.start() }
+        player.setOnPreparedListener {
+            if (continuation.isActive) try { it.start() } catch (e: Exception) {
+                release()
+                if (continuation.isActive) continuation.resumeWithException(e)
+            }
+        }
         player.setOnCompletionListener { release(); if (continuation.isActive) continuation.resume(Unit) }
         player.setOnErrorListener { _, _, _ -> release(); if (continuation.isActive) continuation.resumeWithException(IllegalStateException("Playback failed")); true }
         player.prepareAsync()
