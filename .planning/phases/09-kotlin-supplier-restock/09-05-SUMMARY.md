@@ -1,5 +1,7 @@
 # Phase 09 plan 09-05 · Adaption evidence status
 
+Lane base `bcbf25189658862456bea1e3b21cb62919301db2` on `codex/phase-09-05-adaption-evidence`. Initial evidence commit `c5154816bf11e125877ee2605195d18b888ce21c`.
+
 ## Outcome: blocked fallback, baseline retained
 
 No Adaption comparison or sponsor claim is available. At this assignment, no authorized Adaption account entitlement or genuine export/run was available, and no Adaption connector was found. The lane performed no live service/account use, consent action, upload, or provider call. It did not fabricate or seed a mock export. No tests or build were run for this fallback.
@@ -21,7 +23,7 @@ See [09-01-SUMMARY.md](09-01-SUMMARY.md) for the recorded freeze commits, Kotlin
 
 ## Gates and evidence required to resume
 
-Resume only when Varad authorizes the Adaption account and its use for this fixture task, and an authentic export/run is available through the authorized event access. Before claiming a comparison, retain:
+Varad can authorize the event account and generation of a genuine export from the fictional train-only rows. Evaluation can begin once that export is available for screening. Before claiming a comparison, retain the following evidence.
 
 1. The genuine export identifier and run identifier/date, plus the authorized account/entitlement confirmation. Record screened, accepted, and rejected row counts without exposing credentials or account data.
 2. Fictional train-only rows with disjoint IDs, each explicitly qualified by SKU and pack size. Screen generated aliases for SKU identity and pack semantics; record each reviewed disposition. Do not add fabricated export rows.
