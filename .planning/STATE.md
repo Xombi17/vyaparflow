@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 09 wave 3 CI passed; 09-06 fixture verification pending
+stopped_at: Phase 09 actionable execution finished; fixture acceptance deferred
 last_updated: "2026-12-12T09:47:35.000Z"
 last_activity: 2026-12-12 — Prepared Claude handoff for the CI-verified Phase 09 candidate.
 progress:
@@ -18,9 +18,9 @@ progress:
 
 ## Current Position
 
-**Active assignment, 12 December 2026.** Claude resumes from `docs/phase-09-handoff`. [Phase 09 context](phases/09-kotlin-supplier-restock/09-CONTEXT.md) tracks the fixture-only Kotlin supplier restock. Plans 09-01 through 09-04 are integrated. 09-05 records an Adaption access/export blocker and retains the frozen baseline. [09-06 fixture verification](phases/09-kotlin-supplier-restock/09-06-PLAN.md) is next when Varad asks to begin.
+**Current assignment, 12 December 2026.** Plans 09-01–04 are integrated; 09-05 delivered its frozen baseline fallback. No Adaption experiment or sponsor claim without an authorized genuine screened export. 09-06 CI and private phone APK delivery are done; all currently actionable execution is finished. Varad deferred fixture and phone acceptance; [09-06](phases/09-kotlin-supplier-restock/09-06-SUMMARY.md) records remaining gates. Prune waits for the verified Gnani/restock flow.
 
-**Verified code.** `codex/phase-09-wave-3` at `478c541c185c0a29dde1fbaf3c944789a16b09cb` passed the Android, backend and frontend jobs in [GitHub Actions](https://github.com/Xombi17/vyaparflow/actions/runs/48958080152). Physical-device, live Firebase and Gnani evidence are pending. The handoff branch adds documentation over the tested code.
+**CI and installation.** Tested product source `478c541c185c0a29dde1fbaf3c944789a16b09cb`; guarded packaging SHA `f419b4f46333405fa76260132a719285e7aea1f4`; [CI run 48962180272](https://github.com/Xombi17/vyaparflow/actions/runs/48962180272) passed Android, backend and frontend jobs. APK installed on the authorized phone; product behavior, stock 4→16, replay, account isolation and voice remain unverified. Eligibility, merge, release and submission remain separate gates.
 
 ### Earlier Phase 06 release checkpoint
 
@@ -56,6 +56,6 @@ Last activity: 2026-11-30 — Candidate `f0c8ae9`: CI green, local tests 111 fro
 ## Session
 
 **Last session:** 12 December 2026, Codex prepared the shared Claude handoff.
-**Resume branch:** `docs/phase-09-handoff`
+**Resume branch:** `codex/phase-09-fixture-apk`
 **Resume file:** [phases/09-kotlin-supplier-restock/09-06-PLAN.md](phases/09-kotlin-supplier-restock/09-06-PLAN.md)
-**Next owner:** Claude for orchestration when Varad starts 09-06. Varad owns approved fixture accounts, phone access and any preview, release or submission decision.
+**Next owner:** Varad confirms fictional inventory and stock-4 SKU or directs a fixture switch, arranges a second fictional account, and schedules deferred phone acceptance; Sol reviews recorded evidence. Preview, release and submission require separate approval.

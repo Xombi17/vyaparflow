@@ -1,6 +1,6 @@
 # 09-06 · Fixture verification blocker checkpoint
 
-**Status: blocked; walkthrough incomplete.** Private packaging and installation are verified; product behavior is not.
+**Status: execution ready; acceptance deferred.** Plans 09-01–04 are integrated, 09-05 baseline fallback delivered, and 09-06 CI and private APK delivery completed. All currently actionable execution is finished. Varad deferred phone and fixture testing; installation does not verify product behavior. No Adaption experiment or sponsor claim without an authorized genuine screened export; no Prune before the Gnani/restock flow is verified.
 
 ## Checkpoint identity
 
