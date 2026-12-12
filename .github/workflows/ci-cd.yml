@@ -176,7 +176,11 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
           GOOGLE_SERVICES_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          FIXTURE_BUILD: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/codex/phase-09-fixture-apk' }}
         run: |
+          if [ "$FIXTURE_BUILD" = 'true' ]; then
+            test -n "$KEYSTORE_BASE64" && test -n "$GOOGLE_SERVICES_BASE64" || exit 1
+          fi
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > android/debug.keystore
           fi
@@ -200,3 +204,12 @@ jobs:
           cd android
           export VERSION_CODE=$((1004 + GITHUB_RUN_NUMBER))
           ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Upload private fixture debug APK
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/codex/phase-09-fixture-apk' && github.event.repository.private == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase-09-fixture-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1

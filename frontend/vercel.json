@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "codex/phase-09-fixture-apk": false
+    }
+  }
+}
