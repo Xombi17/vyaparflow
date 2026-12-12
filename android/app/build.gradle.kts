@@ -19,6 +19,15 @@ android {
     versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
     versionName = System.getenv("VERSION_NAME") ?: "1.0"
 
+    // Public preview origin only; configure with -PsupplierRestockPreviewUrl=https://host
+    // or SUPPLIER_RESTOCK_PREVIEW_URL. Never place credentials in this value.
+    val previewUrl = providers.gradleProperty("supplierRestockPreviewUrl")
+      .orElse(providers.environmentVariable("SUPPLIER_RESTOCK_PREVIEW_URL"))
+      .orElse("").get()
+    val escapedPreviewUrl = previewUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+      .replace("\n", "\\n").replace("\r", "\\r")
+    buildConfigField("String", "SUPPLIER_RESTOCK_PREVIEW_URL", "\"$escapedPreviewUrl\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

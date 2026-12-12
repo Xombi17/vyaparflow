@@ -1,6 +1,16 @@
 package com.example.voice
 
+import com.example.BuildConfig
 import java.net.URI
+import java.net.HttpURLConnection
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.concurrent.Executors
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -34,4 +44,87 @@ internal object SupplierRestockVoiceContract {
 /** A callback is valid only for the exact open draft, account and review revision. */
 internal data class RestockVoiceRevision(val draftId: String, val uid: String, val revision: Long) {
     fun accepts(current: RestockVoiceRevision?, open: Boolean): Boolean = open && this == current
+}
+
+
+/** Calls only the configured preview relay. Tokens and payloads live only for the request. */
+internal class SupplierRestockVoiceClient(
+    private val previewUrl: String = BuildConfig.SUPPLIER_RESTOCK_PREVIEW_URL
+) {
+    fun isConfigured(): Boolean = SupplierRestockVoiceContract.previewOrigin(previewUrl) != null
+
+    suspend fun transcribe(samples: ShortArray, idToken: String, english: Boolean): String {
+        val body = SupplierRestockVoiceContract.wav(samples)
+        val bytes = request(transcribePath(english), "audio/wav", body, idToken, 16 * 1024)
+        val result = try { (JSONObject(String(bytes, Charsets.UTF_8)).get("transcript") as String).trim() }
+            catch (_: Exception) { throw IOException("Invalid speech response") }
+        if (result.isEmpty() || result.length > 2000) throw IOException("Invalid speech response")
+        return result
+    }
+
+    suspend fun readback(text: String, idToken: String, language: String): ByteArray {
+        val trimmed = text.trim()
+        require(trimmed.length in 1..500 && language in setOf("hi-IN", "en-IN", "hi-en"))
+        val body = JSONObject().put("text", trimmed).put("language", language)
+            .toString().toByteArray(Charsets.UTF_8)
+        val audio = request(SPEAK_PATH, "application/json", body, idToken, 2 * 1024 * 1024)
+        if (audio.size <= 44 || String(audio, 0, 4, Charsets.US_ASCII) != "RIFF" ||
+            String(audio, 8, 4, Charsets.US_ASCII) != "WAVE" ||
+            ByteBuffer.wrap(audio, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() + 8 != audio.size.toLong()) {
+            throw IOException("Invalid speech response")
+        }
+        return audio
+    }
+
+    private suspend fun request(path: String, contentType: String, body: ByteArray, token: String, limit: Int): ByteArray {
+        val origin = SupplierRestockVoiceContract.previewOrigin(previewUrl)
+            ?: throw IOException("Speech unavailable")
+        require(token.isNotBlank() && !token.contains('\n') && !token.contains('\r'))
+        return withTimeout(20_000) {
+            suspendCancellableCoroutine { continuation ->
+                val connection = (origin.resolve(path).toURL().openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 10_000
+                    readTimeout = 15_000
+                    requestMethod = "POST"
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", contentType)
+                    setFixedLengthStreamingMode(body.size)
+                }
+                continuation.invokeOnCancellation { connection.disconnect() }
+                executor.execute {
+                    try {
+                        if (!continuation.isActive) return@execute
+                        connection.outputStream.use { it.write(body) }
+                        if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("Speech unavailable")
+                        val length = connection.contentLengthLong
+                        if (length > limit) throw IOException("Invalid speech response")
+                        val result = connection.inputStream.use { input ->
+                            val output = ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count == -1) break
+                                if (output.size() + count > limit) throw IOException("Invalid speech response")
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                        if (continuation.isActive) continuation.resume(result)
+                    } catch (_: Exception) {
+                        if (continuation.isActive) continuation.resumeWithException(IOException("Speech unavailable"))
+                    } finally { connection.disconnect() }
+                }
+            }
+        }
+    }
+
+    internal companion object {
+        const val SPEAK_PATH = "/v1/voice/gnani/speak"
+        fun transcribePath(english: Boolean): String =
+            "/v1/voice/gnani/transcribe?language=" + if (english) "en-IN" else "hi-IN"
+        private val executor = Executors.newFixedThreadPool(2)
+    }
 }
