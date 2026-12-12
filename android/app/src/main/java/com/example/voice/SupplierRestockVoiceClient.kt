@@ -25,9 +25,6 @@ internal object SupplierRestockVoiceContract {
             uri.port !in -1..65535) null else uri
     }.getOrNull()
 
-    fun canUseCloud(origin: String, cloudMode: Boolean, online: Boolean, uid: String?, anonymous: Boolean): Boolean =
-        previewOrigin(origin) != null && cloudMode && online && !uid.isNullOrBlank() && !anonymous
-
     fun wav(samples: ShortArray): ByteArray {
         require(samples.isNotEmpty() && samples.size <= MAX_SAMPLES)
         val bytes = samples.size * 2
@@ -41,10 +38,6 @@ internal object SupplierRestockVoiceContract {
     }
 }
 
-/** A callback is valid only for the exact open draft, account and review revision. */
-internal data class RestockVoiceRevision(val draftId: String, val uid: String, val revision: Long) {
-    fun accepts(current: RestockVoiceRevision?, open: Boolean): Boolean = open && this == current
-}
 
 
 /** Calls only the configured preview relay. Tokens and payloads live only for the request. */
