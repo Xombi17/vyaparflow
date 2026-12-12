@@ -66,6 +66,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.data.SupplierBillDraft
+import com.example.data.Product
+import com.example.voice.SupplierSkuMatcher
+import com.example.voice.SupplierSkuAliases
+import com.example.voice.SkuCandidate
+import com.example.voice.SkuMatch
 import com.example.ui.SupplierBillScanState
 import com.example.ui.components.GlassCard
 import com.example.ui.components.VyaparHaptics
@@ -79,6 +84,8 @@ import com.example.util.GstInvoicePdfGenerator
 @Composable
 fun SupplierBillScannerSheet(
     state: SupplierBillScanState,
+    products: List<Product>,
+    onConfirmRestock: (Product, Long) -> Unit,
     onUpdatePhoto: (Bitmap?) -> Unit,
     onUpdateNotes: (String) -> Unit,
     onScanBill: () -> Unit,
@@ -86,6 +93,11 @@ fun SupplierBillScannerSheet(
     onApplyRestockAndItc: (SupplierBillDraft) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var legacy by remember { mutableStateOf(false) }
+    if (!legacy) {
+        SupplierRestockSheet(state, products, onUpdatePhoto, onUpdateNotes, onConfirmRestock, onDismiss) { legacy = true }
+        return
+    }
     BackHandler { onDismiss() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
@@ -368,6 +380,57 @@ fun SupplierBillScannerSheet(
             }
 
             Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Product>, onPhoto: (Bitmap?) -> Unit, onNotes: (String) -> Unit, onConfirm: (Product, Long) -> Unit, onDismiss: () -> Unit, onLegacy: () -> Unit) {
+    val context = LocalContext.current
+    var selected by remember { mutableStateOf<Product?>(null) }
+    var quantity by remember { mutableStateOf("") }
+    var reviewed by remember { mutableStateOf(false) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { if (it != null) { onPhoto(it); selected = null; reviewed = false } }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) camera.launch(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) try {
+            val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri))
+                else @Suppress("DEPRECATION") MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+            onPhoto(bitmap); selected = null; reviewed = false
+        } catch (_: Exception) { }
+    }
+    val candidates = products.filter { it.id.isNotBlank() }.distinctBy { it.id }
+    val suggestion = remember(state.notes, candidates) {
+        if (candidates.isEmpty()) null else (SupplierSkuMatcher(candidates.map { SkuCandidate(it.id, it.nameEnglish) }, SupplierSkuAliases.baseline).match(state.notes) as? SkuMatch.Accept)?.skuId
+    }
+    ModalBottomSheet(onDismissRequest = { if (!state.applying) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Supplier note · stock only", style = MaterialTheme.typography.headlineSmall)
+            Text("Choose a photo, enter one line and explicitly review an existing product and quantity.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera.launch(null) else permission.launch(Manifest.permission.CAMERA) }, enabled = !state.applying && !state.restockFinished) { Text("Camera") }
+                OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !state.applying && !state.restockFinished) { Text("Gallery") }
+            }
+            state.photoBitmap?.let { Image(it.asImageBitmap(), contentDescription = "Supplier note photo", modifier = Modifier.fillMaxWidth().height(220.dp), contentScale = ContentScale.Fit) }
+            OutlinedTextField(value = state.notes, onValueChange = { onNotes(it); selected = null; reviewed = false }, label = { Text("Manual line entry") }, modifier = Modifier.fillMaxWidth(), enabled = !state.applying && !state.restockFinished)
+            Text("Select existing SKU (suggestion requires confirmation)")
+            candidates.forEach { product ->
+                OutlinedButton(onClick = { selected = product; reviewed = false }, enabled = !state.applying && !state.restockFinished, modifier = Modifier.fillMaxWidth()) { Text("${product.nameEnglish} · ${product.id} · stock ${product.stockQty}${if (product.id == suggestion) " · suggested" else ""}") }
+            }
+            OutlinedTextField(value = quantity, onValueChange = { quantity = it; reviewed = false }, label = { Text("Quantity received") }, modifier = Modifier.fillMaxWidth(), enabled = !state.applying && !state.restockFinished)
+            val product = selected
+            val amount = quantity.toLongOrNull()
+            if (product != null && amount != null && amount in 1..1_000_000 && product.stockQty in 0..1_000_000 && amount <= 1_000_000 - product.stockQty && state.notes.isNotBlank() && !state.notes.contains('\n') && !state.notes.contains('\r') && state.photoBitmap != null) {
+                Text("Review: ${product.nameEnglish} · ${product.id}, ${product.stockQty} + $amount = ${product.stockQty + amount}")
+                if (!reviewed) OutlinedButton(onClick = { reviewed = true }, enabled = !state.applying && !state.restockFinished) { Text("Review item and quantity") }
+                else Button(onClick = { onConfirm(product, amount) }, enabled = !state.applying && !state.restockFinished) { Text("Confirm stock update") }
+            }
+            state.error?.let { Text(it) }
+            if (state.restockFinished) Text("Close and reopen to begin a fresh review.")
+            OutlinedButton(onClick = onLegacy, enabled = !state.applying && !state.restockFinished) { Text("Open legacy bill and GST scanner") }
+            OutlinedButton(onClick = onDismiss, enabled = !state.applying) { Text("Close") }
         }
     }
 }

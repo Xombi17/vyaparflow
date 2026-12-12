@@ -12,6 +12,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +41,35 @@ class VyaparRepository(
             check(uid == expectedUserId) { "Signed-in user changed; refusing cross-user operation." }
         }
         return uid
+    }
+
+    override suspend fun applySupplierRestock(userId: String, product: Product, quantity: Long): Result<Unit> {
+        val uid = try { requireUserId(userId) } catch (e: Exception) { return Result.failure(e) }
+        if (product.id.isBlank() || product.id.contains('/') || product.userId != uid ||
+            product.hasPendingWrites || quantity !in 1..1_000_000 ||
+            reviewedRestockTarget(product.stockQty, quantity) == null) {
+            return Result.failure(IllegalArgumentException("Invalid product, stock, timestamp or quantity. Review again."))
+        }
+        val ref = db.collection("users").document(uid).collection("products").document(product.id)
+        return try {
+            db.runTransaction { transaction ->
+                requireUserId(uid)
+                val snapshot = transaction.get(ref)
+                check(snapshot.exists() && snapshot.getString("userId") == uid) { "Product unavailable." }
+                val stock = snapshot.getLong("stockQty")
+                check(stock == product.stockQty && snapshot.getTimestamp("updatedAt") == product.updatedAt) {
+                    "Stock changed. Start a fresh review."
+                }
+                transaction.update(ref, mapOf("stockQty" to (product.stockQty + quantity), "updatedAt" to FieldValue.serverTimestamp()))
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A server read is diagnostic only: the same target stock cannot prove this draft committed.
+            val read = try { requireUserId(uid); ref.get(Source.SERVER).await(); true } catch (_: Exception) { false }
+            Result.failure(IllegalStateException(if (read) "Outcome could not be confirmed. Server stock refreshed; start a fresh review." else "Outcome could not be confirmed. Server unavailable; start a fresh review when online.", e))
+        }
     }
 
     override fun observeProfile(userId: String): Flow<MerchantProfile?> = flow {

@@ -131,13 +131,15 @@ data class CatalogStudioState(
 )
 
 data class SupplierBillScanState(
+    val operationId: String = UUID.randomUUID().toString(),
     val open: Boolean = false,
     val photoBitmap: Bitmap? = null,
     val notes: String = "",
     val scanning: Boolean = false,
     val applying: Boolean = false,
     val draft: SupplierBillDraft? = null,
-    val error: String? = null
+    val error: String? = null,
+    val restockFinished: Boolean = false
 )
 
 enum class RemoteSimulationType(val label: String) {
@@ -552,11 +554,30 @@ class VyaparViewModel(
 
     // --- SUPPLIER BILL SCANNER (AUTO-RESTOCK + GST INPUT TAX CREDIT) ---
 
+    fun confirmSupplierRestock(product: Product, quantity: Long) {
+        val state = _supplierBillState.value
+        if (!state.open || state.applying || state.restockFinished) return
+        // Set before launching so repeated taps for this draft coalesce.
+        _supplierBillState.value = state.copy(applying = true, error = null)
+        viewModelScope.launch {
+            val result = repository.applySupplierRestock(currentUserId, product, quantity)
+            if (!_supplierBillState.value.open || _supplierBillState.value.operationId != state.operationId ||
+                (!isGuestDemo && com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid != currentUserId)) return@launch
+            _supplierBillState.value = _supplierBillState.value.copy(
+                applying = false, restockFinished = true,
+                error = result.fold({ "Stock updated: ${product.stockQty} → ${product.stockQty + quantity}." },
+                    { it.localizedMessage ?: "Outcome uncertain. Start a fresh review." })
+            )
+        }
+    }
+
     fun openSupplierBillScanner() {
+        if (_supplierBillState.value.applying) return
         _supplierBillState.value = SupplierBillScanState(open = true)
     }
 
     fun closeSupplierBillScanner() {
+        if (_supplierBillState.value.applying) return
         _supplierBillState.value = SupplierBillScanState(open = false)
     }
 

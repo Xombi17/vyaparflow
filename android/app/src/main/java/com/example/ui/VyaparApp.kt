@@ -1242,6 +1242,8 @@ private fun VyaparSessionApp(
     if (supplierBillState.open) {
         SupplierBillScannerSheet(
             state = supplierBillState,
+            products = (productsState as? UiState.Success)?.data.orEmpty(),
+            onConfirmRestock = { product, quantity -> viewModel.confirmSupplierRestock(product, quantity) },
             onUpdatePhoto = { viewModel.updateSupplierBillPhoto(it) },
             onUpdateNotes = { viewModel.updateSupplierBillNotes(it) },
             onScanBill = { viewModel.scanSupplierBill() },

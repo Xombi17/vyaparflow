@@ -440,3 +440,7 @@ object GstCalculator {
 
     fun round2(value: Double): Double = kotlin.math.round(value * 100.0) / 100.0
 }
+
+/** Validates a stock-only review before attempting any write. */
+internal fun reviewedRestockTarget(stock: Long, quantity: Long): Long? =
+    if (stock in 0..1_000_000 && quantity in 1..1_000_000 && quantity <= 1_000_000 - stock) stock + quantity else null
