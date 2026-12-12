@@ -19,13 +19,15 @@ object SupplierSkuHoldout {
         com.example.voice.SkuCandidate("sku_sunflower_oil_1l", "sunflower oil 1 l"),
         com.example.voice.SkuCandidate("sku_besan_1kg", "besan 1 kg"),
         com.example.voice.SkuCandidate("sku_atta_2kg", "whole wheat atta 2 kg"),
+        com.example.voice.SkuCandidate("sku_atta_500g", "whole wheat atta 500 g"),
+        com.example.voice.SkuCandidate("sku_atta_1kg", "whole wheat atta 1 kg"),
         com.example.voice.SkuCandidate("sku_bath_soap_100g", "neem bath soap 100 g"),
         com.example.voice.SkuCandidate("sku_dish_soap_500ml", "lemon dish soap 500 ml")
     )
 
     // Train-only examples are fictional and must never be passed to the scoring function.
     val trainOnly = listOf(
-        Row("train-001", "sona masuri chawal", "sku_rice_5kg", false),
+        Row("train-001", "sona masuri chawal 5 kilo", "sku_rice_5kg", false),
         Row("train-002", "arhar ki daal", "sku_tur_dal_1kg", false),
         Row("train-003", "sarson ka tel", "sku_mustard_oil_1l", false),
         Row("train-004", "gehu ka atta", "sku_atta_2kg", false)
@@ -60,10 +62,13 @@ object SupplierSkuHoldout {
         Row("hold-025", "neem sabun 100 gram", "sku_bath_soap_100g", true),
         Row("hold-026", "नीम वाला साबुन 100g", "sku_bath_soap_100g", true),
         Row("hold-027", "nimbu bartan liquid 500 ml", "sku_dish_soap_500ml", true),
-        Row("hold-028", "नींबू dishwash 500ml", "sku_dish_soap_500ml", true)
+        Row("hold-028", "नींबू dishwash 500ml", "sku_dish_soap_500ml", true),
+        // v1.1 frozen supplemental pack-size contrast, before any matcher evaluation.
+        Row("hold-029", "gehun atta aadha kilo", "sku_atta_500g", true),
+        Row("hold-030", "गेहूं आटा एक किलो", "sku_atta_1kg", true)
     )
 
-    const val VERSION = "1.0"
+    const val VERSION = "1.1"
     const val FREEZE_DATE = "2026-12-12"
-    const val CANONICAL_SHA256 = "031491c4f4b11a9412b4085445f572c13c970112f74d0a55b7001c533ccb4ab9"
+    const val CANONICAL_SHA256 = "63a0d2920d323d0ae0eea3dc3225d2646df765ec52b8fb94d67a83d40f629d37"
 }

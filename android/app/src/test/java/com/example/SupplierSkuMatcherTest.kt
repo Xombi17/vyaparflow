@@ -15,7 +15,7 @@ class SupplierSkuMatcherTest {
     @Test
     fun frozenHoldoutBaselineReportsTopOneAndHardSubset() {
         assertEquals(SupplierSkuHoldout.FREEZE_DATE, "2026-12-12")
-        assertEquals(28, SupplierSkuHoldout.holdout.size)
+        assertEquals(30, SupplierSkuHoldout.holdout.size)
         assertEquals(4, SupplierSkuHoldout.trainOnly.size)
         assertTrue(SupplierSkuHoldout.holdout.map { it.id }.intersect(SupplierSkuHoldout.trainOnly.map { it.id }.toSet()).isEmpty())
 
@@ -26,20 +26,24 @@ class SupplierSkuMatcherTest {
 
         // The scoring input is exactly the frozen holdout; trainOnly is deliberately never read here.
         val results = SupplierSkuHoldout.holdout.map { row -> row to matcher.match(row.query) }
-        val correct = results.count { (row, result) ->
+        val labeled = results.filter { it.first.expectedSkuId != null }
+        val top1Correct = labeled.count { (row, result) -> result is SkuMatch.Accept && result.skuId == row.expectedSkuId }
+        val decisionCorrect = results.count { (row, result) ->
             if (row.expectedSkuId == null) result is SkuMatch.Abstain
             else result is SkuMatch.Accept && result.skuId == row.expectedSkuId
         }
         val abstentions = results.count { it.second is SkuMatch.Abstain }
+        val expectedAbstentions = results.count { (row, result) -> row.expectedSkuId == null && result is SkuMatch.Abstain }
+        val unexpectedAbstentions = results.count { (row, result) -> row.expectedSkuId != null && result is SkuMatch.Abstain }
         val hardRows = results.filter { it.first.hard }
-        val hardCorrect = hardRows.count { (row, result) ->
-            if (row.expectedSkuId == null) result is SkuMatch.Abstain
-            else result is SkuMatch.Accept && result.skuId == row.expectedSkuId
-        }
+        val hardLabeled = hardRows.filter { it.first.expectedSkuId != null }
+        val hardTop1Correct = hardLabeled.count { (row, result) -> result is SkuMatch.Accept && result.skuId == row.expectedSkuId }
+        val hardUnexpectedAbstentions = hardLabeled.count { it.second is SkuMatch.Abstain }
         println("BENCHMARK version=${SupplierSkuHoldout.VERSION} date=${SupplierSkuHoldout.FREEZE_DATE} sha256=$actualHash")
-        println("TOP1 correct=$correct denominator=${results.size} abstentions=$abstentions hard_correct=$hardCorrect hard_denominator=${hardRows.size}")
+        println("SKU_TOP1 correct=$top1Correct denominator=${labeled.size} abstentions=$abstentions expected_abstentions=$expectedAbstentions unexpected_abstentions=$unexpectedAbstentions")
+        println("DECISION correct=$decisionCorrect denominator=${results.size} hard_sku_top1=$hardTop1Correct/${hardLabeled.size} hard_unexpected_abstentions=$hardUnexpectedAbstentions/${hardLabeled.size}")
         results.forEach { (row, result) -> println("${row.id} hard=${row.hard} expected=${row.expectedSkuId ?: "ABSTAIN"} result=$result") }
-        assertTrue("Must not tune on holdout; expected baseline output to be recorded", results.isNotEmpty())
+        assertEquals(30, results.size)
     }
 
     @Test
