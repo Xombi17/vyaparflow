@@ -7,7 +7,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -55,7 +55,7 @@ internal class SupplierRestockVoiceClient(
 
     suspend fun transcribe(samples: ShortArray, idToken: String, english: Boolean): String {
         val body = SupplierRestockVoiceContract.wav(samples)
-        val bytes = request(transcribePath(english), "audio/wav", body, idToken, 16 * 1024)
+        val bytes = request(transcribePath(english), "audio/wav", "application/json", body, idToken, 16 * 1024)
         val result = try { (JSONObject(String(bytes, Charsets.UTF_8)).get("transcript") as String).trim() }
             catch (_: Exception) { throw IOException("Invalid speech response") }
         if (result.isEmpty() || result.length > 2000) throw IOException("Invalid speech response")
@@ -67,7 +67,7 @@ internal class SupplierRestockVoiceClient(
         require(trimmed.length in 1..500 && language in setOf("hi-IN", "en-IN", "hi-en"))
         val body = JSONObject().put("text", trimmed).put("language", language)
             .toString().toByteArray(Charsets.UTF_8)
-        val audio = request(SPEAK_PATH, "application/json", body, idToken, 2 * 1024 * 1024)
+        val audio = request(SPEAK_PATH, "application/json", "audio/wav", body, idToken, 2 * 1024 * 1024)
         if (audio.size <= 44 || String(audio, 0, 4, Charsets.US_ASCII) != "RIFF" ||
             String(audio, 8, 4, Charsets.US_ASCII) != "WAVE" ||
             ByteBuffer.wrap(audio, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() + 8 != audio.size.toLong()) {
@@ -76,11 +76,11 @@ internal class SupplierRestockVoiceClient(
         return audio
     }
 
-    private suspend fun request(path: String, contentType: String, body: ByteArray, token: String, limit: Int): ByteArray {
+    private suspend fun request(path: String, contentType: String, responseType: String, body: ByteArray, token: String, limit: Int): ByteArray {
         val origin = SupplierRestockVoiceContract.previewOrigin(previewUrl)
             ?: throw IOException("Speech unavailable")
         require(token.isNotBlank() && !token.contains('\n') && !token.contains('\r'))
-        return withTimeout(20_000) {
+        return withTimeoutOrNull(20_000) {
             suspendCancellableCoroutine { continuation ->
                 val connection = (origin.resolve(path).toURL().openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = false
@@ -98,7 +98,8 @@ internal class SupplierRestockVoiceClient(
                     try {
                         if (!continuation.isActive) return@execute
                         connection.outputStream.use { it.write(body) }
-                        if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("Speech unavailable")
+                        if (connection.responseCode != HttpURLConnection.HTTP_OK ||
+                            !matchesMime(connection.contentType, responseType)) throw IOException("Speech unavailable")
                         val length = connection.contentLengthLong
                         if (length > limit) throw IOException("Invalid speech response")
                         val result = connection.inputStream.use { input ->
@@ -118,10 +119,12 @@ internal class SupplierRestockVoiceClient(
                     } finally { connection.disconnect() }
                 }
             }
-        }
+        } ?: throw IOException("Speech unavailable")
     }
 
     internal companion object {
+        fun matchesMime(actual: String?, expected: String): Boolean =
+            actual?.substringBefore(';')?.trim()?.equals(expected, ignoreCase = true) == true
         const val SPEAK_PATH = "/v1/voice/gnani/speak"
         fun transcribePath(english: Boolean): String =
             "/v1/voice/gnani/transcribe?language=" + if (english) "en-IN" else "hi-IN"

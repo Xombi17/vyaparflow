@@ -42,6 +42,14 @@ class SupplierRestockVoiceTest {
         assertFalse(SupplierRestockVoiceClient("").isConfigured())
     }
 
+    @Test fun relayResponseMimeMustMatchExpectedType() {
+        assertTrue(SupplierRestockVoiceClient.matchesMime("Application/JSON; charset=utf-8", "application/json"))
+        assertTrue(SupplierRestockVoiceClient.matchesMime("audio/wav", "audio/wav"))
+        assertFalse(SupplierRestockVoiceClient.matchesMime("audio/wav", "application/json"))
+        assertFalse(SupplierRestockVoiceClient.matchesMime("audio/wav-extra", "audio/wav"))
+        assertFalse(SupplierRestockVoiceClient.matchesMime(null, "audio/wav"))
+    }
+
     @Test fun wavRejectsEmptyAndOversizedClips() {
         assertThrows(IllegalArgumentException::class.java) { SupplierRestockVoiceContract.wav(shortArrayOf()) }
         assertThrows(IllegalArgumentException::class.java) {
