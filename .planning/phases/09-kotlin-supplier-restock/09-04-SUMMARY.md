@@ -1,9 +1,13 @@
-# Phase 09-04 · partial voice contract
+# Phase 09-04 · supplier voice UI handoff
 
-Base: `bcbf25189658862456bea1e3b21cb62919301db2`. Branch: `codex/phase-09-04-restock-voice`. Result: the commit containing this summary. This is an incomplete foundation, not a completed voice integration.
+Base: `b7e81d676a97160280911d279219afa7fafd8475`; reviewed wave 3 base `bcbf25189658862456bea1e3b21cb62919301db2`. Branch: `codex/phase-09-04-restock-voice`; result: commit containing this summary. The independently assigned voice client must be integrated before this change can compile.
 
-Added isolated helpers for canonical 16 kHz mono PCM16 WAV encoding, a fail-closed HTTPS origin and account/mode gate, and draft/account/revision equality, with focused unit tests. These helpers are not connected to production capture, transport or review and do not establish any runtime behavior. They require review and integration before use.
+The stock-only sheet adds bounded microphone capture, a separate editable correction, explicit quantity application, and readback of the selected item and quantity. A correction invalidates review and does not write stock. The existing photo and manual line remain intact, selection remains explicit and the existing confirmation path writes. Cloud requests require cloud AI mode, connectivity, a configured client, and the matching non-anonymous signed-in account. Device readback and manual correction are fallbacks. The sheet cancels voice work on draft edits, lifecycle pause, account changes and close; the speech controller suspends wake capture while supplier audio is active.
 
-Still needed: compile-time preview configuration, authenticated bounded Gnani requests and playback, microphone and wake-word exclusion and lifecycle cancellation, correction parsing and UI, revision invalidation across every edit/session change, reviewed readback and explicit confirmation integration. The existing stock-only manual path is unchanged. No provider, account, preview or device access was attempted.
+Only `git diff --check` was run; no CI, local build or tests, provider calls, Firebase actions, or device testing were performed in this lane. Client integration, GitHub Actions verification, live provider evidence and physical device QA remain pending. Next owner: Sol for integration and review; Varad for physical-device QA and authorized provider setup.
 
-Verification: `git diff --check` passed. Per assignment no local build or tests were run; GitHub Actions verification is pending the orchestrator. Physical-device, cloud-provider and fixture evidence remain outstanding. Next owner: Sol to decide whether to continue this partial lane or replace it, review implementation and arrange CI; Varad owns device and authorized preview verification.
+## Focused review repair
+
+In-memory MediaPlayer playback accepts supported WAV layouts without assuming a fixed header. Permission callbacks are tied to the originating draft and revision. Audio operations retain exclusive controller ownership until recorder or player release, and prevent overlapping operations and confirmation. Quantity parsing accepts only a complete explicit phrase; uncertain or multi-value corrections require manual entry. Readback requests mixed Hindi-English audio. Focused parser tests were added but not run; GitHub Actions, provider and device evidence remain pending. `git diff --check` passed.
+
+The final UI repair adds a bounded playback timeout, idempotent player release, synchronous modal-close cancellation, permission retry feedback and positive bounded quantity parsing with sentence punctuation. Parser tests were extended but remain unrun.
