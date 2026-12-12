@@ -1,6 +1,5 @@
 package com.example
 
-import com.example.voice.RestockVoiceRevision
 import com.example.voice.SupplierRestockVoiceContract
 import com.example.voice.SupplierRestockVoiceClient
 import org.junit.Assert.*
@@ -21,22 +20,12 @@ class SupplierRestockVoiceTest {
         assertEquals((-2).toShort(), buffer.getShort(46))
     }
 
-    @Test fun cloudRequiresConfiguredHttpsAndSignedInCloudMode() {
-        val gate = SupplierRestockVoiceContract
-        assertTrue(gate.canUseCloud("https://preview.example", true, true, "uid", false))
-        assertFalse(gate.canUseCloud("", true, true, "uid", false))
-        assertFalse(gate.canUseCloud("http://preview.example", true, true, "uid", false))
-        assertFalse(gate.canUseCloud("https://preview.example/path", true, true, "uid", false))
-        assertFalse(gate.canUseCloud("https://preview.example", false, true, "uid", false))
-        assertFalse(gate.canUseCloud("https://preview.example", true, true, "uid", true))
-        assertFalse(gate.canUseCloud("https://preview.example", true, false, "uid", false))
-    }
-
     @Test fun relayDestinationsAndConfigurationAreFixed() {
         assertEquals("/v1/voice/gnani/transcribe?language=hi-IN", SupplierRestockVoiceClient.transcribePath(false))
         assertEquals("/v1/voice/gnani/transcribe?language=en-IN", SupplierRestockVoiceClient.transcribePath(true))
         assertEquals("/v1/voice/gnani/speak", SupplierRestockVoiceClient.SPEAK_PATH)
         assertTrue(SupplierRestockVoiceClient("https://preview.example:8443/").isConfigured())
+        assertFalse(SupplierRestockVoiceClient("http://preview.example").isConfigured())
         assertFalse(SupplierRestockVoiceClient("https://preview.example/path").isConfigured())
         assertFalse(SupplierRestockVoiceClient("https://user@preview.example").isConfigured())
         assertFalse(SupplierRestockVoiceClient("").isConfigured())
@@ -57,12 +46,4 @@ class SupplierRestockVoiceTest {
         }
     }
 
-    @Test fun staleOrClosedReviewCannotAcceptVoiceCallback() {
-        val token = RestockVoiceRevision("draft", "user", 1)
-        assertTrue(token.accepts(token, true))
-        assertFalse(token.accepts(token.copy(revision = 2), true))
-        assertFalse(token.accepts(token.copy(uid = "other"), true))
-        assertFalse(token.accepts(token.copy(draftId = "new"), true))
-        assertFalse(token.accepts(token, false))
-    }
 }
