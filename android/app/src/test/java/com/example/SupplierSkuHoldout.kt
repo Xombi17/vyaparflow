@@ -28,9 +28,9 @@ object SupplierSkuHoldout {
     // Train-only examples are fictional and must never be passed to the scoring function.
     val trainOnly = listOf(
         Row("train-001", "sona masuri chawal 5 kilo", "sku_rice_5kg", false),
-        Row("train-002", "arhar ki daal", "sku_tur_dal_1kg", false),
-        Row("train-003", "sarson ka tel", "sku_mustard_oil_1l", false),
-        Row("train-004", "gehu ka atta", "sku_atta_2kg", false)
+        Row("train-002", "arhar ki daal 1 kilo", "sku_tur_dal_1kg", false),
+        Row("train-003", "sarson ka tel 1 liter", "sku_mustard_oil_1l", false),
+        Row("train-004", "gehu ka atta 2 kilo", "sku_atta_2kg", false)
     )
 
     // SHA-256 is over UTF-8 rows joined as id|query|expectedSkuId-or-ABSTAIN|hard, newline terminated.
