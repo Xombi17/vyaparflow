@@ -66,6 +66,16 @@ VF-01 local update, 29 November. The About Vyapar Flow and Core Features labels 
 
 [Original Android capability inventory](STATUS.md) · [Android technical context](CONTEXT.md)
 
+## Phase 09 supplier restock
+
+| Scope | Status | Evidence and next check |
+| --- | --- | --- |
+| Photo and manual line review with stock-only confirmation | Prototype | Existing SKU, reviewed quantity and one stock-only Firebase transaction. Tests cover local stock and draft guards. Check the physical fixture phone for a single 4 → 16 update, retry, stale or unknown SKU and cross-user denial. [09-02 summary](.planning/phases/09-kotlin-supplier-restock/09-02-SUMMARY.md) |
+| Gnani speech correction and readback | Prototype | Fixture-authenticated relay and Kotlin voice wiring are integrated with manual correction and device readback fallback. Check real Prisma and Timbre through the approved preview and confirm again after a correction. [Relay](.planning/phases/09-kotlin-supplier-restock/09-03-SUMMARY.md) · [Android voice](.planning/phases/09-kotlin-supplier-restock/09-04-SUMMARY.md) |
+| Adaption alias evaluation | Blocked | The fixed 30-case baseline was scored before augmentation. Comparison awaits authorized access and a genuine screened export. [09-05 fallback](.planning/phases/09-kotlin-supplier-restock/09-05-SUMMARY.md) |
+
+Wave 3 Android, backend and frontend checks passed on `478c541`. [GitHub Actions](https://github.com/Xombi17/vyaparflow/actions/runs/48958080152) · [Fixture verification plan](.planning/phases/09-kotlin-supplier-restock/09-06-PLAN.md)
+
 ## Later roadmap
 
 | ID | Feature | Status | Target |

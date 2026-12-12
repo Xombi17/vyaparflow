@@ -26,7 +26,19 @@
 | --- | --- | --- |
 | INV-02 | Persist automatic inventory movements and low-stock alerts. | Confirmed sale deducts stock, restock adds it, and retries apply once. Crossing from above to at or below the SKU threshold opens one alert. An additional decrease creates no duplicate. Restocking above clears it, and a later crossing can open another alert. |
 
-## Current repository audit
+## Phase 09 supplier restock
+
+| ID | Requirement | Evidence to collect |
+| --- | --- | --- |
+| RESTOCK-01 | Review one photographed supplier line against one existing SKU. | Actual photo and visible source line, editable SKU and quantity, and a clear label when source text was entered manually. Missing or ambiguous values require review. |
+| RESTOCK-02 | Confirm one stock-only change on an authorized fixture account. | Existing Firebase transaction shows stock 4 → 16 on Android and, where available, in the dashboard. Check unknown SKU, duplicate tap/retry and cross-user write. |
+| RESTOCK-03 | Use authenticated Gnani speech to correct and read back the draft. | Real Prisma and Timbre responses on the test path, visible Hinglish correction and a fresh confirm. Existing Deepgram routes pass their checks. Label any fallback. |
+| RESTOCK-04 | Measure the effect of Adaption-generated aliases. | Freeze 25–30 holdout cases and score the baseline before augmentation. Record the export and controlled comparison, including abstentions and misses. |
+| RESTOCK-05 | Deliver fixture-only evidence within the authorized scope. | Exact SHA, API and Android test results, physical phone walkthrough, limits and sponsor evidence. Pursue publication only in an approved eligibility lane. |
+
+**Current coverage.** [GitHub Actions](https://github.com/Xombi17/vyaparflow/actions/runs/48958080152) passed on wave 3 source `478c541`. The unit tests cover the stock guards and mocked relay. Phone behavior, the live 4 → 16 write, cross-user denial and live Gnani remain pending in [09-06](phases/09-kotlin-supplier-restock/09-06-PLAN.md). The frozen baseline exists and Adaption comparison awaits a genuine export. [09-05 fallback](phases/09-kotlin-supplier-restock/09-05-SUMMARY.md)
+
+## Original baseline audit (28 November 2026)
 
 | Area | Observed | Consequence |
 | --- | --- | --- |

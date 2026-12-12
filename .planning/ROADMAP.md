@@ -8,7 +8,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 
 ## How we work
 
-- Codex coordinates phase planning, file ownership, integration, and verification. Use the [team handoff](TEAM-HANDOFF.md) to record deliverables, blockers, and the next owner.
+- The active orchestrator coordinates planning, file ownership, integration and verification. Use the [team handoff](TEAM-HANDOFF.md) to record deliverables, blockers and the next owner.
 - Varad owns Android, FastAPI, Firebase, and release integration. Delegate Android and API work as separate lanes with a named integration owner when they touch the same contract.
 - Shreyesh owns Next.js. Build the fixture-only UI in Google AI Studio, review the ZIP, and import it into the monorepo. Connect the approved Firebase project during integration.
 - Tanmay is the proposed physical-device and demo QA owner. Varad covers the checks if the assignment is still open.
@@ -27,6 +27,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 - [ ] **Phase 6.1: Production readiness for real users**
 - [ ] **Phase 7: Final-year pilot**
 - [ ] **Phase 8: Production and partner integrations**
+- [ ] **Phase 9: Kotlin supplier restock** (09-01–04 integrated, 09-05 blocked, 09-06 next)
 
 ## Phase Details
 
@@ -226,6 +227,25 @@ Move sales, restocks and inventory movements to FastAPI transactions with intege
   1. Provider callbacks and partner workflows have verified sandbox evidence before going live.
 
 Measure voice accuracy across dialects and device tiers, implement deletion and retention, instrument reliability, and integrate partner sandbox and then live ONDC, logistics, signed payments, WhatsApp Business or accounting APIs according to actual access.
+
+### Phase 9: Kotlin supplier restock
+
+**Goal**: Capture one supplier delivery-note line in the existing Android app, correct it by voice, confirm one stock-only restock, and evaluate whether Adaption aliases improve SKU matching.
+
+- **Depends on**: The catalog and Firebase baseline from Phase 4, the FastAPI voice boundary from Phase 4.1, and explicit authorization to execute. Production and partner integrations are outside this phase’s prerequisites.
+- **Requirements**: RESTOCK-01, RESTOCK-02, RESTOCK-03, RESTOCK-04, RESTOCK-05.
+- **Owner**: Varad. Claude leads the next orchestration session from the [Phase 09 handoff](phases/09-kotlin-supplier-restock/09-CONTEXT.md).
+
+**Plans:** 6 plans
+
+- [x] [09-01](phases/09-kotlin-supplier-restock/09-01-PLAN.md) Freeze the fixture evaluation and score the baseline.
+- [x] [09-02](phases/09-kotlin-supplier-restock/09-02-PLAN.md) Build the Android supplier photo, review and stock transaction.
+- [x] [09-03](phases/09-kotlin-supplier-restock/09-03-PLAN.md) Add the authenticated Gnani FastAPI relay.
+- [x] [09-04](phases/09-kotlin-supplier-restock/09-04-PLAN.md) Wire Kotlin speech correction and read-back.
+- [ ] [09-05](phases/09-kotlin-supplier-restock/09-05-PLAN.md) Blocked on authorized Adaption access and a genuine export. [Baseline fallback](phases/09-kotlin-supplier-restock/09-05-SUMMARY.md).
+- [ ] [09-06](phases/09-kotlin-supplier-restock/09-06-PLAN.md) Next. Verify the tested source on the fixture phone, record live provider evidence or the agreed fallback, and prepare the merge handoff.
+
+Wave 3 source `478c541c185c0a29dde1fbaf3c944789a16b09cb` passed Android, backend and frontend checks in [GitHub Actions](https://github.com/Xombi17/vyaparflow/actions/runs/48958080152). The main merge review follows 09-06 and the fixture-phone walkthrough. Release and submission have separate approvals.
 
 ## Minimum implementation contract
 

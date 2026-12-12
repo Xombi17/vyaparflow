@@ -10,6 +10,10 @@ On the public homepage, open a sample dashboard or sign in with Google and creat
 
 Suggested pitch: “A merchant speaks a product into their phone. The owner can review the saved listing on the web before sharing it.”
 
+## Phase 09 fixture continuation
+
+The supplier flow reviews one photographed line, corrects a draft by voice where available, and confirms one stock-only update to an existing SKU. The Android app owns confirmation. The dashboard observes the existing named Firebase stock record, and a fixture-scoped FastAPI relay provides Gnani speech. Wave 3 is CI-verified and awaits phone and live-provider evidence. The frozen SKU baseline is the fallback while Adaption is blocked. [Phase 09 context](phases/09-kotlin-supplier-restock/09-CONTEXT.md) · [09-06 verification](phases/09-kotlin-supplier-restock/09-06-PLAN.md)
+
 ## Architecture decision
 
 | Approach | Trade-off |
@@ -22,7 +26,7 @@ Use one Firebase project and challenge-only data. The laptop runs the Next.js da
 
 ## Repository and Android source policy
 
-The published monorepo uses this layout:
+The monorepo uses this layout:
 
 ```text
 vyaparflow/
@@ -35,11 +39,11 @@ vyaparflow/
   backend/
 ```
 
-The [public monorepo](https://github.com/Xombi17/vyaparflow) hosts the website, backend, planning, and self-contained submission branch.
+The [GitHub monorepo](https://github.com/Xombi17/vyaparflow) hosts the website, backend, planning, and self-contained submission branch.
 
 ### Android development workflow
 
-Develop in `android/` directly. Varad owns JDK 17 build and unit-test verification, Firebase provisioning, and physical-phone QA. Keep private credentials, signing keys, and real merchant data out of the repository.
+Develop in `android/` directly. Varad owns build verification, Firebase provisioning, and physical-phone QA. Use GitHub Actions via `gh` for the JDK 17 Android build and unit tests. Keep private credentials, signing keys, and real merchant data out of the repository.
 
 ## Product expansion
 
