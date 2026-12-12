@@ -107,7 +107,7 @@ class JsonBodyLimit:
             if event['type'] == 'http.disconnect':
                 return
             chunk = event.get('body', b'')
-            if len(body) + len(chunk) > 64 * 1024:
+            if len(body) + len(chunk) > (44 + 20 * 16_000 * 2 if scope['path'] == '/v1/voice/gnani/transcribe' else 64 * 1024):
                 return await JSONResponse({'detail': 'Request body too large'}, status_code=413)(scope, receive, send)
             body.extend(chunk)
             if not event.get('more_body'):

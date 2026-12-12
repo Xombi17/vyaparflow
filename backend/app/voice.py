@@ -121,6 +121,95 @@ async def speak(payload: Readback, key: str = Depends(deepgram_key)):
     return Response(result.content, media_type="audio/mpeg", headers=NO_CACHE)
 
 
+
+GNANI_STT_URL = "https://api.vachana.ai/stt/v3"
+GNANI_TTS_URL = "https://api.vachana.ai/api/v1/tts/inference"
+GNANI_MAX_OUTPUT = 2 * 1024 * 1024
+
+
+def gnani_key(token: dict = Depends(verify_firebase_token)) -> str:
+    allowed = {uid.strip() for uid in os.getenv("GNANI_FIXTURE_UIDS", "").split(",") if uid.strip()}
+    if not allowed:
+        raise HTTPException(503, "Cloud voice is unavailable")
+    if token.get("firebase", {}).get("sign_in_provider") in (None, "", "anonymous") or token.get("uid") not in allowed:
+        raise HTTPException(403, "Cloud voice requires an authorized fixture account")
+    key = os.getenv("GNANI_API_KEY", "").strip()
+    if not key:
+        raise HTTPException(503, "Cloud voice is unavailable")
+    return key
+
+
+async def gnani_request(url: str, key: str, limit: int, **kwargs) -> tuple[bytes, str]:
+    try:
+        async with asyncio.timeout(12):
+            async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+                async with client.stream("POST", url, headers={"X-API-Key-ID": key}, **kwargs) as result:
+                    result.raise_for_status()
+                    body = bytearray()
+                    async for chunk in result.aiter_bytes():
+                        if len(body) + len(chunk) > limit:
+                            raise HTTPException(502, "Invalid speech provider response")
+                        body.extend(chunk)
+                    return bytes(body), result.headers.get("content-type", "").partition(";")[0].lower()
+    except (TimeoutError, httpx.TimeoutException):
+        raise HTTPException(504, "Speech provider timed out") from None
+    except httpx.HTTPError:
+        raise HTTPException(502, "Speech provider unavailable") from None
+
+
+@router.post("/gnani/transcribe", response_model=Transcript)
+async def gnani_transcribe(request: Request, response: Response, key: str = Depends(gnani_key)):
+    if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "audio/wav":
+        raise HTTPException(415, "Send audio/wav")
+    language = request.query_params.get("language", "hi-IN")
+    if language not in ("hi-IN", "en-IN"):
+        raise HTTPException(422, "Invalid speech options")
+    wav = await request.body()
+    size = len(wav) - WAV_HEADER.size
+    if size <= 0 or size % 2 or WAV_HEADER.unpack_from(wav) != (
+        b"RIFF", len(wav) - 8, b"WAVE", b"fmt ", 16,
+        1, 1, 16_000, 32_000, 2, 16, b"data", size,
+    ):
+        raise HTTPException(422, "Send mono 16 kHz signed 16-bit PCM WAV with a 44-byte header")
+    data = {"model": "prisma-v3.0", "language_code": language}
+    if language == "hi-IN":
+        data["format"] = "codemix"
+    body, content_type = await gnani_request(GNANI_STT_URL, key, 16 * 1024,
+        data=data, files={"audio_file": ("clip.wav", wav, "audio/wav")})
+    import json
+    try:
+        result = json.loads(body)
+        transcript = result["transcript"]
+        if content_type != "application/json" or result.get("success") is not True or not isinstance(transcript, str) or len(transcript) > 2000:
+            raise ValueError()
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise HTTPException(502, "Invalid speech provider response") from None
+    response.headers.update(NO_CACHE)
+    return Transcript(transcript=transcript.strip())
+
+
+@router.post("/gnani/speak", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
+async def gnani_speak(request: Request, key: str = Depends(gnani_key)):
+    if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Send application/json")
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict) or set(payload) - {"text", "language"}:
+            raise ValueError()
+        text = payload.get("text")
+        language = payload.get("language", "hi-IN")
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 500 or language != "hi-IN":
+            raise ValueError()
+    except (ValueError, TypeError):
+        raise HTTPException(422, "Invalid speech options") from None
+    body, content_type = await gnani_request(GNANI_TTS_URL, key, GNANI_MAX_OUTPUT, json={
+        "text": text.strip(), "voice": "Shivani", "model": "timbre-v3.0", "language": language,
+        "audio_config": {"sample_rate": 48000, "container": "wav"},
+    })
+    if content_type != "audio/wav" or len(body) < 44 or body[:4] != b"RIFF" or body[8:12] != b"WAVE":
+        raise HTTPException(502, "Invalid speech provider response")
+    return Response(body, media_type="audio/wav", headers=NO_CACHE)
+
 class NormalizeRequest(BaseModel):
     transcript: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     language: str = "hi"
