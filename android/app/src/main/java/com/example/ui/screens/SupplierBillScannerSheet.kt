@@ -440,7 +440,7 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
             if (product != null && amount != null && amount in 1..1_000_000 && product.stockQty in 0..1_000_000 && amount <= 1_000_000 - product.stockQty && state.notes.isNotBlank() && !state.notes.contains('\n') && !state.notes.contains('\r') && state.photoBitmap != null) {
                 Text("Review: ${product.nameEnglish} · ${product.id}, ${product.stockQty} + $amount = ${product.stockQty + amount}")
                 if (!reviewed) OutlinedButton(onClick = { reviewed = true }, enabled = !state.applying && !state.restockFinished) { Text("Review item and quantity") }
-                else Button(onClick = { onConfirm(state.operationId, state.notes, state.photoBitmap, product, amount) }, enabled = !state.applying && !state.restockFinished) { Text("Confirm stock update") }
+                else Button(onClick = { if (reviewed && selected == product && quantity.toLongOrNull() == amount) onConfirm(state.operationId, state.notes, state.photoBitmap, product, amount) }, enabled = !state.applying && !state.restockFinished) { Text("Confirm stock update") }
             }
             state.error?.let { Text(it) }
             if (state.restockFinished && !state.applying) Text("This draft is finished. Verify stock before starting a new review if the outcome is unresolved.")

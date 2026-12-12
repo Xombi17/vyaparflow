@@ -616,28 +616,24 @@ class VyaparViewModel(
 
     fun scanSupplierBill() {
         val cur = _supplierBillState.value
+        if (!cur.open) return
         if (cur.photoBitmap == null && cur.notes.isBlank()) {
             _supplierBillState.value = cur.copy(error = "Capture a bill photo, pick from gallery, or type items first.")
             return
         }
+        _supplierBillState.value = cur.copy(scanning = true, error = null)
         viewModelScope.launch {
-            _supplierBillState.value = cur.copy(scanning = true, error = null)
             val result = aiEngine.parseSupplierBill(
                 photoBitmap = cur.photoBitmap,
                 notes = cur.notes,
                 dialect = _selectedDialect.value,
                 aiMode = _aiMode.value
             )
-            result.onSuccess { draft ->
-                _supplierBillState.value = _supplierBillState.value.copy(
-                    scanning = false,
-                    draft = draft,
-                    error = null
-                )
-            }.onFailure { err ->
-                _supplierBillState.value = _supplierBillState.value.copy(
-                    scanning = false,
-                    error = err.localizedMessage ?: "Failed to extract supplier bill."
+            _supplierBillState.update { current ->
+                if (!current.open || current.operationId != cur.operationId) current
+                else result.fold(
+                    onSuccess = { draft -> current.copy(scanning = false, draft = draft, error = null) },
+                    onFailure = { err -> current.copy(scanning = false, error = err.localizedMessage ?: "Failed to extract supplier bill.") }
                 )
             }
         }
