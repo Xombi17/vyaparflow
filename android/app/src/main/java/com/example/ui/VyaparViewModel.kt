@@ -131,14 +131,28 @@ data class CatalogStudioState(
 )
 
 data class SupplierBillScanState(
+    val operationId: String = UUID.randomUUID().toString(),
     val open: Boolean = false,
     val photoBitmap: Bitmap? = null,
     val notes: String = "",
     val scanning: Boolean = false,
     val applying: Boolean = false,
     val draft: SupplierBillDraft? = null,
-    val error: String? = null
+    val error: String? = null,
+    val restockFinished: Boolean = false
 )
+
+/** The same gate is used before every stock write, including delayed callbacks. */
+internal fun mayBeginSupplierRestock(open: Boolean, currentId: String, reviewedId: String,
+    applying: Boolean, finished: Boolean, photoMatches: Boolean, notes: String, reviewedNotes: String): Boolean =
+    open && currentId == reviewedId && !applying && !finished && photoMatches &&
+        notes == reviewedNotes && notes.isNotBlank() && !notes.contains('\n') && !notes.contains('\r')
+
+internal fun SupplierBillScanState.beginRestock(id: String, reviewedNotes: String, reviewedPhoto: Bitmap?): SupplierBillScanState? {
+    if (!mayBeginSupplierRestock(open, operationId, id, applying, restockFinished,
+            photoBitmap != null && photoBitmap === reviewedPhoto, notes, reviewedNotes)) return null
+    return copy(applying = true, restockFinished = true, error = null)
+}
 
 enum class RemoteSimulationType(val label: String) {
     UDHAAR_CLEARANCE("Clear Pending Udhaar"),
@@ -552,11 +566,43 @@ class VyaparViewModel(
 
     // --- SUPPLIER BILL SCANNER (AUTO-RESTOCK + GST INPUT TAX CREDIT) ---
 
+    fun confirmSupplierRestock(operationId: String, reviewedNotes: String, reviewedPhoto: Bitmap?, product: Product, quantity: Long) {
+        val state = _supplierBillState.value
+        val begun = state.beginRestock(operationId, reviewedNotes, reviewedPhoto) ?: return
+        _supplierBillState.value = begun
+        viewModelScope.launch {
+            // A cancelled or failed attempt remains terminal. No automatic second write.
+            val result = try {
+                repository.applySupplierRestock(currentUserId, product, quantity)
+            } catch (cancelled: CancellationException) {
+                if (_supplierBillState.value.operationId == operationId) {
+                    _supplierBillState.value = _supplierBillState.value.copy(applying = false,
+                        error = "Outcome unresolved. Verify server stock before a new review.")
+                }
+                throw cancelled
+            }
+            if (!_supplierBillState.value.open || _supplierBillState.value.operationId != operationId ||
+                (!isGuestDemo && com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid != currentUserId)) return@launch
+            _supplierBillState.value = _supplierBillState.value.copy(
+                applying = false, error = result.fold({ "Stock updated: ${product.stockQty} → ${product.stockQty + quantity}." },
+                    { it.localizedMessage ?: "Outcome unresolved. Verify server stock before starting again." })
+            )
+        }
+    }
+
     fun openSupplierBillScanner() {
+        if (_supplierBillState.value.applying) return
         _supplierBillState.value = SupplierBillScanState(open = true)
     }
 
+    fun updateSupplierRestockPhoto(operationId: String, bitmap: Bitmap?) {
+        val state = _supplierBillState.value
+        if (state.open && state.operationId == operationId && !state.applying && !state.restockFinished)
+            _supplierBillState.value = state.copy(photoBitmap = bitmap, error = null)
+    }
+
     fun closeSupplierBillScanner() {
+        if (_supplierBillState.value.applying) return
         _supplierBillState.value = SupplierBillScanState(open = false)
     }
 
@@ -570,28 +616,24 @@ class VyaparViewModel(
 
     fun scanSupplierBill() {
         val cur = _supplierBillState.value
+        if (!cur.open) return
         if (cur.photoBitmap == null && cur.notes.isBlank()) {
             _supplierBillState.value = cur.copy(error = "Capture a bill photo, pick from gallery, or type items first.")
             return
         }
+        _supplierBillState.value = cur.copy(scanning = true, error = null)
         viewModelScope.launch {
-            _supplierBillState.value = cur.copy(scanning = true, error = null)
             val result = aiEngine.parseSupplierBill(
                 photoBitmap = cur.photoBitmap,
                 notes = cur.notes,
                 dialect = _selectedDialect.value,
                 aiMode = _aiMode.value
             )
-            result.onSuccess { draft ->
-                _supplierBillState.value = _supplierBillState.value.copy(
-                    scanning = false,
-                    draft = draft,
-                    error = null
-                )
-            }.onFailure { err ->
-                _supplierBillState.value = _supplierBillState.value.copy(
-                    scanning = false,
-                    error = err.localizedMessage ?: "Failed to extract supplier bill."
+            _supplierBillState.update { current ->
+                if (!current.open || current.operationId != cur.operationId) current
+                else result.fold(
+                    onSuccess = { draft -> current.copy(scanning = false, draft = draft, error = null) },
+                    onFailure = { err -> current.copy(scanning = false, error = err.localizedMessage ?: "Failed to extract supplier bill.") }
                 )
             }
         }

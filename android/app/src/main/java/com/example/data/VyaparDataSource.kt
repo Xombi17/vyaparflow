@@ -9,6 +9,9 @@ import java.util.Date
 import kotlin.random.Random
 
 interface VyaparDataSource {
+    suspend fun applySupplierRestock(userId: String, product: Product, quantity: Long): Result<Unit> =
+        Result.failure(IllegalStateException("Stock-only restock is unavailable in guest mode."))
+
     fun observeProfile(userId: String): Flow<MerchantProfile?>
     fun observeProducts(userId: String): Flow<List<Product>>
     fun observeOrders(userId: String): Flow<List<Order>>
