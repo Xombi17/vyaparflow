@@ -27,7 +27,7 @@ Use the 24-hour time boxes from kickoff. Anchor release work to the participant 
 - [ ] **Phase 6.1: Production readiness for real users**
 - [ ] **Phase 7: Final-year pilot**
 - [ ] **Phase 8: Production and partner integrations**
-- [ ] **Phase 9: Kotlin supplier restock** (implementation ready; acceptance deferred)
+- [ ] **Phase 9: Kotlin supplier restock** (implementation ready; fixture acceptance resumed)
 
 ## Phase Details
 
@@ -243,7 +243,7 @@ Measure voice accuracy across dialects and device tiers, implement deletion and 
 - [x] [09-03](phases/09-kotlin-supplier-restock/09-03-PLAN.md) Add the authenticated Gnani FastAPI relay.
 - [x] [09-04](phases/09-kotlin-supplier-restock/09-04-PLAN.md) Wire Kotlin speech correction and read-back.
 - [ ] [09-05](phases/09-kotlin-supplier-restock/09-05-PLAN.md) Blocked on authorized Adaption access and a genuine export. [Baseline fallback](phases/09-kotlin-supplier-restock/09-05-SUMMARY.md).
-- [ ] [09-06](phases/09-kotlin-supplier-restock/09-06-PLAN.md) CI and phone APK delivery done; fixture acceptance deferred. Verify product behavior and live provider evidence or agreed fallback before merge handoff.
+- [ ] [09-06](phases/09-kotlin-supplier-restock/09-06-PLAN.md) CI and phone APK delivery done; fixture acceptance resumed. Verify stock, replay, isolation, and the agreed manual correction and device readback fallback before merge review.
 
 Wave 3 source `478c541c185c0a29dde1fbaf3c944789a16b09cb` passed Android, backend and frontend checks in [GitHub Actions](https://github.com/Xombi17/vyaparflow/actions/runs/48958080152). The main merge review follows 09-06 and the fixture-phone walkthrough. Release and submission have separate approvals.
 

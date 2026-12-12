@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 09 actionable execution finished; fixture acceptance deferred
-last_updated: "2026-12-12T09:47:35.000Z"
-last_activity: 2026-12-12 — Prepared Claude handoff for the CI-verified Phase 09 candidate.
+stopped_at: Phase 09 fixture acceptance resumed; stock-4 SKU verification and device readback pending
+last_updated: "2026-12-12T10:59:19Z"
+last_activity: 2026-12-12 — Owner confirmed fictional signed-in shop and authorized one 4→16 test; phone evidence pending.
 progress:
   total_phases: 12
   completed_phases: 8
@@ -18,9 +18,9 @@ progress:
 
 ## Current Position
 
-**Current assignment, 12 December 2026.** Plans 09-01–04 are integrated; 09-05 delivered its frozen baseline fallback. No Adaption experiment or sponsor claim without an authorized genuine screened export. 09-06 CI and private phone APK delivery are done; all currently actionable execution is finished. Varad deferred fixture and phone acceptance; [09-06](phases/09-kotlin-supplier-restock/09-06-SUMMARY.md) records remaining gates. Prune waits for the verified Gnani/restock flow.
+**Current assignment, 12 December 2026.** Plans 09-01–04 are integrated; 09-05 delivered its frozen baseline fallback. Owner confirmed signed-in shop is fictional and authorized one 4→16 test, using manual correction plus device readback rather than requiring live Gnani. Identify and verify existing SKU at 4 before updating. A second authorized fictional account is still needed. No Adaption export or sponsor claims; live Gnani remains unverified. No merge, APK release or submission. [09-06](phases/09-kotlin-supplier-restock/09-06-SUMMARY.md) records evidence and gates.
 
-**CI and installation.** Tested product source `478c541c185c0a29dde1fbaf3c944789a16b09cb`; guarded packaging SHA `f419b4f46333405fa76260132a719285e7aea1f4`; [CI run 48962180272](https://github.com/Xombi17/vyaparflow/actions/runs/48962180272) passed Android, backend and frontend jobs. APK installed on the authorized phone; product behavior, stock 4→16, replay, account isolation and voice remain unverified. Eligibility, merge, release and submission remain separate gates.
+**CI and installation.** Tested product source `478c541c185c0a29dde1fbaf3c944789a16b09cb`; guarded packaging SHA `f419b4f46333405fa76260132a719285e7aea1f4`; [CI run 48962180272](https://github.com/Xombi17/vyaparflow/actions/runs/48962180272) passed Android, backend and frontend jobs. APK installed on the authorized phone. After fixing local MCP stdio framing, the worker opened the stock-only sheet. No stock-4 SKU was visible; owner authorized one disposable SKU at 4 with publishing off. See the 09-06 summary for phone evidence. Eligibility, merge, release and submission remain separate gates.
 
 ### Earlier Phase 06 release checkpoint
 
