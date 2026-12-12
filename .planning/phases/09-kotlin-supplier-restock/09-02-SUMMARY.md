@@ -13,3 +13,7 @@
 - Gallery decode uses bounded sampling, and camera/picker callbacks carry the originating draft ID. Device legibility, lifecycle behavior and memory use remain unverified.
 - JDK 17 `./gradlew :app:assembleDebug :app:testDebugUnitTest` passed after the repair: 41 tests, 0 failures/errors/skips. The focused tests exercise the production snapshot guard for fixture 4→16, absent product, owner mismatch, stale stock/timestamp, nullable timestamps, bounds and rejection of an already changed stock; they exercise the production entry gate for repeated, stale and incomplete reviews. These are local guard tests, not Firestore transaction, offline, cancellation/lifecycle or concurrent-device integration evidence. Actual Firebase rules denial, transaction behavior, uncertain network outcome and physical device QA remain unverified.
 - 09-04 callback seam: `VyaparApp.kt` passes draft ID, reviewed source and photo through `onConfirmRestock` to `VyaparViewModel.confirmSupplierRestock`; `SupplierBillScannerSheet.kt` owns the review and callback. Transfer those files to the voice lane after integration; any spoken correction must invalidate review before the confirm callback.
+
+## Callback repair
+
+- Code result `daa675e9552104f3407139246d68b19585d5f69c` binds legacy scan completion to the original open draft ID; the stock confirm callback rechecks current review, SKU and quantity. JDK 17 `./gradlew :app:assembleDebug :app:testDebugUnitTest` passed (41 tests). No device or asynchronous lifecycle integration test was performed.
