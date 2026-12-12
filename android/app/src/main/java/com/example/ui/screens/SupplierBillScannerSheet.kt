@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.os.Build
 import android.provider.MediaStore
@@ -85,7 +86,8 @@ import com.example.util.GstInvoicePdfGenerator
 fun SupplierBillScannerSheet(
     state: SupplierBillScanState,
     products: List<Product>,
-    onConfirmRestock: (Product, Long) -> Unit,
+    onConfirmRestock: (String, String, Bitmap?, Product, Long) -> Unit,
+    onRestockPhoto: (String, Bitmap?) -> Unit,
     onUpdatePhoto: (Bitmap?) -> Unit,
     onUpdateNotes: (String) -> Unit,
     onScanBill: () -> Unit,
@@ -95,7 +97,7 @@ fun SupplierBillScannerSheet(
 ) {
     var legacy by remember { mutableStateOf(false) }
     if (!legacy) {
-        SupplierRestockSheet(state, products, onUpdatePhoto, onUpdateNotes, onConfirmRestock, onDismiss) { legacy = true }
+        SupplierRestockSheet(state, products, onRestockPhoto, onUpdateNotes, onConfirmRestock, onDismiss) { legacy = true }
         return
     }
     BackHandler { onDismiss() }
@@ -387,18 +389,31 @@ fun SupplierBillScannerSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Product>, onPhoto: (Bitmap?) -> Unit, onNotes: (String) -> Unit, onConfirm: (Product, Long) -> Unit, onDismiss: () -> Unit, onLegacy: () -> Unit) {
+private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Product>, onPhoto: (String, Bitmap?) -> Unit, onNotes: (String) -> Unit, onConfirm: (String, String, Bitmap?, Product, Long) -> Unit, onDismiss: () -> Unit, onLegacy: () -> Unit) {
     val context = LocalContext.current
-    var selected by remember { mutableStateOf<Product?>(null) }
-    var quantity by remember { mutableStateOf("") }
-    var reviewed by remember { mutableStateOf(false) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { if (it != null) { onPhoto(it); selected = null; reviewed = false } }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) camera.launch(null) }
+    var selected by remember(state.operationId) { mutableStateOf<Product?>(null) }
+    var quantity by remember(state.operationId) { mutableStateOf("") }
+    var reviewed by remember(state.operationId) { mutableStateOf(false) }
+    var pendingPhotoId by remember { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        val id = pendingPhotoId; pendingPhotoId = null
+        if (bitmap != null && id != null && id == state.operationId) { onPhoto(id, bitmap); selected = null; reviewed = false }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it && pendingPhotoId == state.operationId) camera.launch(null) else pendingPhotoId = null
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) try {
-            val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri))
-                else @Suppress("DEPRECATION") MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
-            onPhoto(bitmap); selected = null; reviewed = false
+        val id = pendingPhotoId; pendingPhotoId = null
+        if (uri != null && id != null && id == state.operationId) try {
+            // Decode at most approximately 2048px on the longest edge without loading full size.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            require(bounds.outWidth > 0 && bounds.outHeight > 0)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            if (bitmap != null) { onPhoto(id, bitmap); selected = null; reviewed = false }
         } catch (_: Exception) { }
     }
     val candidates = products.filter { it.id.isNotBlank() }.distinctBy { it.id }
@@ -410,8 +425,8 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
             Text("Supplier note · stock only", style = MaterialTheme.typography.headlineSmall)
             Text("Choose a photo, enter one line and explicitly review an existing product and quantity.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera.launch(null) else permission.launch(Manifest.permission.CAMERA) }, enabled = !state.applying && !state.restockFinished) { Text("Camera") }
-                OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !state.applying && !state.restockFinished) { Text("Gallery") }
+                OutlinedButton(onClick = { pendingPhotoId = state.operationId; if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera.launch(null) else permission.launch(Manifest.permission.CAMERA) }, enabled = !state.applying && !state.restockFinished) { Text("Camera") }
+                OutlinedButton(onClick = { pendingPhotoId = state.operationId; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !state.applying && !state.restockFinished) { Text("Gallery") }
             }
             state.photoBitmap?.let { Image(it.asImageBitmap(), contentDescription = "Supplier note photo", modifier = Modifier.fillMaxWidth().height(220.dp), contentScale = ContentScale.Fit) }
             OutlinedTextField(value = state.notes, onValueChange = { onNotes(it); selected = null; reviewed = false }, label = { Text("Manual line entry") }, modifier = Modifier.fillMaxWidth(), enabled = !state.applying && !state.restockFinished)
@@ -425,10 +440,10 @@ private fun SupplierRestockSheet(state: SupplierBillScanState, products: List<Pr
             if (product != null && amount != null && amount in 1..1_000_000 && product.stockQty in 0..1_000_000 && amount <= 1_000_000 - product.stockQty && state.notes.isNotBlank() && !state.notes.contains('\n') && !state.notes.contains('\r') && state.photoBitmap != null) {
                 Text("Review: ${product.nameEnglish} · ${product.id}, ${product.stockQty} + $amount = ${product.stockQty + amount}")
                 if (!reviewed) OutlinedButton(onClick = { reviewed = true }, enabled = !state.applying && !state.restockFinished) { Text("Review item and quantity") }
-                else Button(onClick = { onConfirm(product, amount) }, enabled = !state.applying && !state.restockFinished) { Text("Confirm stock update") }
+                else Button(onClick = { onConfirm(state.operationId, state.notes, state.photoBitmap, product, amount) }, enabled = !state.applying && !state.restockFinished) { Text("Confirm stock update") }
             }
             state.error?.let { Text(it) }
-            if (state.restockFinished) Text("Close and reopen to begin a fresh review.")
+            if (state.restockFinished && !state.applying) Text("This draft is finished. Verify stock before starting a new review if the outcome is unresolved.")
             OutlinedButton(onClick = onLegacy, enabled = !state.applying && !state.restockFinished) { Text("Open legacy bill and GST scanner") }
             OutlinedButton(onClick = onDismiss, enabled = !state.applying) { Text("Close") }
         }

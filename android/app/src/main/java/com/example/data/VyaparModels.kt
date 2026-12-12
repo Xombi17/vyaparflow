@@ -444,3 +444,14 @@ object GstCalculator {
 /** Validates a stock-only review before attempting any write. */
 internal fun reviewedRestockTarget(stock: Long, quantity: Long): Long? =
     if (stock in 0..1_000_000 && quantity in 1..1_000_000 && quantity <= 1_000_000 - stock) stock + quantity else null
+
+/** Returns the only permitted stock update for the exact server snapshot reviewed. */
+internal fun supplierRestockSnapshotTarget(
+    expectedOwner: String, product: Product, quantity: Long, exists: Boolean,
+    actualOwner: String?, actualStock: Long?, actualTimestamp: com.google.firebase.Timestamp?
+): Long? {
+    if (product.id.isBlank() || product.id.contains('/') || product.userId != expectedOwner ||
+        product.hasPendingWrites || !exists || actualOwner != expectedOwner ||
+        actualStock != product.stockQty || actualTimestamp != product.updatedAt) return null
+    return reviewedRestockTarget(product.stockQty, quantity)
+}

@@ -55,20 +55,24 @@ class VyaparRepository(
             db.runTransaction { transaction ->
                 requireUserId(uid)
                 val snapshot = transaction.get(ref)
-                check(snapshot.exists() && snapshot.getString("userId") == uid) { "Product unavailable." }
-                val stock = snapshot.getLong("stockQty")
-                check(stock == product.stockQty && snapshot.getTimestamp("updatedAt") == product.updatedAt) {
-                    "Stock changed. Start a fresh review."
-                }
-                transaction.update(ref, mapOf("stockQty" to (product.stockQty + quantity), "updatedAt" to FieldValue.serverTimestamp()))
+                val target = supplierRestockSnapshotTarget(uid, product, quantity, snapshot.exists(),
+                    snapshot.getString("userId"), snapshot.getLong("stockQty"), snapshot.getTimestamp("updatedAt"))
+                    ?: throw IllegalStateException("Product or reviewed stock changed; verify before starting again.")
+                transaction.update(ref, mapOf("stockQty" to target, "updatedAt" to FieldValue.serverTimestamp()))
             }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // A server read is diagnostic only: the same target stock cannot prove this draft committed.
-            val read = try { requireUserId(uid); ref.get(Source.SERVER).await(); true } catch (_: Exception) { false }
-            Result.failure(IllegalStateException(if (read) "Outcome could not be confirmed. Server stock refreshed; start a fresh review." else "Outcome could not be confirmed. Server unavailable; start a fresh review when online.", e))
+            // Diagnostic only; even a matching server value cannot identify this operation.
+            val observed = try {
+                requireUserId(uid)
+                val server = ref.get(Source.SERVER).await()
+                if (server.exists()) server.getLong("stockQty") else null
+            } catch (cancelled: CancellationException) { throw cancelled }
+              catch (_: Exception) { null }
+            val detail = if (observed == null) "Server stock unavailable." else "Server currently reports stock $observed."
+            Result.failure(IllegalStateException("Outcome unresolved. $detail Verify stock before a new review; this reading cannot prove the draft applied.", e))
         }
     }
 
