@@ -1,4 +1,6 @@
 import asyncio
+import io
+import wave
 import os
 import struct
 import time
@@ -71,8 +73,7 @@ class Readback(BaseModel):
     language: Literal["hi", "en"]
 
 
-@router.post("/transcribe", response_model=Transcript)
-async def transcribe(request: Request, response: Response, key: str = Depends(deepgram_key)):
+async def read_canonical_wav(request: Request) -> bytes:
     if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "audio/wav":
         raise HTTPException(415, "Send audio/wav")
 
@@ -89,6 +90,12 @@ async def transcribe(request: Request, response: Response, key: str = Depends(de
     ):
         raise HTTPException(422, "Send mono 16 kHz signed 16-bit PCM WAV with a 44-byte header")
 
+    return bytes(wav)
+
+
+@router.post("/transcribe", response_model=Transcript)
+async def transcribe(request: Request, response: Response, key: str = Depends(deepgram_key)):
+    wav = await read_canonical_wav(request)
     result = await deepgram_request(
         "/v1/listen",
         key,
@@ -159,18 +166,10 @@ async def gnani_request(url: str, key: str, limit: int, **kwargs) -> tuple[bytes
 
 @router.post("/gnani/transcribe", response_model=Transcript)
 async def gnani_transcribe(request: Request, response: Response, key: str = Depends(gnani_key)):
-    if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "audio/wav":
-        raise HTTPException(415, "Send audio/wav")
     language = request.query_params.get("language", "hi-IN")
     if language not in ("hi-IN", "en-IN"):
         raise HTTPException(422, "Invalid speech options")
-    wav = await request.body()
-    size = len(wav) - WAV_HEADER.size
-    if size <= 0 or size % 2 or WAV_HEADER.unpack_from(wav) != (
-        b"RIFF", len(wav) - 8, b"WAVE", b"fmt ", 16,
-        1, 1, 16_000, 32_000, 2, 16, b"data", size,
-    ):
-        raise HTTPException(422, "Send mono 16 kHz signed 16-bit PCM WAV with a 44-byte header")
+    wav = await read_canonical_wav(request)
     data = {"model": "prisma-v3.0", "language_code": language}
     if language == "hi-IN":
         data["format"] = "codemix"
@@ -180,12 +179,36 @@ async def gnani_transcribe(request: Request, response: Response, key: str = Depe
     try:
         result = json.loads(body)
         transcript = result["transcript"]
-        if content_type != "application/json" or result.get("success") is not True or not isinstance(transcript, str) or len(transcript) > 2000:
+        transcript.encode("utf-8")
+        if content_type != "application/json" or result.get("success") is not True or result.get("truncated") is True or not isinstance(transcript, str) or len(transcript) > 2000:
             raise ValueError()
-    except (ValueError, TypeError, KeyError, AttributeError):
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         raise HTTPException(502, "Invalid speech provider response") from None
     response.headers.update(NO_CACHE)
     return Transcript(transcript=transcript.strip())
+
+
+def valid_tts_wav(body: bytes) -> bool:
+    if len(body) < 44 or body[:4] != b"RIFF" or body[8:12] != b"WAVE" or int.from_bytes(body[4:8], "little") != len(body) - 8:
+        return False
+    offset = 12
+    while offset < len(body):
+        if offset + 8 > len(body):
+            return False
+        size = int.from_bytes(body[offset + 4:offset + 8], "little")
+        offset += 8 + size + (size % 2)
+        if offset > len(body):
+            return False
+    try:
+        with wave.open(io.BytesIO(body), "rb") as audio:
+            frames = audio.getnframes()
+            channels = audio.getnchannels()
+            width = audio.getsampwidth()
+            if audio.getframerate() != 48_000 or channels not in (1, 2) or width not in (1, 2, 3, 4) or frames <= 0:
+                return False
+            return len(audio.readframes(frames)) == frames * channels * width
+    except (wave.Error, EOFError, ValueError, OSError):
+        return False
 
 
 @router.post("/gnani/speak", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
@@ -198,15 +221,16 @@ async def gnani_speak(request: Request, key: str = Depends(gnani_key)):
             raise ValueError()
         text = payload.get("text")
         language = payload.get("language", "hi-IN")
-        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 500 or language != "hi-IN":
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 500 or language not in ("hi-IN", "en-IN", "hi-en"):
             raise ValueError()
-    except (ValueError, TypeError):
+        text.encode("utf-8")
+    except (ValueError, TypeError, RecursionError):
         raise HTTPException(422, "Invalid speech options") from None
     body, content_type = await gnani_request(GNANI_TTS_URL, key, GNANI_MAX_OUTPUT, json={
         "text": text.strip(), "voice": "Shivani", "model": "timbre-v3.0", "language": language,
         "audio_config": {"sample_rate": 48000, "container": "wav"},
     })
-    if content_type != "audio/wav" or len(body) < 44 or body[:4] != b"RIFF" or body[8:12] != b"WAVE":
+    if content_type != "audio/wav" or not valid_tts_wav(body):
         raise HTTPException(502, "Invalid speech provider response")
     return Response(body, media_type="audio/wav", headers=NO_CACHE)
 

@@ -8,10 +8,10 @@ import pytest
 from app import voice
 from app.auth import verify_firebase_token
 from app.main import app
-def wav_clip():
+def wav_clip(rate=16000):
     output = io.BytesIO()
     with wave.open(output, "wb") as wav:
-        wav.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        wav.setparams((1, 2, rate, 0, "NONE", "not compressed"))
         wav.writeframes(b"\x01\x00" * 160)
     return output.getvalue()
 
@@ -64,11 +64,11 @@ async def test_stt_forward_and_validation(async_client, user_a_headers, provider
 
 async def test_tts_forward_and_safe_validation(async_client, user_a_headers, provider):
     path = "/v1/voice/gnani/speak"
-    provider.return_value = (wav_clip(), "audio/wav")
+    provider.return_value = (wav_clip(48000), "audio/wav")
     result = await async_client.post(path, headers=user_a_headers, json={"text": " hello "})
-    assert result.status_code == 200 and result.content == wav_clip()
+    assert result.status_code == 200 and result.content == wav_clip(48000)
     assert provider.call_args.kwargs["json"] == {"text": "hello", "voice": "Shivani", "model": "timbre-v3.0", "language": "hi-IN", "audio_config": {"sample_rate": 48000, "container": "wav"}}
-    for payload in ({"text": ["secret"]}, {"text": "secret", "language": "en-IN"}, {"text": "x" * 501}, {"text": "secret", "model": "other"}):
+    for payload in ({"text": ["secret"]}, {"text": "secret", "language": "fr-FR"}, {"text": "x" * 501}, {"text": "secret", "model": "other"}):
         result = await async_client.post(path, headers=user_a_headers, json=payload)
         assert result.status_code == 422 and "secret" not in result.text
     assert (await async_client.post(path, headers=user_a_headers, content=b"{}" )).status_code == 415
@@ -113,3 +113,39 @@ async def test_streaming_limit_and_timeout(monkeypatch):
     with pytest.raises(voice.HTTPException) as exc:
         await voice.gnani_request(voice.GNANI_TTS_URL, "fake-key", 10)
     assert exc.value.status_code == 504 and "secret" not in exc.value.detail
+
+
+@pytest.mark.parametrize("language", ["hi-IN", "en-IN", "hi-en"])
+async def test_tts_documented_languages(async_client, user_a_headers, provider, language):
+    provider.return_value = (wav_clip(48000), "audio/wav")
+    result = await async_client.post("/v1/voice/gnani/speak", headers=user_a_headers, json={"text": "hello", "language": language})
+    assert result.status_code == 200
+    assert provider.call_args.kwargs["json"]["language"] == language
+    assert provider.call_args.kwargs["json"]["voice"] == "Shivani"
+
+
+async def test_malformed_payloads_are_sanitized(async_client, user_a_headers, provider):
+    path = "/v1/voice/gnani/speak"
+    headers = {**user_a_headers, "Content-Type": "application/json"}
+    for body in (b'{"text":"\xff"}', b'{"text":"\\ud800"}', b'[' * 1100 + b']' * 1100):
+        result = await async_client.post(path, headers=headers, content=body)
+        assert result.status_code == 422 and result.json() == {"detail": "Invalid speech options"}
+    provider.assert_not_called()
+    stt_headers = {**user_a_headers, "Content-Type": "audio/wav"}
+    for body in (b'\xff', b'[' * 1100 + b']' * 1100, b'{"success":true,"transcript":"\\ud800"}'):
+        provider.return_value = (body, "application/json")
+        result = await async_client.post("/v1/voice/gnani/transcribe", headers=stt_headers, content=wav_clip())
+        assert result.status_code == 502 and result.json() == {"detail": "Invalid speech provider response"}
+
+
+async def test_truncated_transcript_and_invalid_audio(async_client, user_a_headers, provider):
+    headers = {**user_a_headers, "Content-Type": "audio/wav"}
+    provider.return_value = (b'{"success":true,"transcript":"partial","truncated":true}', "application/json")
+    result = await async_client.post("/v1/voice/gnani/transcribe", headers=headers, content=wav_clip())
+    assert result.status_code == 502 and "partial" not in result.text
+    provider.return_value = (b'{"success":true,"transcript":""}', "application/json")
+    assert (await async_client.post("/v1/voice/gnani/transcribe", headers=headers, content=wav_clip())).json() == {"transcript": ""}
+    for body in (wav_clip(), wav_clip(48000)[:-2], wav_clip(48000)[:44]):
+        provider.return_value = (body, "audio/wav")
+        result = await async_client.post("/v1/voice/gnani/speak", headers=user_a_headers, json={"text": "hello"})
+        assert result.status_code == 502
