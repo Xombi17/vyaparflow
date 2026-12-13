@@ -1,22 +1,18 @@
-# VyaparFlow Restock
+# VyaparFlow
 
-**From delivery slips to confirmed stock**
+**Voice-first inventory for kirana shops**
 
-A kirana owner receiving a delivery may see “12 atta” on a handwritten slip. VyaparFlow Restock gives that owner one Android screen to keep the slip in view, select the exact catalog item, and check the quantity before changing stock.
+VyaparFlow helps shopkeepers update inventory while they serve customers. Dictate an item in Hindi or Hinglish on Android, check the drafted details, and confirm the update. The web dashboard shows the shop's catalog and flags items that are running low.
 
 | Try it | What it shows |
 | --- | --- |
 | [Interactive sample shop](https://vyaparflow-frontend.vercel.app/#demo) | Review and confirm an inventory change with fictional data. Open the sugar example to see stock stay at **38 kg** during review and move to **58 kg** after confirmation. |
-| [HackOdisha 6.0 project](https://devfolio.co/projects/vyaparflow-supplier-restock-baa4) | Submission, Android screenshots, and track entries. |
-| [Product walkthrough](https://youtu.be/JdL_2H-ureg) | A 2:59 walkthrough of VyaparFlow’s broader voice-to-inventory flow. |
+| [HackOdisha 6.0 submission](https://devfolio.co/projects/vyaparflow-supplier-restock-baa4) | VyaparFlow's project page, Android screenshots, and track entries. |
+| [Product walkthrough](https://youtu.be/JdL_2H-ureg) | A 2:59 walkthrough from a spoken command to an inventory update. |
 
-## Built at HackOdisha 6.0
+## Supplier restock on Android
 
-Goa be Chillin added supplier-slip restocking to the existing VyaparFlow Android app and web dashboard.
-
-1. Photograph a supplier slip and enter one line alongside it.
-2. Check the suggested SKU or choose an item from the catalog.
-3. Review stock on hand, quantity received, and the resulting total. Confirm once to update stock for that item.
+When a delivery arrives, the shopkeeper can photograph the slip, match a delivery line to the right catalog item, and review what is on hand, what arrived, and what the new stock will be. Stock updates after the shopkeeper confirms.
 
 The review below uses a fictional delivery of 12 pairs. The app shows **4 + 12 = 16** before saving.
 

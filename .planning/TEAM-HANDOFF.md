@@ -4,7 +4,7 @@
 
 ## Current assignments
 
-**13 December · HackOdisha judge materials.** The [published VyaparFlow Restock entry](https://devfolio.co/projects/vyaparflow-supplier-restock-baa4) leads with the Android stock-confirmation preview. The repository README points judges to the account-free browser walkthrough and the product video. The source baseline is `cf5bce49675024ca23bc85b83b39fe21f11a11d1`. Varad owns the organizer-side checks.
+**13 December · HackOdisha judge materials.** The [published VyaparFlow entry](https://devfolio.co/projects/vyaparflow-supplier-restock-baa4) presents the full Android app and web dashboard. The repository README links the account-free browser walkthrough and product video and shows the Android stock-confirmation preview. The source baseline is `cf5bce49675024ca23bc85b83b39fe21f11a11d1`. Varad owns the organizer-side checks.
 
 **13 December · Local integration.** Varad authorized merging the local worktrees into local main. Phase 09 fixture work resumes from `f78bc4b`; device stock readback, second-account isolation, live Gnani, and Adaption remain unverified. Release App Check requires the existing release signing key and a fictional OCR scan on the phone. No release or submission is authorized by the local merge. Varad owns device acceptance.
 
