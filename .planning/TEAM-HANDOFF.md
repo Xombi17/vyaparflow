@@ -4,6 +4,8 @@
 
 ## Current assignments
 
+**13 December · HackOdisha judge materials.** The [published VyaparFlow Restock entry](https://devfolio.co/projects/vyaparflow-supplier-restock-baa4) leads with the Android stock-confirmation preview. The repository README points judges to the account-free browser walkthrough and the product video. The source baseline is `cf5bce49675024ca23bc85b83b39fe21f11a11d1`. Varad owns the organizer-side checks.
+
 **13 December · Local integration.** Varad authorized merging the local worktrees into local main. Phase 09 fixture work resumes from `f78bc4b`; device stock readback, second-account isolation, live Gnani, and Adaption remain unverified. Release App Check requires the existing release signing key and a fictional OCR scan on the phone. No release or submission is authorized by the local merge. Varad owns device acceptance.
 
 **12 December · Phase 09 fixture acceptance resumed.** Plans 09-01–04 are integrated; 09-05 baseline fallback remains frozen. Varad confirmed the currently signed-in shop is fictional and authorized one 4→16 stock test. Chosen handling: manual correction plus device readback; no live Gnani dependency. Before writing, identify and verify an existing SKU at stock 4. A second authorized fictional account is still needed for isolation checks. No Adaption export or claims. Gnani remains unverified; no merge, APK release or submission.

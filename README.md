@@ -1,22 +1,30 @@
-# VyaparFlow
+# VyaparFlow Restock
 
-**Voice-first inventory and customer credit for neighborhood shops.**
+**From delivery slips to confirmed stock**
 
-VyaparFlow helps kirana owners and small retailers record stock changes and customer credit while serving customers. Speak a command on Android, review the draft, and confirm it. When connected, merchants can also manage their shop from the web dashboard.
+A kirana owner receiving a delivery may see “12 atta” on a handwritten slip. VyaparFlow Restock gives that owner one Android screen to keep the slip in view, select the exact catalog item, and check the quantity before changing stock.
 
-## Try VyaparFlow
+| Try it | What it shows |
+| --- | --- |
+| [Interactive sample shop](https://vyaparflow-frontend.vercel.app/#demo) | Review and confirm an inventory change with fictional data. Open the sugar example to see stock stay at **38 kg** during review and move to **58 kg** after confirmation. |
+| [HackOdisha 6.0 project](https://devfolio.co/projects/vyaparflow-supplier-restock-baa4) | Submission, Android screenshots, and track entries. |
+| [Product walkthrough](https://youtu.be/JdL_2H-ureg) | A 2:59 walkthrough of VyaparFlow’s broader voice-to-inventory flow. |
 
-| Resource | Link | What to expect |
-| --- | --- | --- |
-| **Live web demo** | [Open the interactive demo](https://vyaparflow-frontend.vercel.app/) | Try the fictional sample shop without an account. |
-| **Web app** | [Open VyaparFlow](https://vyaparflow-frontend.vercel.app/) | Landing page and signed-in dashboard for connected shops. |
-| **Android app** | [Download APK](https://github.com/Xombi17/vyaparflow/releases/download/v-latest/app-debug.apk) · [Release page](https://github.com/Xombi17/vyaparflow/releases/tag/v-latest) | Rolling **debug** build for Android; see [installation](#install-the-android-app). |
-| **Source and releases** | [GitHub repository](https://github.com/Xombi17/vyaparflow) · [All releases](https://github.com/Xombi17/vyaparflow/releases) | Source code and available Android builds. |
-| **Video demonstration** | [Watch on YouTube](https://youtu.be/3tfOctj_QQE) | Watch the VyaparFlow demonstration. |
+## Built at HackOdisha 6.0
 
-![VyaparFlow website showing its voice-first business assistant and Android app](docs/images/website-hero.webp)
+Goa be Chillin added supplier-slip restocking to the existing VyaparFlow Android app and web dashboard.
 
-## Judges: run the demo with Docker
+1. Photograph a supplier slip and enter one line alongside it.
+2. Check the suggested SKU or choose an item from the catalog.
+3. Review stock on hand, quantity received, and the resulting total. Confirm once to update stock for that item.
+
+The review below uses a fictional delivery of 12 pairs. The app shows **4 + 12 = 16** before saving.
+
+<img src="docs/images/supplier-restock-review.png" alt="Android restock review with an existing catalog item, quantity received of 12, and a confirmation preview of 4 plus 12 equals 16" width="336">
+
+The Android workflow is in [SupplierBillScannerSheet.kt](android/app/src/main/java/com/example/ui/screens/SupplierBillScannerSheet.kt). The [inventory transaction](android/app/src/main/java/com/example/data/VyaparRepository.kt) checks the prior quantity before writing. The [matcher evaluation](.planning/phases/09-kotlin-supplier-restock/09-01-SUMMARY.md) uses 30 fictional supplier lines.
+
+## Run the sample shop locally
 
 The Docker walkthrough runs the **standalone web demo with fictional data**. It does not require an account, microphone, `.env` file, Firebase configuration, or API keys. Google sign-in, live sync, cloud speech, and the mobile apps are not part of this Docker run.
 
@@ -81,23 +89,7 @@ docker compose down
   Open [http://localhost:3001](http://localhost:3001). In PowerShell, use `$env:VYAPARFLOW_PORT=3001` before running `docker compose up --build`.
 - **Need logs:** Run `docker compose logs web` from the project folder.
 - **Safari shows an unstyled page or unresponsive buttons:** Try Firefox or Chrome. Safari may upgrade local asset requests to HTTPS, while the container serves HTTP only.
-- **Cannot use Docker:** Try the [hosted demo](https://vyaparflow-frontend.vercel.app/) instead.
-
-## Install the Android app
-
-1. On an Android device, open the [continuous build release](https://github.com/Xombi17/vyaparflow/releases/tag/v-latest).
-2. Under **Assets**, download **`app-debug.apk`** and open it. Android may ask you to allow installs from your browser or file manager; enable that permission only if you trust the source.
-3. Follow the install prompts. The connected app may require Google sign-in and network access; on-device speech requires compatible hardware and setup.
-
-This is a **debug, pre-release build**, not a production-hardened app. Use fictional test data; do not use real merchant or financial data. See the [Android guide](android/README.md) for build and setup details.
-
-## The merchant workflow
-
-| Step | What the merchant does |
-| --- | --- |
-| **Capture** | Speak an inventory command in Hindi, Hinglish, or English on Android. Typed entry is available when speech isn't practical. |
-| **Review** | Check the item, quantity, and price. Correct anything the app misheard before saving. |
-| **Manage** | Open the same connected shop on a laptop to review the catalog, low-stock items, and khata (customer credit ledger). |
+- **Cannot use Docker:** Try the [hosted demo](https://vyaparflow-frontend.vercel.app/#demo) instead.
 
 ## Architecture
 
